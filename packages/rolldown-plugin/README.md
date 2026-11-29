@@ -2,7 +2,7 @@
 
 Rolldown plugin that builds Claude Code plugins. Each Rolldown build produces one entry of the plugin (a mod, a command hook, an MCP server, a bin or skill script, or a shared bundle); the plugin checks that output and writes `.claude-plugin/plugin.json`, `hooks/hooks.json`, `.mcp.json`, the assets and the copied files.
 
-With tsdown, use [`@kwitsch/tsdown-preset-claude-code`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/tsdown-preset#readme) instead: it generates the Rolldown inputs, output names, shebangs and file modes described below. Use this package directly when you build with Rolldown yourself.
+With tsdown, use [`@kwitsch/tsdown-preset-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#readme) instead: it generates the Rolldown inputs, output names, shebangs and file modes described below. Use this package directly when you build with Rolldown yourself.
 
 ## Installation
 
@@ -88,7 +88,7 @@ export default defineConfig([
 ]);
 ```
 
-Here the hooks template has `"mod": "./src/register.ts"` and a command hook `"command": "./src/pre-tool.ts"`; see the [preset README](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/tsdown-preset#hooks-template) for how templates are rewritten.
+Here the hooks template has `"mod": "./src/register.ts"` and a command hook `"command": "./src/pre-tool.ts"`; see the [preset README](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#hooks-template) for how templates are rewritten.
 
 ### Rules for each build
 
@@ -101,7 +101,7 @@ Here the hooks template has `"mod": "./src/register.ts"` and a command hook `"co
 
 ## Options
 
-`claudeCode(options)` accepts every project option of the preset: `root`, `hooksTemplate`, `mcpTemplate`, `manifest`, `assets`, `scripts`, `bundles` and `files`. They are documented in the [preset README](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/tsdown-preset#options). In addition:
+`claudeCode(options)` accepts every project option of the preset: `root`, `hooksTemplate`, `mcpTemplate`, `manifest`, `assets`, `scripts`, `bundles` and `files`. They are documented in the [preset README](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#options). In addition:
 
 | Option         | Default | Meaning                                                                                                      |
 | -------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
@@ -109,7 +109,7 @@ Here the hooks template has `"mod": "./src/register.ts"` and a command hook `"co
 | `strict`       | `false` | Treat warnings as errors. Without it, warnings are logged through Rolldown.                                  |
 | `output`       | —       | Output path of the entry this build produces. Without it, the entry is derived from the input name.          |
 
-Errors fail the build with a `[claude-code]` message listing every problem; the codes are documented in [`@kwitsch/claude-code-plugin-core`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/core#issues).
+Errors fail the build with a `[claude-code]` message listing every problem; the codes are documented in [`@kwitsch/claude-code-plugin-core`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/core#issues).
 
 ## API
 
