@@ -21,9 +21,9 @@ export interface ClaudeCodeModOptions {
   readonly alias?: boolean;
 }
 
-// From source (the package's own tests) the kit entry is the .ts file; from dist it is the built testing.mjs.
+// From source (the package's own tests) the kit entry is the .ts file; from dist it is the built testing.js.
 const TESTING_ENTRY = fileURLToPath(
-  new URL(import.meta.url.endsWith(".ts") ? "./testing/index.ts" : "./testing.mjs", import.meta.url),
+  new URL(import.meta.url.endsWith(".ts") ? "./testing/index.ts" : "./testing.js", import.meta.url),
 );
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
