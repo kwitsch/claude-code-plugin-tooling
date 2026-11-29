@@ -8,7 +8,7 @@ Vitest plugin that runs Claude Code mod tests written for `claude plugin test` u
 pnpm add -D @kwitsch/vitest-plugin-claude-code-mod vitest
 ```
 
-Requires Node 22.12 or newer, Vitest ^5.0.0 and Vite 6.4 or newer.
+Requires Node 26 or newer, Vitest ^5.0.0 and Vite 6.4 or newer.
 
 ## Usage
 

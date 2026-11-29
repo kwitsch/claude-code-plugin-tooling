@@ -12,7 +12,7 @@ Build Claude Code plugins with Rolldown and tsdown. Usage, options and examples 
 | [`@kwitsch/vitest-plugin-claude-code-mod`](packages/vitest-plugin-claude-code-mod/README.md) | `packages/vitest-plugin-claude-code-mod` | Vitest plugin and `claude-code/testing` kit for testing mods under Vitest                               | `@kwitsch/claude-code-plugin-core`                                         |
 | [`@kwitsch/claude-code-plugin-core`](packages/core/README.md)                                | `packages/core`                          | Bundler-neutral core: manifest, templates, validation                                                   | —                                                                          |
 
-Peer dependencies: the preset needs `tsdown` `~0.23.7`, the Rolldown plugin needs `rolldown` `^1.3.0`, the Vitest plugin needs `vitest` `^5.0.0` and `vite` `>=6.4.0`. The Vitest plugin needs Node 22.12 or newer, all other packages Node 26 or newer.
+Peer dependencies: the preset needs `tsdown` `~0.23.7`, the Rolldown plugin needs `rolldown` `^1.3.0`, the Vitest plugin needs `vitest` `^5.0.0` and `vite` `>=6.4.0`. All packages need Node 26 or newer.
 
 ```text
 tsdown-preset ──> rolldown-plugin ──> core
