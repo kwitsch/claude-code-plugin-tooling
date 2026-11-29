@@ -1,15 +1,10 @@
-import { claudeCode, loadProject } from "@kwitsch/rolldown-plugin-claude-code";
+import * as rolldownPlugin from "@kwitsch/rolldown-plugin-claude-code";
 import { access, chmod, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { OutExtensionContext, TsdownHooks, UserConfig } from "tsdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pluginConfig } from "./plugin-config.js";
 import { project, tempDir, writeValidTree } from "./test-utils.js";
-
-vi.mock("@kwitsch/rolldown-plugin-claude-code", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@kwitsch/rolldown-plugin-claude-code")>()),
-  claudeCode: vi.fn(() => ({ name: "claude-code" })),
-}));
 
 const PKG = JSON.stringify({ name: "demo", version: "1.0.0" });
 const command = (path: string): object => [{ hooks: [{ type: "command", command: path }] }];
@@ -51,8 +46,10 @@ function byKey(configs: readonly UserConfig[], key: string): UserConfig {
 const doneHook = (config: UserConfig | undefined): TsdownHooks["build:done"] | undefined =>
   (config?.hooks as Partial<TsdownHooks> | undefined)?.["build:done"];
 
+const claudeCodeSpy = vi.spyOn(rolldownPlugin, "claudeCode");
+
 beforeEach(() => {
-  vi.mocked(claudeCode).mockClear();
+  claudeCodeSpy.mockClear();
 });
 
 afterEach(() => {
@@ -71,7 +68,7 @@ describe("config generation", () => {
     const root = await project(THREE);
     const configs = await pluginConfig({ root, ...TEMPLATE });
     expect(configs.map(entryKey)).toEqual(["hooks/register", "hooks/start", "hooks/stop"]);
-    const calls = vi.mocked(claudeCode).mock.calls.map(([options]) => options);
+    const calls = claudeCodeSpy.mock.calls.map(([options]) => options);
     expect(calls.map((options) => options?.emitMetadata)).toEqual([true, false, false]);
     for (const options of calls) expect(options).toMatchObject({ root, strict: true, ...TEMPLATE });
   });
@@ -176,7 +173,7 @@ describe("final check", () => {
     const root = await project(THREE);
     const configs = await pluginConfig({ root, ...TEMPLATE });
     // pluginConfig removed outDir; write a layout-valid tree as the builds would.
-    const loaded = await loadProject({ root, ...TEMPLATE });
+    const loaded = await rolldownPlugin.loadProject({ root, ...TEMPLATE });
     const outDir = join(root, "plugin");
     await writeValidTree(outDir, loaded);
     const logger = { info: vi.fn(), warn: vi.fn() };
@@ -188,13 +185,12 @@ describe("final check", () => {
         ),
       );
 
-    for (const [i, config] of configs.entries()) {
+    for (const config of configs.slice(0, -1)) {
       await expect(doneHook(config)?.(ctx)).resolves.toBeUndefined();
-      if (i < configs.length - 1) {
-        expect(logger.info).not.toHaveBeenCalled();
-        expect(await scriptModes()).toEqual([0o644, 0o644]);
-      }
+      expect(logger.info).not.toHaveBeenCalled();
+      expect(await scriptModes()).toEqual([0o644, 0o644]);
     }
+    await expect(doneHook(configs.at(-1))?.(ctx)).resolves.toBeUndefined();
     expect(logger.info).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith("[claude-code] claude not found on PATH; skipping claude plugin validate");
     expect(await scriptModes()).toEqual([0o755, 0o755]);
@@ -220,7 +216,7 @@ describe("mcp", () => {
       target: "node26",
     });
     expect(config?.outExtensions?.({} as OutExtensionContext)).toEqual({ js: ".mjs" });
-    const calls = vi.mocked(claudeCode).mock.calls.map(([options]) => options);
+    const calls = claudeCodeSpy.mock.calls.map(([options]) => options);
     expect(calls.map((options) => options?.emitMetadata)).toEqual([true]);
     for (const options of calls) expect(options).toMatchObject({ root, strict: true, ...MCP });
   });
@@ -229,7 +225,7 @@ describe("mcp", () => {
     const root = await project({ ...MOD_ONLY, ...MCP_SOURCES });
     const configs = await pluginConfig({ root, ...TEMPLATE, ...MCP });
     expect(configs.map(entryKey)).toEqual(["hooks/register", "mcp/server"]);
-    const calls = vi.mocked(claudeCode).mock.calls.map(([options]) => options);
+    const calls = claudeCodeSpy.mock.calls.map(([options]) => options);
     expect(calls.map((options) => options?.emitMetadata)).toEqual([true, false]);
   });
 
@@ -237,7 +233,7 @@ describe("mcp", () => {
     vi.stubEnv("PATH", await tempDir());
     const root = await project(MCP_ONLY);
     const configs = await pluginConfig({ root, ...MCP });
-    const loaded = await loadProject({ root, ...MCP });
+    const loaded = await rolldownPlugin.loadProject({ root, ...MCP });
     const outDir = join(root, "plugin");
     await writeValidTree(outDir, loaded);
     await expect(access(join(outDir, ".mcp.json"))).resolves.toBeUndefined();
@@ -278,12 +274,12 @@ describe("bin and skill scripts", () => {
   it("forwards strict to claudeCode (true by default)", async () => {
     const root = await project({ "package.json": PKG, ...SCRIPT_SOURCES });
     await pluginConfig({ root, ...SCRIPTS });
-    let calls = vi.mocked(claudeCode).mock.calls.map(([options]) => options);
+    let calls = claudeCodeSpy.mock.calls.map(([options]) => options);
     expect(calls).toHaveLength(2);
     for (const options of calls) expect(options).toMatchObject({ root, strict: true, ...SCRIPTS });
-    vi.mocked(claudeCode).mockClear();
+    claudeCodeSpy.mockClear();
     await pluginConfig({ root, ...SCRIPTS, strict: false });
-    calls = vi.mocked(claudeCode).mock.calls.map(([options]) => options);
+    calls = claudeCodeSpy.mock.calls.map(([options]) => options);
     for (const options of calls) expect(options).toMatchObject({ strict: false });
   });
 });
@@ -332,7 +328,7 @@ describe("bundles", () => {
     const script = byKey(configs, "bin/one");
     expect(script.outputOptions).toEqual({ comments: true, exports: "named" });
     expect(script.banner).toBe("#!/usr/bin/env node");
-    const calls = vi.mocked(claudeCode).mock.calls.map(([options]) => options);
+    const calls = claudeCodeSpy.mock.calls.map(([options]) => options);
     expect(calls.map((options) => options?.emitMetadata)).toEqual([true, false]);
     for (const options of calls) expect(options).toMatchObject({ root, strict: true, ...BUNDLE_OPTIONS });
   });
@@ -341,7 +337,7 @@ describe("bundles", () => {
     vi.stubEnv("PATH", await tempDir());
     const root = await project({ "package.json": PKG, ...BUNDLE_SOURCES });
     const configs = await pluginConfig({ root, ...BUNDLE_OPTIONS });
-    const loaded = await loadProject({ root, ...BUNDLE_OPTIONS });
+    const loaded = await rolldownPlugin.loadProject({ root, ...BUNDLE_OPTIONS });
     const outDir = join(root, "plugin");
     await writeValidTree(outDir, loaded);
     const chunk = join(outDir, "lib/shared/heavy-abc123.mjs");
