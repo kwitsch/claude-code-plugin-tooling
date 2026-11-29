@@ -1,0 +1,38 @@
+{
+  "name": "@kwitsch/vitest-plugin-claude-code-mod",
+  "version": "0.0.0",
+  "description": "Vitest plugin that tests Claude Code mods with the claude-code/testing API.",
+  "keywords": ["claude-code", "claude-code-plugin", "claude-code-mod", "vitest", "vitest-plugin"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kwitsch/claude-code-plugin-tooling.git",
+    "directory": "packages/vitest-plugin-claude-code-mod"
+  },
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./dist/index.d.mts", "import": "./dist/index.mjs" },
+    "./testing": { "types": "./dist/testing.d.mts", "import": "./dist/testing.mjs" },
+    "./environment": { "types": "./dist/environment.d.mts", "import": "./dist/environment.mjs" }
+  },
+  "types": "./dist/index.d.mts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@kwitsch/claude-code-plugin-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": { "vite": ">=6.4.0", "vitest": "^5.0.0" },
+  "engines": { "node": ">=26" },
+  "publishConfig": { "access": "public" }
+}

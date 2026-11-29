@@ -16,19 +16,27 @@ jobs:
         node-version: [26]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # On pull requests, typecheck and test only the packages the PR changes plus their dependents; a change outside packages/ and e2e/ (fixtures, lockfile, configs, workflows; core's tests read fixture files) or a push to main runs everything.
+      - name: Select the affected packages
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only origin/main...HEAD | grep -qvE '^(packages|e2e)/'; then
+            echo 'AFFECTED=...[origin/main]' >> "$GITHUB_ENV"
+          fi
       - run: pnpm format:check
       - run: pnpm build
       - run: pnpm hook-types:check
       - run: pnpm mod:check
       - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
+      - run: if [ -n "$AFFECTED" ]; then pnpm --filter "$AFFECTED" typecheck; else pnpm typecheck; fi
+      - run: if [ -n "$AFFECTED" ]; then pnpm --filter "$AFFECTED" test; else pnpm test; fi
 
   pack-check:
     runs-on: ubuntu-latest
@@ -44,7 +52,7 @@ jobs:
       - name: Pack and inspect tarballs
         run: |
           mkdir -p "$RUNNER_TEMP/tarballs"
-          for p in core rolldown-plugin tsdown-preset cli; do
+          for p in core rolldown-plugin tsdown-preset cli vitest-plugin-claude-code-mod; do
             (cd "packages/$p" && pnpm pack --pack-destination "$RUNNER_TEMP/tarballs")
           done
           for t in "$RUNNER_TEMP"/tarballs/*.tgz; do

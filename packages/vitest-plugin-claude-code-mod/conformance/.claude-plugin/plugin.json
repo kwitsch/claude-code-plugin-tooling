@@ -1,0 +1,9 @@
+{
+  "name": "vitest-plugin-claude-code-mod",
+  "version": "0.0.0",
+  "description": "Conformance fixture: one mod the claude-tests check under Vitest and under claude plugin test.",
+  "author": {
+    "name": "Kwitsch"
+  },
+  "license": "MIT"
+}
