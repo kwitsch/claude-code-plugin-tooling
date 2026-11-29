@@ -78,7 +78,7 @@ export function checkPath(input: CheckPathInput): boolean {
 }
 ```
 
-The build never writes this file: [`@kwitsch/tsdown-preset-claude-code`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/tsdown-preset#readme) and [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/rolldown-plugin#readme) fail with `hook-types-stale` when the file is missing or differs from what the template generates. Write it with the CLI.
+The build never writes this file: [`@kwitsch/tsdown-preset-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#readme) and [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#readme) fail with `hook-types-stale` when the file is missing or differs from what the template generates. Write it with the CLI.
 
 ### Placeholder check
 
@@ -154,7 +154,7 @@ Example output for a mod that imports `node:fs`:
 error mod-invalid: plugin/hooks/register.js: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"
 ```
 
-[`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/rolldown-plugin#readme) runs the same check on every mod it builds, so the build fails before an invalid mod is written. Run the command in CI against the built plugin:
+[`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#readme) runs the same check on every mod it builds, so the build fails before an invalid mod is written. Run the command in CI against the built plugin:
 
 ```sh
 pnpm exec claude-code-check-mod plugin/hooks/hooks.json

@@ -2,7 +2,7 @@
 
 Bundler-neutral core for building Claude Code plugins: it maps `package.json` to a plugin manifest, renders the hooks and MCP templates, resolves script and bundle entries, generates hook input types and validates the manifest and the built layout. It has no dependencies and, apart from `validateLayout`, does no file system access.
 
-To build a plugin, use [`@kwitsch/tsdown-preset-claude-code`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/tsdown-preset#readme) or [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/rolldown-plugin#readme). Use the core directly only for your own tooling, for example another bundler integration or a custom check.
+To build a plugin, use [`@kwitsch/tsdown-preset-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#readme) or [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#readme). Use the core directly only for your own tooling, for example another bundler integration or a custom check.
 
 ## Installation
 

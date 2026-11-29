@@ -5,7 +5,7 @@
   "keywords": ["claude-code", "claude-code-plugin", "rolldown", "rolldown-plugin"],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kwitsch/rolldown-plugin-claude-code.git",
+    "url": "git+https://github.com/kwitsch/claude-code-plugin-tooling.git",
     "directory": "packages/rolldown-plugin"
   },
   "license": "MIT",
