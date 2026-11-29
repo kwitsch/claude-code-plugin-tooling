@@ -99,7 +99,9 @@ export function claudeCodeMod(options: ClaudeCodeModOptions): Plugin {
         // Inline the kit (and its chunks): externalized, its dynamic import of the mod is native Node and caches the mod's imports across tests.
         test: {
           provide: { [PROVIDED_KEY]: provided },
-          server: { deps: { inline: [new RegExp(`^${dirname(TESTING_ENTRY).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`)] } },
+          server: {
+            deps: { inline: [new RegExp(`^${dirname(TESTING_ENTRY).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`)] },
+          },
         },
       };
     },
