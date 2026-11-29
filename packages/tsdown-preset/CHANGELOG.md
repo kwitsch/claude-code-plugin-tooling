@@ -1,5 +1,14 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.5.1
+
+### Patch Changes
+
+- 5c0caab: Update the repository links in the package metadata after the repository was renamed.
+- Updated dependencies [5c0caab]
+  - @kwitsch/claude-code-plugin-core@0.6.1
+  - @kwitsch/rolldown-plugin-claude-code@0.5.1
+
 ## 0.5.0
 
 ### Minor Changes

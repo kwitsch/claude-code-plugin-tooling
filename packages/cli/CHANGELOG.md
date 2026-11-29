@@ -1,5 +1,13 @@
 # @kwitsch/claude-code-plugin-cli
 
+## 0.3.1
+
+### Patch Changes
+
+- 5c0caab: Update the repository links in the package metadata after the repository was renamed.
+- Updated dependencies [5c0caab]
+  - @kwitsch/claude-code-plugin-core@0.6.1
+
 ## 0.3.0
 
 ### Minor Changes
