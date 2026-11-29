@@ -3,5 +3,20 @@
   "plugins": ["typescript"],
   "categories": { "correctness": "error" },
   "rules": { "typescript/no-explicit-any": "error" },
-  "ignorePatterns": ["**/dist", "fixtures/*/expected", "fixtures/*/plugin", ".claude/worktrees"]
+  "ignorePatterns": ["**/dist", "fixtures/*/expected", "fixtures/*/plugin", ".claude/worktrees"],
+  "extends": ["./node_modules/@interfere/landmines/configs/recommended.json"],
+  "overrides": [
+    {
+      "files": ["e2e/**", "packages/rolldown-plugin/src/claude-code.test.ts"],
+      "rules": { "landmines/no-flake-masking": "off" }
+    },
+    {
+      "files": ["packages/tsdown-preset/src/plugin-config.test.ts"],
+      "rules": { "landmines/no-test-doubles": "off", "landmines/no-conditional-expect": "off" }
+    },
+    {
+      "files": ["packages/vitest-plugin-claude-code-mod/src/testing/kit.test.ts"],
+      "rules": { "landmines/no-fixed-sleep": "off" }
+    }
+  ]
 }
