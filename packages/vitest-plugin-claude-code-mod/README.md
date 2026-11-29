@@ -55,7 +55,7 @@ For type checking, map `claude-code/testing` to the kit's types when no generate
   "compilerOptions": {
     "paths": {
       "claude-code/testing": [
-        "./node_modules/@kwitsch/vitest-plugin-claude-code-mod/dist/testing.d.ts"
+        "./node_modules/@kwitsch/vitest-plugin-claude-code-mod/dist/testing.d.mts"
       ]
     }
   }
