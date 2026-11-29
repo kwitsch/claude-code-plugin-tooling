@@ -2,7 +2,7 @@ import type { PackageJson } from "@kwitsch/claude-code-plugin-core";
 import { pluginManifest } from "@kwitsch/claude-code-plugin-core";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Plugin } from "vite";
@@ -96,7 +96,11 @@ export function claudeCodeMod(options: ClaudeCodeModOptions): Plugin {
         ...(options.alias === false
           ? {}
           : { resolve: { alias: [{ find: /^claude-code\/testing$/, replacement: TESTING_ENTRY }] } }),
-        test: { provide: { [PROVIDED_KEY]: provided } },
+        // Inline the kit (and its chunks): externalized, its dynamic import of the mod is native Node and caches the mod's imports across tests.
+        test: {
+          provide: { [PROVIDED_KEY]: provided },
+          server: { deps: { inline: [new RegExp(`^${dirname(TESTING_ENTRY).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`)] } },
+        },
       };
     },
   };

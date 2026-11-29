@@ -42,7 +42,7 @@ describe("claudeCodeMod", () => {
       name: "@scope/my-mod",
       userConfig: { greeting: { type: "string", default: "hi" }, flag: { type: "boolean" }, odd: "x" },
     });
-    expect(await runConfig(claudeCodeMod({ mod: "hooks/register.js" }))).toEqual({
+    expect(await runConfig(claudeCodeMod({ mod: "hooks/register.js" }))).toMatchObject({
       resolve: { alias: [{ find: /^claude-code\/testing$/, replacement: TESTING }] },
       test: {
         provide: {

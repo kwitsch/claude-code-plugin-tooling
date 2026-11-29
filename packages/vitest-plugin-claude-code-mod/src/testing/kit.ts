@@ -1044,6 +1044,17 @@ class Engine {
                   return (...args: unknown[]) =>
                     void call(event, input(event, args)).catch((err) => this.report(hook, err));
                 }
+                if (STREAMING.has(event)) {
+                  // A stream is returned synchronously, so `for await (... of $.process.spawn())` works.
+                  return (...args: unknown[]) =>
+                    async function*(this: Engine) {
+                      await this.load();
+                      return yield* this.dispatch(event, input(event, args), { origin, caller }) as AsyncGenerator<
+                        unknown,
+                        unknown
+                      >;
+                    }.call(this);
+                }
                 return (...args: unknown[]) => {
                   const sent = call(event, input(event, args));
                   // A $.clock.sleep counts against the budget; every other call stops it while in flight.
