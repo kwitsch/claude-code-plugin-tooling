@@ -16,4 +16,4 @@ paths:
 - Target is Node 26.
 - Prefer `readonly` properties and `readonly T[]` in exported types, matching the existing API.
 - Tests sit next to the code as `<name>.test.ts` and use vitest. Import the unit through the package's `index.js` where the public API is under test, as `script-entries.test.ts` does.
-- A deliberate shortcut gets a one-line comment: `shortcut: <limit>, <when to upgrade>`.
+- Comments are limited by the landmines `no-comments` rule: functional directives, single-line `WARNING:` comments and TSDoc on exported API only. Put the reason for a deliberate shortcut in the pull request description.

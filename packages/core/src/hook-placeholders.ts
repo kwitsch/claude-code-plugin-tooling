@@ -7,8 +7,6 @@ export interface HookPlaceholdersResult {
   readonly issues: readonly Issue[];
 }
 
-// Fields of each event's hook input, from https://code.claude.com/docs/en/hooks.md ("<Event> input" sections), fetched 2026-11-26.
-// "x.*" is an open root (object, array or tool-dependent field): it accepts x and x.<anything>.
 const COMMON: readonly string[] = [
   "session_id",
   "prompt_id",
@@ -35,7 +33,6 @@ const MODEL_SWITCH: readonly string[] = [
 ];
 const TASK: readonly string[] = ["task_id", "task_subject", "task_description", "teammate_name", "team_name"];
 
-// Fields beyond COMMON; an event missing here is not checked.
 const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   SessionStart: [
     "source",
@@ -88,7 +85,6 @@ const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ElicitationResult: ["mcp_server_name", "action", "mode", "elicitation_id", "content.*"],
 };
 
-// Events whose matcher filters on the tool name.
 const TOOL_EVENTS: ReadonlySet<string> = new Set([
   "PreToolUse",
   "PostToolUse",
@@ -97,7 +93,6 @@ const TOOL_EVENTS: ReadonlySet<string> = new Set([
   "PermissionDenied",
 ]);
 
-// Events without matcher support; Claude Code ignores a matcher there.
 const NO_MATCHER: ReadonlySet<string> = new Set([
   "UserPromptSubmit",
   "PostToolBatch",
@@ -111,9 +106,6 @@ const NO_MATCHER: ReadonlySet<string> = new Set([
   "CwdChanged",
 ]);
 
-// Hand-maintained: tool_input fields of built-in tools, the input_schema properties Claude Code 2.1.332 sends to the
-// model (captured 2026-11-26) plus the fields the hooks docs list (WebSearch mode). Update both when bumping the version.
-// Tools not listed (Glob, Grep, PowerShell, MCP tools, feature-gated tools) keep tool_input open.
 const TOOL_INPUT: Readonly<Record<string, readonly string[]>> = {
   Agent: ["description", "prompt", "subagent_type", "model", "effort", "run_in_background", "isolation"],
   Bash: ["command", "timeout", "description", "run_in_background", "dangerouslyDisableSandbox"],
@@ -126,12 +118,9 @@ const TOOL_INPUT: Readonly<Record<string, readonly string[]>> = {
   Write: ["file_path", "content"],
 };
 
-// The docs' exact-list matcher grammar: tool names separated by | or ,.
 const EXACT_LIST = /^[A-Za-z0-9_\- ,|]+$/;
-// The names Claude Code 2.1.332 substitutes (verified live): ${}, ${ x }, ${a-b}, ${.x}, ${1} and ${a[0]} stay literal text.
 const PLACEHOLDER = /\$\{([A-Za-z_][\w.]*)\}/g;
 
-// x.* = open root: x itself or x.<anything>.
 const allowed = (name: string, fields: readonly string[]): boolean =>
   fields.some((field) => {
     if (!field.endsWith(".*")) return name === field;
@@ -139,7 +128,6 @@ const allowed = (name: string, fields: readonly string[]): boolean =>
     return name === root || name.startsWith(`${root}.`);
   });
 
-// An exact-list matcher naming only tools of TOOL_INPUT limits tool_input to their fields.
 function narrow(event: string, matcher: string | undefined, fields: readonly string[]): readonly string[] {
   if (!TOOL_EVENTS.has(event) || matcher === undefined || !EXACT_LIST.test(matcher)) return fields;
   const names = matcher.split(/[|,]/).map((name) => name.trim()).filter((name) => name !== "");
@@ -148,7 +136,6 @@ function narrow(event: string, matcher: string | undefined, fields: readonly str
   return [...fields.filter((field) => field !== "tool_input.*"), "tool_input", ...toolFields];
 }
 
-// Every placeholder name in the string values of value, at any depth, with the path of its string.
 function* placeholders(value: unknown, path: IssuePath): Generator<readonly [string, IssuePath]> {
   if (typeof value === "string") {
     for (const [, name = ""] of value.matchAll(PLACEHOLDER)) yield [name, path];
@@ -160,13 +147,10 @@ function* placeholders(value: unknown, path: IssuePath): Generator<readonly [str
 }
 
 export function checkHookPlaceholders(template: unknown): HookPlaceholdersResult {
-  // renderHooksTemplate already reports a non-object template.
   if (!isRecord(template)) return { issues: [] };
   const issues: Issue[] = [];
   for (const { event, group, path, call } of mcpToolHooks(template)) {
-    // hasOwn: an event named like an Object.prototype member is unknown, not a crash.
     const own = Object.hasOwn(EVENT_FIELDS, event) ? EVENT_FIELDS[event] : undefined;
-    // Invalid mcp_tool hooks already get hook-input-invalid from renderHookInputTypes.
     if (own === undefined || call === undefined) continue;
     const raw = group["matcher"];
     const matcher = !NO_MATCHER.has(event) && typeof raw === "string" && raw !== "" ? raw : undefined;

@@ -9,17 +9,14 @@ const mcp = (input: unknown, server: unknown = "plugin:server", tool: unknown = 
   input,
 });
 
-// A template whose hooks[event][0] has the given matcher (left out when undefined) and hooks.
 const template = (event: string, matcher: unknown, ...hooks: unknown[]): object => ({
   hookTypes: "hook-types.d.ts",
   hooks: { [event]: [matcher === undefined ? { hooks } : { matcher, hooks }] },
 });
 
-// Issues of one mcp_tool hook with the given input.
 const check = (event: string, matcher: unknown, input: unknown): readonly Issue[] =>
   checkHookPlaceholders(template(event, matcher, mcp(input))).issues;
 
-// The warning for ${name} at hooks[event][0].hooks[0].input.<key path>.
 const unknown = (position: string, name: string, event: string, ...keys: (string | number)[]): Issue => ({
   severity: "warning",
   code: "hook-placeholder-unknown",

@@ -10,7 +10,6 @@ export interface McpTemplateResult {
   readonly issues: readonly Issue[];
 }
 
-// An object under "mcpServers" is the server list, otherwise the template itself; the output keeps that form.
 export function renderMcpTemplate(template: unknown): McpTemplateResult {
   if (!isRecord(template)) {
     return { mcpJson: undefined, entries: [], ...notAnObject(template) };

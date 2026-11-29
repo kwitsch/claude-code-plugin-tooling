@@ -2,7 +2,6 @@ import { expect, expectTypeOf, it } from "vitest";
 import type { BuildEntry, IssueCode, PackageJson, PluginConfig, PluginManifest } from "./index.js";
 import { ISSUE_CODES } from "./index.js";
 
-// Fresh object literals passed here get excess-property checks.
 const accepts = <T>(value: T): T => value;
 
 it("PluginManifest accepts the minimal manifest and rejects invalid ones", () => {

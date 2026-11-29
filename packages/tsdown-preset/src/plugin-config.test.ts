@@ -172,7 +172,6 @@ describe("final check", () => {
     vi.stubEnv("PATH", await tempDir());
     const root = await project(THREE);
     const configs = await pluginConfig({ root, ...TEMPLATE });
-    // pluginConfig removed outDir; write a layout-valid tree as the builds would.
     const loaded = await rolldownPlugin.loadProject({ root, ...TEMPLATE });
     const outDir = join(root, "plugin");
     await writeValidTree(outDir, loaded);
@@ -312,7 +311,6 @@ describe("bundles", () => {
       target: "node26",
       outDir: join(root, "plugin"),
     });
-    // The bundle fields win; the tsdown options and the user's other outputOptions are kept.
     expect(typeof bundle.outputOptions).toBe("function");
     const merged = typeof bundle.outputOptions === "function"
       ? bundle.outputOptions({ dir: "plugin" }, "es", {} as never)

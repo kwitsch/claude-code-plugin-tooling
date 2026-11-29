@@ -1,8 +1,6 @@
 import { expect, test } from "claude-code/testing";
 
-/** The `text` of a command.run or prompt.edit result. */
 const text = async (p: Promise<unknown>): Promise<string> => ((await p) as { text: string }).text;
-/** A prompt.edit event: an empty insertion at the start of `text`, the shape the engine accepts. */
 const edit = (text: string) => ({ text, cursor: 0, start: 0, end: 0, inputText: "" });
 
 test("next.origin carries the tier of the mod that made a mods API call, user by default", async ($, on) => {

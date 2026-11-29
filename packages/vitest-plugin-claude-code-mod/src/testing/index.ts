@@ -1,4 +1,3 @@
-// The public claude-code/testing kit: reads the mod configuration the Vite plugin provides.
 import { pathToFileURL } from "node:url";
 import { expect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
@@ -25,8 +24,6 @@ export type {
 } from "./kit.js";
 
 const TIERS: readonly Tier[] = ["prepend", "user", "append", "builtin"];
-/** The tier of the mod under test for the tests registered from now on in this file. */
-// Keyed by test file: with isolate false the module outlives the file that set it.
 let current: { readonly tier: Tier; readonly file: string | undefined } | undefined;
 
 /**
@@ -60,6 +57,5 @@ export function test(name: string, a: TestOptions | Body, b?: Body): void {
     tier: current?.file === expect.getState().testPath ? (current?.tier ?? "user") : "user",
   });
   if (typeof a === "function") kit.test(name, a);
-  // A missing body fails inside the kit's test with "body is not a function".
   else kit.test(name, a, b as Body);
 }

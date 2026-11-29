@@ -15,7 +15,6 @@ type Inline = Readonly<Record<string, unknown>>;
 type PathsOrInline = string | Inline | readonly (string | Inline)[];
 
 export interface PluginManifest {
-  // Metadata
   readonly $schema?: string;
   readonly name: string;
   readonly displayName?: string;
@@ -28,14 +27,12 @@ export interface PluginManifest {
   readonly keywords?: readonly string[];
   readonly metadata?: Inline;
 
-  // Directory listing
   readonly icon?: string;
   readonly documentationUrl?: string;
   readonly supportUrl?: string;
   readonly privacyPolicyUrl?: string;
   readonly termsOfServiceUrl?: string;
 
-  // Behaviour
   readonly defaultEnabled?: boolean;
   readonly engines?: { readonly "claude-code"?: string };
   readonly dependencies?: readonly (string | PluginDependency)[];
@@ -44,7 +41,6 @@ export interface PluginManifest {
   readonly types?: string;
   readonly channels?: readonly Inline[];
 
-  // Components
   readonly skills?: Paths;
   readonly commands?: Paths | Inline;
   readonly agents?: Paths;

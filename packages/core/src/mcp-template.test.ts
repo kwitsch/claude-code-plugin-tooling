@@ -13,7 +13,6 @@ const issue = (code: IssueCode, message: string, path: IssuePath): Issue => ({
 
 const ROOT = `\${CLAUDE_PLUGIN_ROOT}/mcp`;
 
-// JSON.stringify compares key order too.
 const expectJson = (result: McpTemplateResult, expected: unknown): void => {
   expect(JSON.stringify(result.mcpJson)).toBe(JSON.stringify(expected));
 };

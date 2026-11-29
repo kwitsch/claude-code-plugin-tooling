@@ -10,11 +10,9 @@ export interface HookTypesResult {
 
 export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-// issueLine lives in rolldown-plugin, which the cli must not import.
 export const format = (issue: Issue): string =>
   `${issue.severity} ${issue.code}: ${issue.file ? `${issue.file}: ` : ""}${issue.message}`;
 
-// undefined = the file does not exist; any other read error propagates.
 async function readIfExists(path: string): Promise<string | undefined> {
   try {
     return await readFile(path, "utf8");
@@ -24,8 +22,6 @@ async function readIfExists(path: string): Promise<string | undefined> {
   }
 }
 
-// Writes, or with check only compares, the hook input types file named by the template's hookTypes field.
-// strict turns unknown mcp_tool input placeholders from warnings into errors that stop before any write or stale check.
 export async function hookTypes(templatePath: string, check: boolean, strict = false): Promise<HookTypesResult> {
   const path = resolve(templatePath);
   let template: unknown;
@@ -47,13 +43,10 @@ export async function hookTypes(templatePath: string, check: boolean, strict = f
   const unknown = checkHookPlaceholders(template).issues;
   const placeholders = strict ? unknown.map((issue) => ({ ...issue, severity: "error" as const })) : unknown;
   const issues = [...rendered.issues, ...types.issues, ...placeholders];
-  // Set: hooks that share event, matcher and server:tool print the same placeholder line, once is enough.
   const lines = [...new Set(issues.map(format))];
-  // Only the generator's own errors (incomplete source) and strict placeholders block; other template errors do not.
   if ([...types.issues, ...placeholders].some((issue) => issue.severity === "error")) return { code: 1, lines };
 
   const targetPath = resolve(dirname(path), target);
-  // The target must stay inside the template directory.
   const rel = relative(dirname(path), targetPath);
   if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
     return { code: 1, lines: [...lines, `error: "hookTypes" must stay inside the template directory: "${target}"`] };

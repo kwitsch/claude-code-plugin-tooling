@@ -2,7 +2,6 @@ import { expect, test, tier } from "claude-code/testing";
 
 tier("prepend");
 
-/** The `text` of a command.run result. */
 const text = async (p: Promise<unknown>): Promise<string> => ((await p) as { text: string }).text;
 
 test("tier() sets the tier the mod under test loads in", async ($, on) => {
@@ -11,7 +10,6 @@ test("tier() sets the tier the mod under test loads in", async ($, on) => {
 });
 
 test("next.to from a prepend hook skips the user tier", {
-  // The engine refuses to load a user-tier module that calls next.to, so the skipping hook lives in a prepend plugin here.
   plugins: [{
     name: "skipper",
     tier: "prepend",

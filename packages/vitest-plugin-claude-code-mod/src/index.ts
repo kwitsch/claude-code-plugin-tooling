@@ -21,7 +21,6 @@ export interface ClaudeCodeModOptions {
   readonly alias?: boolean;
 }
 
-// From source (the package's own tests) the kit entry is the .ts file; from dist it is the built testing.mjs.
 const TESTING_ENTRY = fileURLToPath(
   new URL(import.meta.url.endsWith(".ts") ? "./testing/index.ts" : "./testing.mjs", import.meta.url),
 );
@@ -96,7 +95,6 @@ export function claudeCodeMod(options: ClaudeCodeModOptions): Plugin {
         ...(options.alias === false
           ? {}
           : { resolve: { alias: [{ find: /^claude-code\/testing$/, replacement: TESTING_ENTRY }] } }),
-        // Inline the kit (and its chunks): externalized, its dynamic import of the mod is native Node and caches the mod's imports across tests.
         test: {
           provide: { [PROVIDED_KEY]: provided },
           server: {

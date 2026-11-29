@@ -1,9 +1,7 @@
-// The grader example of the docs: /grade asks a model and reports PASS or FAIL.
 import type { On } from "../kit.js";
 
 export function register(on: On): void {
   on("command.run", { command: "grade" }, async ($, e) => {
-    // the shape the tests' model.complete stub answers
     const reply = (await $.model.complete({
       model: "haiku",
       system: "Grade the sentence. Start your reply with PASS or FAIL.",

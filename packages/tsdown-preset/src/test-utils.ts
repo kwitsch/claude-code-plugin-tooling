@@ -3,8 +3,6 @@ import { chmod, mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-// Writes an outDir tree that passes validateLayout (strict): plugin.json, hooks.json and .mcp.json when the project
-// has them, and every entry output, all 0644.
 export async function writeValidTree(outDir: string, project: LoadedProject, omit?: string): Promise<void> {
   const json = (file: string, value: object | undefined): [string, string][] =>
     value === undefined ? [] : [[file, `${JSON.stringify(value)}\n`]];

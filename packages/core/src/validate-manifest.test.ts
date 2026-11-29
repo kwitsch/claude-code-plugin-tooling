@@ -133,7 +133,6 @@ it("reports reserved names", () => {
     kebabWarning("Claude-Tools"),
     reservedError("Claude-Tools"),
   ]);
-  // "__" is not kebab-case (warning) and still collapses to one separator (reserved prefix).
   expect(validateManifest({ name: "claude__tools" })).toEqual([
     kebabWarning("claude__tools"),
     reservedError("claude__tools"),
@@ -223,7 +222,6 @@ it("checks the runtime type of known fields", () => {
     ["skills", 1, "a string or an array of strings"],
     ["commands", 1, "a string, an array of strings or an object"],
     ["hooks", [1], "a string, an object or an array of strings and objects"],
-    // A wrong type skips the homepage and path rules: exactly one issue.
     ["homepage", 42, "a string"],
     ["agents", 42, "a string or an array of strings"],
   ];

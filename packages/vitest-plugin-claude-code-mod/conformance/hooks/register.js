@@ -1,7 +1,5 @@
-// Conformance fixture: one mod with the behaviours the claude-tests check, keyed by command and matcher.
 let calls = 0;
 
-/** The $.state value the count and peek commands share. */
 const COUNT = { plugin: "vitest-plugin-claude-code-mod", key: "count" };
 
 export function register(on, _options) {
@@ -32,7 +30,6 @@ export function register(on, _options) {
       return { text: `rejected: ${err.message}` };
     }
   });
-  // The engine wants a literal name in $.env.get, so each variable the tests read gets its own call.
   on("command.run", { command: "env" }, async ($, e) => ({
     text: String(e.args === "GREETING" ? await $.env.get("GREETING") : await $.env.get("CONFORMANCE")),
   }));

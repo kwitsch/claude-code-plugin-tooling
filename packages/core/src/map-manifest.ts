@@ -125,7 +125,6 @@ export function pluginManifest(pkg: PackageJson, overrides?: Partial<PluginManif
     if (value !== undefined) mapped[key] = value;
   }
 
-  // Known keys in declaration order first, then runtime-only override keys in insertion order.
   const ordered: Record<string, unknown> = {};
   for (const key of KNOWN_FIELDS) {
     if (Object.hasOwn(mapped, key)) ordered[key] = mapped[key];

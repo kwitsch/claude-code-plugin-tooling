@@ -1,6 +1,5 @@
 import { expect, test } from "claude-code/testing";
 
-/** The message a call fails with, or "resolved". */
 const failure = async (p: Promise<unknown>): Promise<string> => {
   try {
     await p;

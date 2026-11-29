@@ -1,6 +1,5 @@
 import { expect, mock, test } from "claude-code/testing";
 
-/** The `text` of a command.run result. */
 const text = async (p: Promise<unknown>): Promise<string> => ((await p) as { text: string }).text;
 
 test("a command reads an environment variable", async ($, on) => {
