@@ -1,5 +1,5 @@
-// A vitest stand-in for Claude Code's mod test kit (`claude-code/testing`, which exists only inside the `claude`
-// binary and runs under `claude plugin test`). Mirrors the kit's API so a kit test ports by changing its imports.
+// The engine behind claude-code/testing: a Vitest stand-in for Claude Code's mod test kit (which exists only inside
+// the `claude` binary and runs under `claude plugin test`). Mirrors the kit's API so a kit test runs unchanged.
 // Semantics follow https://code.claude.com/docs/en/plugins/mods/test.md and the kit's typings; see README.md.
 import { test as vitestTest } from "vitest";
 
@@ -20,18 +20,46 @@ type Timer = {
   cancel: () => void;
 };
 
+/** A plugin tier a mod loads in, in load order. */
+export type Tier = "prepend" | "user" | "append" | "builtin";
+
+/** Where `next.to` may continue a dispatch: a later tier, or the engine's own. */
+type TargetTier = Tier | "core";
+
+/** What `next.budget` reads: the hook's whole budget and what is left of it now, in ms. */
+export interface NextBudget {
+  /** The whole budget; 0 where nothing meters. */
+  readonly ms: number;
+  /** What is left now, never below 0; Infinity where nothing meters. */
+  readonly remainingMs: number;
+}
+
+/** Why a hook failed, as its `.catch` handler reads it on `next.error`. */
+export interface HookError {
+  /** `throw`: it threw; `timeout`: it outran its budget. */
+  readonly kind: "throw" | "timeout";
+  /** What was thrown; absent for a timeout. */
+  readonly message?: string;
+  /** The budget the handler runs under, in ms. */
+  readonly budget: number;
+}
+
 /** The `next` a hook gets: calls the rest of the chain and carries the dispatch's context. */
-interface Next {
+export interface Next {
   /** Runs the rest of the chain with `e`; returns its result (a Promise, or an async generator for a streaming event). */
   (e: Data): unknown;
+  /** Continues the dispatch at a later tier, skipping every hook between (a prepend or append hook's only). */
+  to: (e: Data, tier: TargetTier) => unknown;
   /** Who fired the event. */
   origin: Origin;
   /** The event name. */
   event: string;
-  /** Aborted when the event's caller gives up (a cancelled timer). */
+  /** Aborted when the event's caller gives up (a cancelled timer, a budget that ran out). */
   signal: AbortSignal;
+  /** The hook's budget, read fresh on each access. */
+  readonly budget: NextBudget;
   /** Why the hook failed; set only for a `.catch` handler. */
-  error?: { kind: string; message: string };
+  error?: HookError;
   /** Whether the failed hook had called `next`; set only for a `.catch` handler. */
   called?: boolean;
 }
@@ -57,7 +85,7 @@ export interface On {
 type Call = (...args: unknown[]) => Promise<unknown>;
 
 /** The `$` a hook gets; each namespace with own members also takes every other name as a `Call`. */
-type HookApi = {
+export type HookApi = {
   /** Drawing. */
   ui: {
     /** The element factories of a render site. */
@@ -78,7 +106,7 @@ type HookApi = {
 type Fire = (input?: Data) => Promise<unknown>;
 
 /** The test's own `$`: fires events as Claude Code; each namespace with own members also takes every other name as a `Fire`. */
-type TestApi = {
+export type TestApi = {
   /** Render sites. */
   ui: {
     /** Draws a render site through the ui.render chain. */
@@ -102,18 +130,36 @@ type TestApi = {
 interface Query {
   /** The element name. */
   type?: string;
-  /** Its text (string children, nested elements included). */
+  /** Its shown text (string children, nested elements included). */
   text?: string | RegExp;
   /** Its `key` prop. */
   key?: string;
 }
 
+/** One drawn element as `find` returns it: plain data, handlers left out. */
+export interface FoundElement {
+  /** The element name. */
+  type: string;
+  /** Its `key` prop, when it has one. */
+  key: string | undefined;
+  /** Its props, without handlers. */
+  props: Record<string, unknown>;
+  /** Its shown text. */
+  text: string;
+  /** Its children as drawn. */
+  children: unknown[];
+}
+
 /** The handle `$.ui.mount` returns. */
-interface Mounted {
+export interface Mounted {
+  /** The surface the site was mounted on. */
+  readonly surface: string;
+  /** The tree as last drawn. */
+  drawn(): Promise<unknown>;
   /** The first drawn element matching `q`. */
-  find(q: Query): Promise<UiElement | undefined>;
+  find(q: Query): Promise<FoundElement | undefined>;
   /** Every drawn element matching `q`. */
-  findAll(q?: Query): Promise<UiElement[]>;
+  findAll(q: Query): Promise<FoundElement[]>;
   /** Presses the drawn Button `key`. */
   press(t: { key: string }): Promise<unknown>;
   /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit). */
@@ -125,17 +171,17 @@ interface Mounted {
 }
 
 /** A test's own options. */
-interface TestOptions {
-  /** Merged over the kit's `options`. */
+export interface TestOptions {
+  /** The plugin under test's `userConfig` values, merged over the kit's `options`. */
   options?: Data;
-  /** Inline plugins loaded with the module. */
-  plugins?: Plugin[];
+  /** Inline plugins loaded with the mod. */
+  plugins?: readonly Plugin[];
   /** The test's timeout (5000 when not given). */
   timeoutMs?: number;
 }
 
 /** A test body: the test's `$` and `on`. */
-type Body = ($: TestApi, on: On) => unknown;
+export type Body = ($: TestApi, on: On) => unknown;
 
 /** The kit's `test`: `test(name, [options], body)`. */
 export interface TestFn {
@@ -154,19 +200,19 @@ export interface Clock {
   /** Lets everything under way run, without moving the clock. */
   settle(): Promise<void>;
   /** Resolves once the clock has moved `ms` forward. */
-  sleep(ms: number): Promise<unknown>;
+  sleep(ms: number): Promise<void>;
 }
 
 /** The kit's mocks; each takes the test's own `on` first. */
 export interface Mock {
   /** Answers `$.clock` from a clock the test moves. */
   clock(on: On, options?: { now?: number }): Clock;
-  /** Answers `$.store` from a store in memory. */
-  store(on: On, entries?: Record<string, unknown>): void;
-  /** Answers `$.env` from a set of variables. */
-  env(on: On, variables: Record<string, string | undefined>): void;
+  /** Answers `$.store` from a store in memory, at most 4 MiB. */
+  store(on: On, entries?: Readonly<Record<string, unknown>>): void;
+  /** Answers `$.env.get` from a set of variables; one not listed is unset. */
+  env(on: On, variables: Readonly<Record<string, string>>): void;
   /** Records the rows the mods append with `$.session.append`. */
-  session(on: On): { appended(): unknown[] };
+  session(on: On): { appended(): readonly unknown[] };
 }
 
 /** Who calls a mods API from inside a hook. */
@@ -177,6 +223,8 @@ interface Caller {
   idx: number;
   /** The calling hook. */
   hook: Hook;
+  /** The hooks on the active call path, the calling hook last. */
+  path: readonly Hook[];
   /** false once the hook's frame has ended. */
   active: () => boolean;
 }
@@ -198,9 +246,9 @@ interface Plugin {
   /** The plugin's name. */
   name: string;
   /** Its tier (`user` when not given). */
-  tier?: string;
+  tier?: Tier;
   /** Registers its hooks. */
-  register: (on: On, options: unknown) => void;
+  register: (on: On, options: unknown) => unknown;
 }
 
 /** A drawn element: plain `{ type, props, children }` data. */
@@ -217,7 +265,7 @@ interface UiElement {
 interface Hook {
   /** The registering plugin (`test` for a stub). */
   plugin: string;
-  /** Its tier. */
+  /** Its tier (`core` for a stub). */
   tier: string;
   /** Load order of the plugin (Infinity for stubs). */
   idx: number;
@@ -246,23 +294,31 @@ interface Site {
 }
 
 /** What `createKit` and a test hand an engine. */
-interface EngineConfig {
-  /** The built hooks module. */
-  module: URL;
+export interface EngineConfig {
+  /** The mod's modules, registered in order as the plugin under test. */
+  modules: readonly URL[];
   /** The plugin's name. */
   plugin: string;
   /** The tier it loads in (`user` when not given). */
-  tier?: string;
+  tier?: Tier;
   /** The `options` its `register(on, options)` gets. */
   options?: Data;
   /** Inline plugins loaded with it. */
-  plugins?: Plugin[];
+  plugins?: readonly Plugin[];
   /** What stands for vitest's `test` (the kit's own tests). */
   runner?: (name: string, opts: { timeout: number }, fn: () => Promise<void>) => void;
 }
 
 const ENGINE: Origin = Object.freeze({ plugin: "engine", tier: "core" });
 const TIERS = ["prepend", "user", "append", "builtin"];
+/** Every tier in chain order, the engine's (and the test's stubs') last. */
+const RANKS = [...TIERS, "core"];
+/** The tiers `next.to` may name from a hook of each tier. */
+const SKIPS: Record<string, readonly string[] | undefined> = {
+  prepend: ["user", "append", "builtin", "core"],
+  append: ["core"],
+};
+const SURFACES = ["terminal", "desktop", "vscode", "mobile"];
 const STREAMING = new Set(["turn.step", "process.spawn"]);
 // Positional arguments of each mods API call, as its event's input fields ("..." spreads an options object).
 const POSITIONAL: Record<string, string[] | undefined> = {
@@ -283,6 +339,8 @@ const POSITIONAL: Record<string, string[] | undefined> = {
   "store.get": ["key"],
   "store.set": ["key", "value"],
   "store.delete": ["key"],
+  "state.get": ["..."],
+  "state.set": ["...", "value", "..."],
   "clock.sleep": ["ms"],
   "http.fetch": ["url", "init"],
   "process.run": ["argv", "init"],
@@ -333,10 +391,11 @@ const frozen = <T>(v: T): T => {
   return c;
 };
 
-/** Whether `e` holds every field of `matcher` (nested objects compared field by field; an array leaf is any-of). */
+/** Whether `e` holds every field of `matcher` (nested objects field by field; an array leaf is any-of; a RegExp leaf tests the field as a string). */
 const fits = (matcher: Data | undefined, e: unknown): boolean =>
   matcher === undefined || Object.entries(matcher).every(([k, m]) => {
     const v = isData(e) ? e[k] : undefined;
+    if (m instanceof RegExp) return m.test(String(v));
     if (Array.isArray(m)) return m.includes(v);
     return isData(m) ? isData(v) && fits(m, v) : v === m;
   });
@@ -366,6 +425,138 @@ const isAssertion = (err: unknown): boolean =>
 /** The message of `err`. */
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+/** A hook that outran its budget. */
+class Timeout extends Error {}
+
+/** A hook's time budget: it counts only while the hook's own code runs, and stands still while a `next` or `$` call of the hook's is in flight. */
+class Meter {
+  /** The whole budget in ms; 0 meters nothing. */
+  readonly ms: number;
+  /** What was left when the clock last stopped. */
+  left: number;
+  /** When the clock last started. */
+  since = 0;
+  /** The calls in flight that stop the clock. */
+  holds = 0;
+  /** Whether the budget is running (started, not yet over). */
+  live = false;
+  /** Fires when the budget runs out. */
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** Abandons the hook once the budget runs out. */
+  expire: () => void = () => {};
+
+  /**
+   * A budget of `ms`.
+   *
+   * @param ms - The budget; 0 meters nothing.
+   */
+  constructor(ms: number) {
+    this.ms = ms;
+    this.left = ms === 0 ? Infinity : ms;
+  }
+
+  /** What is left now. */
+  get remainingMs(): number {
+    return Math.max(0, this.live && this.holds === 0 ? this.left - (performance.now() - this.since) : this.left);
+  }
+
+  /**
+   * Starts the clock; `expire` runs once the budget is spent.
+   *
+   * @param expire - Abandons the hook.
+   */
+  start(expire: () => void): void {
+    if (this.ms === 0) return;
+    this.expire = expire;
+    this.live = true;
+    this.run();
+  }
+
+  /** Lets the clock run from now. */
+  run(): void {
+    this.since = performance.now();
+    this.timer = setTimeout(() => {
+      this.left = 0;
+      this.stop();
+      this.expire();
+    }, this.left);
+  }
+
+  /** Ends the budget. */
+  stop(): void {
+    this.live = false;
+    clearTimeout(this.timer);
+  }
+
+  /**
+   * Stops the clock while `p` is in flight.
+   *
+   * @param p - A `next` or `$` call of the hook's.
+   */
+  held<T>(p: Promise<T>): Promise<T> {
+    if (this.holds++ === 0 && this.live) {
+      this.left -= performance.now() - this.since;
+      clearTimeout(this.timer);
+    }
+    return p.finally(() => {
+      if (--this.holds === 0 && this.live) this.run();
+    });
+  }
+}
+
+/** A hook's budget in ms; a prompt.edit hook's; a `.catch` handler's. */
+const BUDGET = 10_000;
+const EDIT_BUDGET = 50;
+const CATCH_BUDGET = 1_000;
+
+/**
+ * Runs `run` against `meter`: rejects with a timeout, after calling `expire`, once the budget is spent first.
+ *
+ * @param meter - The budget.
+ * @param expire - Abandons the hook (aborts its signal).
+ * @param run - The hook call.
+ */
+const within = (meter: Meter, expire: () => void, run: () => unknown): Promise<unknown> => {
+  const expired = new Promise<never>((_, reject) =>
+    meter.start(() => {
+      expire();
+      reject(new Timeout(`exceeded its ${meter.ms} ms budget`));
+    })
+  );
+  return Promise.race([new Promise<unknown>((resolve) => resolve(run())), expired]).finally(() => meter.stop());
+};
+
+/** Gives `f` a live `budget` getter on `meter`. */
+const withBudget = <F extends object>(f: F, meter: Meter): F =>
+  Object.defineProperty(f, "budget", {
+    get: (): NextBudget => ({ ms: meter.ms, remainingMs: meter.remainingMs }),
+    enumerable: true,
+    configurable: true,
+  });
+
+/** The `next.error` a `.catch` handler of a hook that failed with `err` reads. */
+const hookError = (err: unknown, budget: number): HookError =>
+  Object.freeze(
+    err instanceof Timeout ? { kind: "timeout", budget } : { kind: "throw", message: message(err), budget },
+  );
+
+/** Whether a drawn tree holds an escape character in any string, props included. */
+const hasEscape = (n: unknown): boolean =>
+  typeof n === "string"
+    ? n.includes("\u001b")
+    : Array.isArray(n)
+    ? n.some(hasEscape)
+    : isData(n)
+    ? Object.values(n).some(hasEscape)
+    : false;
+
+/** The most a mocked store holds: 4 MiB over every key plus its JSON value, UTF-8. */
+const STORE_LIMIT = 4 * 1024 * 1024;
+
+/** The bytes one store entry takes. */
+const entrySize = (key: string, value: unknown): number =>
+  Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value) ?? "");
+
 /** The concatenated text of an element's string children, nested elements included. */
 const textOf = (n: unknown): string => {
   const children: unknown[] = isData(n) && Array.isArray(n.children) ? n.children : [];
@@ -392,6 +583,15 @@ const matches = (n: UiElement, q: Query): boolean =>
   (q.type === undefined || n.type === q.type) && (q.key === undefined || n.props?.key === q.key)
   && (q.text === undefined || (q.text instanceof RegExp ? q.text.test(textOf(n)) : textOf(n).includes(q.text)));
 
+/** An element as `find` returns it: its key and shown text, its props without handlers. */
+const found = (n: UiElement): FoundElement => ({
+  type: n.type,
+  key: typeof n.props?.key === "string" ? n.props.key : undefined,
+  props: Object.fromEntries(Object.entries(n.props ?? {}).filter(([, v]) => !isCallable(v))),
+  text: textOf(n),
+  children: n.children,
+});
+
 /** Runs element `n`'s handler prop `name` with `args`; nothing when it has none. */
 const handle = (n: UiElement, name: string, ...args: unknown[]): unknown => {
   const f = n.props[name];
@@ -417,7 +617,7 @@ let loads = 0;
 
 /** One test's engine: the loaded plugins, the test's stubs, mounted sites, held clock waits and what it reported. */
 class Engine {
-  /** module (URL), plugin (name), tier, options, plugins (inline). */
+  /** modules (URLs), plugin (name), tier, options, plugins (inline). */
   cfg: EngineConfig;
   /** The plugins' hooks, in load order. */
   hooks: Hook[] = [];
@@ -437,11 +637,13 @@ class Engine {
   activity = 0;
   /** Orders clock waits due at the same time. */
   seq = 0;
+  /** The `$.state` values of this test, by plugin, key and id. */
+  state = new Map<string, { value: unknown; version: number }>();
 
   /**
    * An engine for one test.
    *
-   * @param cfg - module (URL), plugin (name), tier, options, plugins (inline).
+   * @param cfg - modules (URLs), plugin (name), tier, options, plugins (inline).
    */
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
@@ -456,16 +658,21 @@ class Engine {
     return { catch: (handler) => void (hook.catcher = handler) };
   };
 
-  /** Loads every plugin once, at the test's first call on `$`: a fresh instance of the module under test, then inline ones. */
-  load() {
+  /** Loads every plugin once, at the test's first call on `$`: fresh instances of the mod's modules, then inline ones. */
+  load(): Promise<void> {
     this.started = true;
     this.loading ??= (async () => {
-      const href = this.cfg.module.href;
-      const mod: unknown = await import(`${href}${this.cfg.module.search ? "&" : "?"}claude-engine-vitest=${loads++}`);
-      const register = isData(mod) ? mod.register : undefined;
-      if (!isCallable(register)) throw new Error(`${href}: exports no register function`);
+      const registers: Plugin["register"][] = [];
+      for (const url of this.cfg.modules) {
+        // A cache-busting query: every test gets fresh module instances.
+        const mod: unknown = await import(`${url.href}${url.search ? "&" : "?"}claude-code-mod=${loads++}`);
+        const register = isData(mod) ? mod.register : undefined;
+        if (!isCallable(register)) throw new Error(`${url.href}: exports no register function`);
+        registers.push(register);
+      }
+      const tier = this.cfg.tier ?? "user";
       const list: { name: string; tier: string; register: Plugin["register"]; options: unknown }[] = [
-        { name: this.cfg.plugin, tier: this.cfg.tier ?? "user", register, options: this.cfg.options },
+        ...registers.map((register) => ({ name: this.cfg.plugin, tier, register, options: this.cfg.options })),
         ...(this.cfg.plugins ?? []).map((p) => ({ ...p, tier: p.tier ?? "user", options: {} })),
       ];
       list.sort((x, y) => TIERS.indexOf(x.tier) - TIERS.indexOf(y.tier));
@@ -528,6 +735,18 @@ class Engine {
       return { value: undefined };
     }
     if (event === "session.append") return { message: e.message, uuid: e.uuid };
+    if (event === "state.get" || event === "state.set") {
+      const key = JSON.stringify([e.plugin, e.key, e.id ?? null]);
+      const now = this.state.get(key) ?? { value: undefined, version: 0 };
+      if (event === "state.get") return { value: { ...now } };
+      if (e.ifVersion !== undefined && e.ifVersion !== now.version) {
+        return { value: { isSet: false, version: now.version } };
+      }
+      this.state.set(key, { value: e.value, version: now.version + 1 });
+      // shortcut: a write redraws every mounted site, not only those that read the value; track reads if a test needs it.
+      for (const m of this.mounts) m.redraw();
+      return { value: { isSet: true, version: now.version + 1 } };
+    }
     throw new Error(`no implementation for ${event}`);
   }
 
@@ -540,15 +759,21 @@ class Engine {
    */
   dispatch(event: string, input: Data, ctx: Ctx): Promise<unknown> | AsyncGenerator<unknown, unknown> {
     const hooks = this.chain(event, input, ctx.caller);
+    const caller = ctx.caller;
+    // A mods API call that would run a hook already on the active call path is refused.
+    if (caller?.active() && hooks.some((h) => caller.path.includes(h))) {
+      return Promise.reject(new Error(`${event}: re-entry`));
+    }
     const signal = ctx.signal ?? new AbortController().signal;
     const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
-    // `sig` is the signal hook i sees, `below` the one the rest of the chain gets from its next.
-    const nextFor = (i: number, called: { value: boolean }, sig = signal, below = signal): Next =>
-      Object.assign((e2: Data) => (called.value = true, step(i + 1, e2, below)), {
-        origin: ctx.origin,
-        event,
-        signal: sig,
-      });
+    const path = caller?.path ?? [];
+    /** Where `next.to(e, tier)` from hook `i` continues: the first hook beneath it of that tier or a later one. */
+    const skip = (i: number, tier: TargetTier): number => {
+      const from = hooks[i].tier;
+      if (!SKIPS[from]?.includes(tier)) throw new Error(`next.to: a ${from} hook cannot skip to ${tier}`);
+      const j = hooks.findIndex((h, k) => k > i && RANKS.indexOf(h.tier) >= RANKS.indexOf(tier));
+      return j < 0 ? hooks.length : j;
+    };
     const stream = async function*(
       this: Engine,
       i: number,
@@ -559,19 +784,32 @@ class Engine {
       if (i === hooks.length) return await bottom(e);
       const h = hooks[i];
       const called = { value: false };
-      const { $, end } = this.api(h);
+      // shortcut: streaming hooks run without a budget; meter them once a test needs the stream budget.
+      const unmetered = new Meter(0);
+      const nextOf = (extra: object = {}): Next =>
+        withBudget(
+          Object.assign((e2: Data) => (called.value = true, step(i + 1, e2)), {
+            origin: ctx.origin,
+            event,
+            signal,
+            to: (e2: Data, tier: TargetTier) => {
+              const j = skip(i, tier); // a refused next.to throws before the hook counts as having called next
+              called.value = true;
+              return step(j, e2);
+            },
+          }, extra),
+          unmetered,
+        ) as Next;
+      const { $, end } = this.api(h, [...path, h], () => unmetered);
       try {
-        return yield* h.fn($, frozen(e), nextFor(i, called)) as AsyncGenerator<unknown, unknown>;
+        return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
       } catch (err) {
         if (h.catcher) {
           try {
             return yield* h.catcher(
               $,
               frozen(e),
-              Object.assign(nextFor(i, called), {
-                error: { kind: "throw", message: message(err) },
-                called: called.value,
-              }),
+              nextOf({ error: hookError(err, CATCH_BUDGET), called: called.value }),
             ) as AsyncGenerator<unknown, unknown>;
           } catch {
             // the handler failed too: skip the hook as without one
@@ -596,29 +834,53 @@ class Engine {
         // The rest of the chain is abandoned (its next.signal aborts) when this hook settles before its next does, or when this hook's own dispatch is abandoned.
         // AbortSignal.any: also aborted when `sig` already is, and holds no listener on a long-lived `sig` (a `$.clock.every` timer's).
         const own = new AbortController();
-        const next = nextFor(i, called, sig, AbortSignal.any([sig, own.signal]));
-        const tracked = Object.assign((e2: Data) => {
-          pending = next(e2);
-          void Promise.resolve(pending).then(() => (settled = true), () => (settled = true));
-          return pending;
-        }, next);
-        const { $, end } = this.api(h);
+        // Aborted when the hook's budget runs out: the hook and the rest of the chain it started are abandoned.
+        const mine = new AbortController();
+        const hookSig = AbortSignal.any([sig, mine.signal]);
+        const below = AbortSignal.any([hookSig, own.signal]);
+        // shortcut: the test's stubs meter nothing (the test's timeout bounds them); give them the hook budget if the real kit's do.
+        const stub = h.plugin === "test";
+        const meter = { now: new Meter(stub ? 0 : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
+        const track = (m: Meter, p: unknown): Promise<unknown> => {
+          const held = m.held(Promise.resolve(p));
+          pending = held;
+          void held.then(() => (settled = true), () => (settled = true));
+          return held;
+        };
+        const nextOf = (m: Meter, extra: object = {}): Next =>
+          withBudget(
+            Object.assign((e2: Data) => (called.value = true, track(m, step(i + 1, e2, below))), {
+              origin: ctx.origin,
+              event,
+              signal: hookSig,
+              to: (e2: Data, tier: TargetTier) => {
+                const j = skip(i, tier); // a refused next.to throws before the hook counts as having called next
+                called.value = true;
+                return track(m, step(j, e2, below));
+              },
+            }, extra),
+            m,
+          ) as Next;
+        const { $, end } = this.api(h, [...path, h], () => meter.now);
         try {
-          const r = await h.fn($, frozen(e), tracked);
+          const r = await within(meter.now, () => mine.abort(), () => h.fn($, frozen(e), nextOf(meter.now)));
           if (pending && !settled) own.abort();
           return r;
         } catch (err) {
-          if (h.catcher) {
+          const catcher = h.catcher;
+          if (catcher) {
+            meter.now = new Meter(stub ? 0 : CATCH_BUDGET);
+            const m = meter.now;
             try {
-              const r = await h.catcher(
-                $,
-                frozen(e),
-                Object.assign(tracked, { error: { kind: "throw", message: message(err) }, called: called.value }),
+              const r = await within(
+                m,
+                () => mine.abort(),
+                () => catcher($, frozen(e), nextOf(m, { error: hookError(err, CATCH_BUDGET), called: called.value })),
               );
               if (pending && !settled) own.abort();
               return r;
             } catch {
-              // the handler failed too: skip the hook as without one
+              // the handler failed or ran out of time too: skip the hook as without one
             }
           }
           this.report(h, err);
@@ -674,10 +936,12 @@ class Engine {
    * after it (a timer, an unawaited chain) comes from outside the hook, so none of the caller's hooks see it.
    *
    * @param hook - The hook the `$` is for.
+   * @param path - The hooks on the active call path, this hook last.
+   * @param meter - The budget running now (the hook's, then its `.catch` handler's): a call stops it while in flight.
    */
-  api(hook: Hook): { $: HookApi; end: () => boolean } {
+  api(hook: Hook, path: readonly Hook[], meter: () => Meter): { $: HookApi; end: () => boolean } {
     let running = true;
-    const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, active: () => running };
+    const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running };
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
     const call = async (event: string, input: Data, signal?: AbortSignal): Promise<unknown> => {
       await this.load();
@@ -734,7 +998,9 @@ class Engine {
                     void call(event, input(event, args)).catch((err) => this.report(hook, err));
                 }
                 return (...args: unknown[]) => {
-                  const p = call(event, input(event, args));
+                  const sent = call(event, input(event, args));
+                  // A $.clock.sleep counts against the budget; every other call stops it while in flight.
+                  const p = event === "clock.sleep" ? sent : meter().held(sent);
                   // A call the mod never awaits (a void $.ui.log) rejects into the engine report, not as an unhandled rejection.
                   p.catch((err) =>
                     this.reported.push(`in ${hook.plugin}'s ${hook.event} hook: $.${event} rejected: ${message(err)}`)
@@ -755,17 +1021,31 @@ class Engine {
    * @param e - The ui.render event.
    */
   async mount(e: Data): Promise<Mounted> {
+    if (typeof e.surface !== "string" || !SURFACES.includes(e.surface)) {
+      throw new Error(`$.ui.mount: surface must be one of ${SURFACES.join(", ")}`);
+    }
+    const surface = e.surface;
     const site: Site = { e, tree: undefined, drawing: Promise.resolve(), mounted: true, redraw: () => undefined };
     const render = async () => {
       if (!site.mounted) return;
       this.activity++;
-      site.tree = await this.dispatch("ui.render", e, { origin: ENGINE });
+      const tree = await this.dispatch("ui.render", e, { origin: ENGINE });
+      if (hasEscape(tree)) {
+        throw new Error(`${String(e.plugin ?? this.cfg.plugin)}'s ui.render hook drew an escape sequence`);
+      }
+      site.tree = tree;
       this.activity++;
     };
     site.redraw =
       () => (site.drawing = site.drawing.then(render).catch((err) => this.reported.push(`ui.render: ${message(err)}`)));
     this.mounts.add(site);
-    await render();
+    try {
+      await render();
+    } catch (err) {
+      site.mounted = false;
+      this.mounts.delete(site);
+      throw err;
+    }
     const drawn = async () => {
       await site.drawing;
       return nodes(site.tree);
@@ -773,8 +1053,13 @@ class Engine {
     const use = (event: string, type: string, key: string, act: (n: UiElement) => unknown) =>
       this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site);
     return {
-      find: async (q) => (await drawn()).find((n) => matches(n, q)),
-      findAll: async (q = {}) => (await drawn()).filter((n) => matches(n, q)),
+      surface,
+      drawn: async () => (await site.drawing, site.tree),
+      find: async (q) => {
+        const n = (await drawn()).find((x) => matches(x, q));
+        return n && found(n);
+      },
+      findAll: async (q) => (await drawn()).filter((n) => matches(n, q)).map(found),
       press: ({ key }) => use("ui.press", "Button", key, (b) => handle(b, "onPress")),
       input: ({ key, text, kind }) =>
         use(
@@ -825,7 +1110,7 @@ class Engine {
   }
 
   /** Lets everything under way run as far as it can: until a full event-loop turn moves nothing. */
-  async settle() {
+  async settle(): Promise<void> {
     for (let n = 0;; n++) {
       if (n > 10_000) throw new Error("settle: work never stops (a zero-period timer?)");
       const before = this.activity;
@@ -836,15 +1121,96 @@ class Engine {
   }
 }
 
+/** The engine of each running test, keyed by the test's `on`: `mock.*` registers its stubs there. */
+const engines = new WeakMap<On, Engine>();
+
 /**
- * Creates the kit for one hooks module.
+ * The engine whose test was handed `on`.
  *
- * @param cfg - The hooks module and plugin every test loads; a test's own `options` are merged over `cfg.options`.
- * @returns The kit's `test` and `mock`.
+ * @param on - The test's `on`.
  */
-export function createKit(cfg: EngineConfig): { readonly test: TestFn; readonly mock: Mock } {
-  /** The engine of the test running now: `mock.*` registers its stubs there through the `on` it is handed. */
-  const engines = new WeakMap<On, Engine>();
+const engineOf = (on: On): Engine => {
+  const e = engines.get(on);
+  if (!e) throw new Error("mock: pass the test's own on");
+  return e;
+};
+
+/** The kit's mocks: each answers part of the mods API through stubs on the test's own `on`. */
+export const mock: Mock = {
+  clock(on, options = {}) {
+    const engine = engineOf(on);
+    let now = options.now ?? 0;
+    const waits: { due: number; seq: number; resolve: () => void }[] = [];
+    const wait = (ms: number, signal?: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        const w = { due: now + ms, seq: engine.seq++, resolve };
+        waits.push(w);
+        signal?.addEventListener("abort", () => {
+          const i = waits.indexOf(w);
+          if (i >= 0) waits.splice(i, 1); // a wait that already resolved is gone: never drop another timer's
+        }, { once: true });
+      });
+    on("clock.now", () => ({ value: now }));
+    for (const ev of ["clock.sleep", "clock.after", "clock.every"]) {
+      on(ev, async (_$, e, next) => (await wait(Number(e.ms), next.signal), { value: undefined }));
+    }
+    const advance = async (ms: number) => {
+      const end = now + ms;
+      await engine.settle();
+      for (;;) {
+        const due = waits.filter((w) => w.due <= end).sort((a, b) => a.due - b.due || a.seq - b.seq)[0];
+        if (!due) break;
+        waits.splice(waits.indexOf(due), 1);
+        now = due.due;
+        due.resolve();
+        engine.activity++;
+        await engine.settle();
+      }
+      now = end;
+      await engine.settle();
+    };
+    return {
+      now: () => now,
+      advance,
+      set: (ms: number) => advance(ms - now),
+      settle: () => advance(0),
+      sleep: (ms: number) => wait(ms),
+    };
+  },
+  store(on, entries = {}) {
+    const m = new Map<string, unknown>(Object.entries(entries));
+    on("store.get", (_$, e) => ({ value: m.get(String(e.key)) }));
+    on("store.set", (_$, e) => {
+      const key = String(e.key);
+      let total = entrySize(key, e.value);
+      for (const [k, v] of m) if (k !== key) total += entrySize(k, v);
+      if (total > STORE_LIMIT) return { deny: "store is full (4 MiB)" };
+      m.set(key, e.value);
+      return { value: undefined };
+    });
+    on("store.delete", (_$, e) => (m.delete(String(e.key)), { value: undefined }));
+    on("store.keys", () => ({ value: [...m.keys()] }));
+  },
+  env(on, variables) {
+    on("env.get", (_$, e) => ({ value: variables[String(e.name)] }));
+  },
+  session(on) {
+    const rows: unknown[] = [];
+    on("session.append", (_$, e, next) => {
+      if (next.origin.plugin !== "engine") rows.push(e);
+      return next(e);
+    });
+    return { appended: () => [...rows] };
+  },
+};
+
+/**
+ * Creates the kit for one mod.
+ *
+ * @param cfg - The mod's modules and the plugin every test loads; a test's own `options` are merged over `cfg.options`.
+ * @returns The kit's `test`.
+ */
+export function createKit(cfg: EngineConfig): { readonly test: TestFn } {
   /** What runs each test: the config's runner, or vitest's `test`. */
   const run = cfg.runner ?? ((n: string, o: { timeout: number }, f: () => Promise<void>) => vitestTest(n, o, f));
 
@@ -878,101 +1244,5 @@ export function createKit(cfg: EngineConfig): { readonly test: TestFn; readonly 
     });
   }
 
-  /**
-   * The engine whose test was handed `on`.
-   *
-   * @param on - The test's `on`.
-   */
-  const engineOf = (on: On): Engine => {
-    const e = engines.get(on);
-    if (!e) throw new Error("mock: pass the test's own on");
-    return e;
-  };
-
-  const mock: Mock = {
-    /**
-     * Answers `$.clock` from a clock that moves only when the test moves it.
-     *
-     * @param on - The test's `on`.
-     * @param options - Where the clock starts (0 when not given).
-     */
-    clock(on: On, options: { now?: number } = {}) {
-      const engine = engineOf(on);
-      let now = options.now ?? 0;
-      const waits: { due: number; seq: number; resolve: (v?: unknown) => void }[] = [];
-      const wait = (ms: number, signal?: AbortSignal) =>
-        new Promise((resolve) => {
-          const w = { due: now + ms, seq: engine.seq++, resolve };
-          waits.push(w);
-          signal?.addEventListener("abort", () => {
-            const i = waits.indexOf(w);
-            if (i >= 0) waits.splice(i, 1); // a wait that already resolved is gone: never drop another timer's
-          }, { once: true });
-        });
-      on("clock.now", () => ({ value: now }));
-      for (const ev of ["clock.sleep", "clock.after", "clock.every"]) {
-        on(ev, async (_$, e, next) => (await wait(Number(e.ms), next.signal), { value: undefined }));
-      }
-      const advance = async (ms: number) => {
-        const end = now + ms;
-        await engine.settle();
-        for (;;) {
-          const due = waits.filter((w) => w.due <= end).sort((a, b) => a.due - b.due || a.seq - b.seq)[0];
-          if (!due) break;
-          waits.splice(waits.indexOf(due), 1);
-          now = due.due;
-          due.resolve();
-          engine.activity++;
-          await engine.settle();
-        }
-        now = end;
-        await engine.settle();
-      };
-      return {
-        now: () => now,
-        advance,
-        set: (ms: number) => advance(ms - now),
-        settle: () => advance(0),
-        sleep: (ms: number) => wait(ms),
-      };
-    },
-    /**
-     * Answers `$.store` from a store in memory.
-     *
-     * @param on - The test's `on`.
-     * @param entries - What the store holds at the start.
-     */
-    store(on: On, entries: Data = {}) {
-      const m = new Map<string, unknown>(Object.entries(entries));
-      on("store.get", (_$, e) => ({ value: m.get(String(e.key)) }));
-      on("store.set", (_$, e) => (m.set(String(e.key), e.value), { value: undefined }));
-      on("store.delete", (_$, e) => (m.delete(String(e.key)), { value: undefined }));
-      on("store.keys", () => ({ value: [...m.keys()] }));
-    },
-    /**
-     * Answers `$.env.get` from a set of variables; one not listed is unset.
-     *
-     * @param on - The test's `on`.
-     * @param variables - The environment.
-     */
-    env(on: On, variables: Record<string, string | undefined>) {
-      on("env.get", (_$, e) => ({ value: variables[String(e.name)] }));
-    },
-    /**
-     * Records the rows the mods append with `$.session.append`.
-     *
-     * @param on - The test's `on`.
-     * @returns The rows, oldest first.
-     */
-    session(on: On) {
-      const rows: unknown[] = [];
-      on("session.append", (_$, e, next) => {
-        if (next.origin.plugin !== "engine") rows.push(e);
-        return next(e);
-      });
-      return { appended: () => [...rows] };
-    },
-  };
-
-  return { test, mock };
+  return { test };
 }

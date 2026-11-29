@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown";
 
 const config: ReturnType<typeof defineConfig> = defineConfig({
-  entry: { testing: "src/testing/kit.ts" },
+  entry: { testing: "src/testing/index.ts" },
   dts: true,
 });
 export default config;

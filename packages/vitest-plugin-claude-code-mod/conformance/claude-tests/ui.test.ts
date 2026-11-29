@@ -1,0 +1,60 @@
+import { expect, test } from "claude-code/testing";
+
+/** The message a call fails with, or "resolved". */
+const failure = async (p: Promise<unknown>): Promise<string> => {
+  try {
+    await p;
+    return "resolved";
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+};
+const PANE = {
+  plugin: "vitest-plugin-claude-code-mod",
+  component: "Pane",
+  requestId: "conformance-tabs",
+  surface: "terminal",
+  viewport: { columns: 100, rows: 30 },
+  props: {
+    title: "Tabs",
+    isFocused: true,
+    bodyColumns: 60,
+    placement: "inline",
+    scroll: { offset: 0, bodyRows: 10 },
+    view: {},
+  },
+};
+
+test("the second tab counts presses and saves the count", async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+  on("store.get", (_$, e) => ({ value: saved.get(e.key) }));
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+    return { value: undefined };
+  });
+  const ui = await $.ui.mount(PANE);
+  await ui.press({ key: "tab-two" });
+  await ui.press({ key: "more" });
+  expect(await ui.find({ type: "Text", text: /^Count: \d+$/ })).toBeDefined();
+  await ui.unmount();
+  expect(saved.get("count")).toBe(1);
+});
+
+test(
+  "find matches a string as a substring, findAll lists every match, and pressing a missing key fails",
+  async ($, on) => {
+    on("store.get", () => ({ value: 17 }));
+    const ui = await $.ui.mount(PANE);
+    await ui.press({ key: "tab-two" });
+    expect(await ui.find({ type: "Text", text: "7" })).toMatchObject({ type: "Text", text: "Count: 17" });
+    expect((await ui.findAll({ type: "Button" })).length).toBe(3);
+    expect(await ui.find({ key: "more" })).toMatchObject({ type: "Button", key: "more", props: { label: "More" } });
+    expect(await ui.drawn()).toMatchObject({ type: "Box" });
+    expect(ui.surface).toBe("terminal");
+    expect(await failure(ui.press({ key: "nope" }))).toMatch(/no Button with key "nope"/);
+  },
+);
+
+test("a drawn escape sequence fails the mount", async ($) => {
+  expect(await failure($.ui.mount({ ...PANE, requestId: "conformance-escape" }))).toMatch(/escape sequence/);
+});

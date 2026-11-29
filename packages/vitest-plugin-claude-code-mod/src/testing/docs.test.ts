@@ -1,11 +1,11 @@
-// The docs' kit examples (https://code.claude.com/docs/en/plugins/mods/test.md), ported by changing imports only.
+// The docs' kit examples (https://code.claude.com/docs/en/plugins/mods/test.md), ported to the moved kit.
 import { expect } from "vitest";
-import { createKit } from "./kit.js";
+import { createKit, mock } from "./kit.js";
 
 const mod = (name: string) => new URL(`./mods/${name}.ts`, import.meta.url);
 
 {
-  const { test } = createKit({ module: mod("tally"), plugin: "first-mod" });
+  const { test } = createKit({ modules: [mod("tally")], plugin: "first-mod" });
   test("/tally reports the tool calls the mod has seen", async ($, on) => {
     on("tool.call", () => ({ result: "ok" }));
     await $.tool.call({ tool: "Bash", command: "ls" });
@@ -21,7 +21,7 @@ const mod = (name: string) => new URL(`./mods/${name}.ts`, import.meta.url);
 }
 
 {
-  const { test } = createKit({ module: mod("grader"), plugin: "grader" });
+  const { test } = createKit({ modules: [mod("grader")], plugin: "grader" });
   const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   test("a passing grade is reported", async ($, on) => {
     on("model.complete", () => ({ value: { isAnswered: true, text: "PASS\nNice sentence.", usage } }));
@@ -35,7 +35,7 @@ const mod = (name: string) => new URL(`./mods/${name}.ts`, import.meta.url);
 }
 
 {
-  const { test, mock } = createKit({ module: mod("countdown"), plugin: "countdown" });
+  const { test } = createKit({ modules: [mod("countdown")], plugin: "countdown" });
   test("the countdown ends with a toast", async ($, on) => {
     const clock = mock.clock(on);
     const toasts: unknown[] = [];
@@ -73,7 +73,7 @@ const mod = (name: string) => new URL(`./mods/${name}.ts`, import.meta.url);
 }
 
 {
-  const { test } = createKit({ module: mod("tabs"), plugin: "hello-tabs" });
+  const { test } = createKit({ modules: [mod("tabs")], plugin: "hello-tabs" });
   const PANE = {
     plugin: "hello-tabs",
     component: "Pane",
@@ -110,9 +110,16 @@ const mod = (name: string) => new URL(`./mods/${name}.ts`, import.meta.url);
       on("store.get", () => ({ value: 17 }));
       const ui = await $.ui.mount({ ...PANE, surface: "terminal" });
       await ui.press({ key: "tab-two" });
-      expect(await ui.find({ type: "Text", text: "7" })).toMatchObject({ type: "Text", children: ["Count: 17"] });
+      expect(await ui.find({ type: "Text", text: "7" })).toMatchObject({
+        type: "Text",
+        text: "Count: 17",
+        children: ["Count: 17"],
+      });
       expect(await ui.findAll({ type: "Button" })).toHaveLength(3);
-      expect(await ui.find({ key: "more" })).toMatchObject({ type: "Button", props: { label: "More" } });
+      expect(await ui.find({ key: "more" })).toMatchObject({ type: "Button", key: "more", props: { label: "More" } });
+      expect((await ui.find({ key: "more" }))?.props.onPress).toBeUndefined();
+      expect(ui.surface).toBe("terminal");
+      expect(await ui.drawn()).toMatchObject({ type: "Box" });
       await expect(ui.press({ key: "nope" })).rejects.toThrow(/no Button with key "nope"/);
     },
   );
