@@ -2,7 +2,7 @@
 // budgets, re-entry, $.state, next.to, tiers, the store limit, RegExp matchers, mounts and escape rejection.
 import { expect, test as vitest, vi } from "vitest";
 import { tier } from "./index.js";
-import { createKit, mock, type On, type Tier } from "./kit.js";
+import { createKit, type On, type Tier } from "./kit.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
 const { test } = createKit({ modules: [probe], plugin: "probe", options: { a: 1, b: 1 } });
@@ -31,7 +31,7 @@ test("a mods API call no stub answers rejects with no implementation", async ($,
 test("a { deny } makes the call reject with its reason, a { value } resolve to it", async ($, on) => {
   let deny = true;
   on("store.get", () => (deny ? { deny: "kept away" } : { value: 7 }));
-  expect(await text($.command.run({ command: "store" }))).toBe("rejected: kept away");
+  expect(await text($.command.run({ command: "store" }))).toBe("rejected: probe: $.store.get: kept away");
   deny = false;
   expect(await text($.command.run({ command: "store" }))).toBe("7");
 });
@@ -129,8 +129,8 @@ test("a hook dispatched after its chain was abandoned passes the abort on", {
   expect(late?.aborted).toBe(true);
 });
 
-test("the test's $ cannot fire a mods API call", ($) => {
-  expect(() => $.ui.close({ id: "p" })).toThrow(/mods API call/);
+test("the test's $ has no mods API calls, as in the engine", ($) => {
+  expect(() => $.ui.close({ id: "p" })).toThrow(/is not a function/);
 });
 
 test("an array leaf in a stub's matcher is any-of", async ($, on) => {
@@ -380,12 +380,17 @@ const writer = {
   },
 };
 
-test("mock.store refuses a write that grows the store past 4 MiB", { plugins: [writer] }, async ($, on) => {
-  mock.store(on, { other: "x" });
-  expect(await text($.command.run({ command: "save", args: "small" }))).toBe("saved");
+test("a $.store.set value past 4 Mi JSON characters is refused before any hook, a full store is not", {
+  plugins: [writer],
+}, async ($, on) => {
+  let reached = 0;
+  on("store.set", () => (reached++, { value: undefined }));
+  expect(await text($.command.run({ command: "save", args: "x".repeat(3 * 1024 * 1024) }))).toBe("saved");
+  expect(await text($.command.run({ command: "save", args: "y".repeat(3 * 1024 * 1024) }))).toBe("saved");
   expect(await text($.command.run({ command: "save", args: "x".repeat(4 * 1024 * 1024) }))).toBe(
-    "rejected: store is full (4 MiB)",
+    "rejected: writer: $.store.set: the value is 4194306 characters, over the 4194304 limit",
   );
+  expect(reached).toBe(2);
 });
 
 test("a mount without a surface rejects", async ($) => {

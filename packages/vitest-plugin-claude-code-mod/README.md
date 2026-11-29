@@ -81,7 +81,7 @@ Invalid options and an unreadable `package.json`, a missing `name` or a missing 
 - `mock.clock(on, { now })`, `mock.store(on, entries)`, `mock.env(on, variables)` and `mock.session(on)` answer parts of the mods API through stubs on the test's own `on`. `mock.env` answers `$.env.get` only.
 - `tier(name)` sets the tier (`prepend`, `user`, `append`, `builtin`) of the mod under test; call it once, at the top of the test file.
 - A hook gets `next.origin`, `next.to(e, tier)`, `next.signal`, `next.budget` (`{ ms, remainingMs }`) and, in a `.catch` handler, `next.error` (`kind` `throw` or `timeout`) and `next.called`. `$.state.get(ref)` and `$.state.set(ref, value, { ifVersion })` keep one state per plugin per test.
-- Budgets: 10 s per hook, 50 ms for a `prompt.edit` hook, 1 s for a `.catch` handler, counting only the hook's own execution time. A hook past its budget is skipped like a throwing hook. A mocked store refuses writes past 4 MiB. A drawn escape sequence fails the render.
+- Budgets: 10 s per hook, 50 ms for a `prompt.edit` hook, 1 s for a `.catch` handler, counting only the hook's own execution time. A hook past its budget is skipped like a throwing hook. A `$.store.set` whose value takes more than 4194304 characters as JSON is refused before any hook sees it. A drawn escape sequence fails the render.
 
 ## Environment
 
@@ -114,7 +114,9 @@ export default defineConfig({
 - A `$.state.set` redraws every mounted site, not only those that read the value.
 - The mounted UI handle offers `surface`, `drawn()`, `find`, `findAll`, `press`, `input`, `select` and `unmount`. Not implemented: `keepsBeneath()`, `redraw()` and the client acts (`key`, `pointer`, `post`, `advance`, `setBeneath`, `resize`, `setWindowFocused`, `setMotionReduced`).
 - `$.ui.mount` without a `ui.render` stub beneath a hook that returns `next(e)` rejects with `no implementation for ui.render`; Claude Code 2.1.321 and newer let it succeed.
-- The store-full message, the escape-sequence message and the engine-report timeout line (`exceeded its <n> ms budget`) are the kit's own wording.
+- The escape-sequence message and the engine-report lines (`in <plugin>'s <event> hook: exceeded its <n> ms budget`) are the kit's own wording; Claude Code reports `<plugin>'s <event> hook was skipped: <plugin>: exceeded <n>ms budget`.
+- No load-time checks on the mod's modules: Claude Code refuses to load a module that passes `$.env.get` anything but a literal name, or that calls `next.to` from a plugin outside the `prepend` and `append` tiers; the kit loads both.
+- No shape checks on event inputs and results: Claude Code rejects, for example, a `prompt.edit` event without `{ text, inputText }` or a `prompt.edit` result without `{ text, cursor }`; the kit passes them through.
 - The escape-sequence error names the render event's `plugin` field, or the plugin under test when the event has none.
 - A `.catch` handler's result replaces the failing hook's result; its exact semantics in the engine are unverified.
 - A redraw is not scoped to the invalidating hook's matcher: every mounted site redraws.
@@ -129,8 +131,8 @@ export default defineConfig({
 
 ## Compatibility
 
-| Package | Claude Code                                         | Vitest   |
-| ------- | --------------------------------------------------- | -------- |
-| 0.1.0   | 2.1.332 (error texts; full conformance run pending) | `^5.0.0` |
+| Package | Claude Code           | Vitest   |
+| ------- | --------------------- | -------- |
+| 0.1.0   | 2.1.332 (Claude Code) | `^5.0.0` |
 
 Releases are published from GitHub Actions with npm provenance: the package page on npmjs links the commit and the workflow run that built each version.

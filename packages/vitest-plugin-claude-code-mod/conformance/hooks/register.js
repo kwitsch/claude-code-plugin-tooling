@@ -13,7 +13,6 @@ export function register(on, _options) {
   on("tool.call", { tool: "Broken" }, () => {
     throw new Error("conformance broke");
   });
-  on("tool.call", { tool: "Skip" }, (_$, e, next) => next.to(e, "append"));
   on("command.run", { command: "tally" }, () => ({
     text: `Claude has made ${calls} tool calls since this mod loaded`,
   }));
@@ -33,7 +32,10 @@ export function register(on, _options) {
       return { text: `rejected: ${err.message}` };
     }
   });
-  on("command.run", { command: "env" }, async ($, e) => ({ text: String(await $.env.get(e.args)) }));
+  // The engine wants a literal name in $.env.get, so each variable the tests read gets its own call.
+  on("command.run", { command: "env" }, async ($, e) => ({
+    text: String(e.args === "GREETING" ? await $.env.get("GREETING") : await $.env.get("CONFORMANCE")),
+  }));
   on("command.run", { command: "count" }, async ($) => {
     const { value } = await $.state.get(COUNT);
     const count = Number(value ?? 0) + 1;
@@ -52,10 +54,11 @@ export function register(on, _options) {
     });
     return {};
   });
-  on("prompt.edit", { text: "budget" }, (_$, _e, next) => ({ text: JSON.stringify(next.budget) }));
+  on("prompt.edit", { text: "budget" }, (_$, _e, next) => ({ text: JSON.stringify(next.budget), cursor: 0 }));
   on("prompt.edit", { text: "hang" }, () => new Promise(() => {}));
   on("prompt.edit", { text: "hang-caught" }, () => new Promise(() => {})).catch((_$, _e, next) => ({
     text: next.error.kind,
+    cursor: 0,
   }));
   on("prompt.edit", { text: "catch-hang" }, () => {
     throw new Error("conformance broke");

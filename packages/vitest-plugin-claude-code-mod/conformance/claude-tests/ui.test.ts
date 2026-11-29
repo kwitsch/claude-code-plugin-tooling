@@ -51,7 +51,9 @@ test(
     expect(await ui.find({ key: "more" })).toMatchObject({ type: "Button", key: "more", props: { label: "More" } });
     expect(await ui.drawn()).toMatchObject({ type: "Box" });
     expect(ui.surface).toBe("terminal");
-    expect(await failure(ui.press({ key: "nope" }))).toMatch(/no Button with key "nope"/);
+    expect(await failure(ui.press({ key: "nope" }))).toMatch(
+      /^press: no Button of \S+ keyed "nope" is drawn in this Pane on the terminal surface$/,
+    );
   },
 );
 

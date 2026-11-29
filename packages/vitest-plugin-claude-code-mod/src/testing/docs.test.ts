@@ -120,7 +120,9 @@ const mod = (name: string) => new URL(`./mods/${name}.ts`, import.meta.url);
       expect((await ui.find({ key: "more" }))?.props.onPress).toBeUndefined();
       expect(ui.surface).toBe("terminal");
       expect(await ui.drawn()).toMatchObject({ type: "Box" });
-      await expect(ui.press({ key: "nope" })).rejects.toThrow(/no Button with key "nope"/);
+      await expect(ui.press({ key: "nope" })).rejects.toThrow(
+        "press: no Button of hello-tabs keyed \"nope\" is drawn in this Pane on the terminal surface",
+      );
     },
   );
 }

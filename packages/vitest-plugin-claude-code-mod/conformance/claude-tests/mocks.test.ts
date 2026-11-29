@@ -20,10 +20,10 @@ test("mock.store keeps what a mod saves", async ($, on) => {
   expect(await text($.command.run({ command: "store" }))).toBe("new");
 });
 
-test("mock.store refuses a write past 4 MiB", async ($, on) => {
+test("a $.store.set value past 4 Mi JSON characters is refused", async ($, on) => {
   mock.store(on);
-  expect(await text($.command.run({ command: "save", args: "x".repeat(4 * 1024 * 1024) }))).toBe(
-    "rejected: store is full (4 MiB)",
+  expect(await text($.command.run({ command: "save", args: "x".repeat(4 * 1024 * 1024) }))).toMatch(
+    /^rejected: \S+: \$\.store\.set: the value is 4194306 characters, over the 4194304 limit$/,
   );
 });
 

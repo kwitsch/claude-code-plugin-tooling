@@ -29,7 +29,7 @@ test("a mods API call no stub answers rejects with no implementation", async ($,
 test("a deny rejects the call with its reason and a value resolves to it", async ($, on) => {
   let deny = true;
   on("store.get", () => (deny ? { deny: "kept away" } : { value: 7 }));
-  expect(await text($.command.run({ command: "store" }))).toBe("rejected: kept away");
+  expect(await text($.command.run({ command: "store" }))).toMatch(/^rejected: \S+: \$\.store\.get: kept away$/);
   deny = false;
   expect(await text($.command.run({ command: "store" }))).toBe("7");
 });
@@ -50,8 +50,8 @@ test("an event nothing answers rejects with no implementation", async ($) => {
   expect(await failure($.tool.call({ tool: "Bash" }))).toMatch(/no implementation for tool\.call/);
 });
 
-test("the test's $ cannot fire a mods API call", ($) => {
-  expect(() => $.ui.close({ id: "p" })).toThrow(/mods API call/);
+test("the test's $ has no mods API calls", ($) => {
+  expect(() => $.ui.close({ id: "p" })).toThrow(/is not a function/);
 });
 
 test("an array leaf in a matcher is any-of", async ($, on) => {

@@ -550,12 +550,8 @@ const hasEscape = (n: unknown): boolean =>
     ? Object.values(n).some(hasEscape)
     : false;
 
-/** The most a mocked store holds: 4 MiB over every key plus its JSON value, UTF-8. */
+/** The most characters one `$.store.set` value may take as JSON, checked by the engine before any hook sees the call. */
 const STORE_LIMIT = 4 * 1024 * 1024;
-
-/** The bytes one store entry takes. */
-const entrySize = (key: string, value: unknown): number =>
-  Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value) ?? "");
 
 /** The concatenated text of an element's string children, nested elements included. */
 const textOf = (n: unknown): string => {
@@ -897,9 +893,6 @@ class Engine {
   /** The test's own `$`: each call fires its event, as Claude Code, over every plugin; `ui.mount` and `ui.press` draw and press. */
   engine(): TestApi {
     const fire = (event: string, input: Data): Promise<unknown> | AsyncGenerator<unknown, unknown> => {
-      if (OPS.has(event)) {
-        throw new Error(`$.${event} is a mods API call: a test cannot fire it, trigger it through a mod`);
-      }
       if (STREAMING.has(event)) {
         return async function*(this: Engine) {
           await this.load();
@@ -922,7 +915,10 @@ class Engine {
                   return (t: { plugin: string; requestId?: string; key: string }) =>
                     this.load().then(() => this.control("ui.press", t, "Button", (b) => handle(b, "onPress")));
                 }
-                return (input: Data = {}) => fire(`${String(ns)}.${String(v)}`, input);
+                const event = `${String(ns)}.${String(v)}`;
+                // Like the engine, the test's $ has no mods API calls: calling one fails with "is not a function".
+                if (OPS.has(event)) return undefined;
+                return (input: Data = {}) => fire(event, input);
               },
             },
           ),
@@ -945,8 +941,13 @@ class Engine {
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
     const call = async (event: string, input: Data, signal?: AbortSignal): Promise<unknown> => {
       await this.load();
+      const refuse = (reason: unknown) => new Error(`${hook.plugin}: $.${event}: ${message(reason)}`);
+      if (event === "store.set") {
+        const size = (JSON.stringify(input.value) ?? "").length;
+        if (size > STORE_LIMIT) throw refuse(`the value is ${size} characters, over the ${STORE_LIMIT} limit`);
+      }
       const r: unknown = await this.dispatch(event, input, { origin, caller, signal });
-      if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) throw new Error(message(r.deny));
+      if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) throw refuse(r.deny);
       if (r && typeof r === "object" && "value" in r) return r.value;
       const err = new Error(`${event}: returned neither { value } nor { deny }`);
       this.fatal.push(err);
@@ -1101,7 +1102,12 @@ class Engine {
     await Promise.all(sites.map((s) => s.drawing));
     const found = sites.flatMap((s) => nodes(s.tree)).filter((n) => n.type === type && n.props?.key === target.key);
     if (found.length !== 1) {
-      throw new Error(`${event}: ${found.length ? "several" : "no"} ${type} with key "${target.key}" is drawn`);
+      const where = site ? ` in this ${String(site.e.component)} on the ${String(site.e.surface)} surface` : "";
+      throw new Error(
+        `${event.slice(3)}: ${found.length ? "several" : "no"} ${type} of ${
+          String(target.plugin)
+        } keyed "${target.key}" is drawn${where}`,
+      );
     }
     const e = { plugin: target.plugin, requestId: target.requestId ?? sites[0]?.e.requestId, key: target.key };
     const r = await this.dispatch(event, e, { origin: ENGINE, bottom: () => act(found[0]) });
@@ -1180,14 +1186,7 @@ export const mock: Mock = {
   store(on, entries = {}) {
     const m = new Map<string, unknown>(Object.entries(entries));
     on("store.get", (_$, e) => ({ value: m.get(String(e.key)) }));
-    on("store.set", (_$, e) => {
-      const key = String(e.key);
-      let total = entrySize(key, e.value);
-      for (const [k, v] of m) if (k !== key) total += entrySize(k, v);
-      if (total > STORE_LIMIT) return { deny: "store is full (4 MiB)" };
-      m.set(key, e.value);
-      return { value: undefined };
-    });
+    on("store.set", (_$, e) => (m.set(String(e.key), e.value), { value: undefined }));
     on("store.delete", (_$, e) => (m.delete(String(e.key)), { value: undefined }));
     on("store.keys", () => ({ value: [...m.keys()] }));
   },

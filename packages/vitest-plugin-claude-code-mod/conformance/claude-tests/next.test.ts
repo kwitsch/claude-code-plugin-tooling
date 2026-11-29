@@ -2,6 +2,8 @@ import { expect, test } from "claude-code/testing";
 
 /** The `text` of a command.run or prompt.edit result. */
 const text = async (p: Promise<unknown>): Promise<string> => ((await p) as { text: string }).text;
+/** A prompt.edit event: an empty insertion at the start of `text`, the shape the engine accepts. */
+const edit = (text: string) => ({ text, cursor: 0, start: 0, end: 0, inputText: "" });
 
 test("next.origin carries the tier of the mod that made a mods API call, user by default", async ($, on) => {
   on("store.get", (_$, _e, next) => ({ value: next.origin.tier }));
@@ -9,23 +11,23 @@ test("next.origin carries the tier of the mod that made a mods API call, user by
 });
 
 test("next.budget holds 50 ms in a prompt.edit hook and what is left of it", async ($) => {
-  const budget = JSON.parse(await text($.prompt.edit({ text: "budget" })));
+  const budget = JSON.parse(await text($.prompt.edit(edit("budget"))));
   expect(budget.ms).toBe(50);
   expect(budget.remainingMs > 0 && budget.remainingMs <= 50).toBe(true);
 });
 
 test("a prompt.edit hook past 50 ms is abandoned and its catch handler sees a timeout", async ($) => {
-  expect(await text($.prompt.edit({ text: "hang-caught" }))).toBe("timeout");
+  expect(await text($.prompt.edit(edit("hang-caught")))).toBe("timeout");
 });
 
 test("a hook past its budget is skipped and the chain goes on beneath it", async ($, on) => {
-  on("prompt.edit", () => ({ text: "stub" }));
-  expect(await $.prompt.edit({ text: "hang" })).toEqual({ text: "stub" });
+  on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
+  expect(await $.prompt.edit(edit("hang"))).toEqual({ text: "stub", cursor: 0 });
 });
 
 test("a catch handler past 1 s is abandoned and the chain goes on beneath it", async ($, on) => {
-  on("prompt.edit", () => ({ text: "stub" }));
-  expect(await $.prompt.edit({ text: "catch-hang" })).toEqual({ text: "stub" });
+  on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
+  expect(await $.prompt.edit(edit("catch-hang"))).toEqual({ text: "stub", cursor: 0 });
 });
 
 test("a $.state value is shared by the plugin's hooks within a test", async ($) => {
