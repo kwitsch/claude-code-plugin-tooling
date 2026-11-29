@@ -24,10 +24,10 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # On pull requests, typecheck and test only the packages the PR changes plus their dependents; a change outside packages/, fixtures/ and e2e/ (lockfile, configs, workflows) or a push to main runs everything.
+      # On pull requests, typecheck and test only the packages the PR changes plus their dependents; a change outside packages/ and e2e/ (fixtures, lockfile, configs, workflows; core's tests read fixture files) or a push to main runs everything.
       - name: Select the affected packages
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only origin/main...HEAD | grep -qvE '^(packages|fixtures|e2e)/'; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only origin/main...HEAD | grep -qvE '^(packages|e2e)/'; then
             echo 'AFFECTED=...[origin/main]' >> "$GITHUB_ENV"
           fi
       - run: pnpm format:check
