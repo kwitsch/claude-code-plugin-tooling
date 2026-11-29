@@ -412,7 +412,7 @@ describe("bin and skill scripts", () => {
 });
 
 describe("watch", () => {
-  it("rebuilds .mcp.json when the MCP template changes", { timeout: 20_000 }, async () => {
+  it("rebuilds .mcp.json when the MCP template changes", async () => {
     const root = await project(MCP_FILES);
     const out = join(root, "out");
     const watcher = watch({
@@ -439,7 +439,7 @@ describe("watch", () => {
     }
   });
 
-  it("copies a files source again when it changes", { timeout: 20_000 }, async () => {
+  it("copies a files source again when it changes", async () => {
     const root = await project({ ...PLAIN_FILES, "data/greeting.txt": "hello\n" });
     const out = join(root, "out");
     const watcher = watch({

@@ -101,8 +101,6 @@ test("a hook that settles before its next abandons the rest of the chain: next.s
 
 /** Opens the gate of the late-dispatch abandonment test. */
 let open = () => {};
-/** The next.signal the stub of the late-dispatch abandonment test saw. */
-let late: AbortSignal | undefined;
 test("a hook dispatched after its chain was abandoned passes the abort on", {
   plugins: [{
     name: "above",
@@ -122,11 +120,13 @@ test("a hook dispatched after its chain was abandoned passes the abort on", {
     },
   }],
 }, async ($, on) => {
-  on("prompt.submit", (_$, _e, next) => (late = next.signal, {}));
+  // The stub resolves this when the late dispatch reaches it, so the test awaits the dispatch itself.
+  const late = new Promise<AbortSignal>((resolve) => {
+    on("prompt.submit", (_$, _e, next) => (resolve(next.signal), {}));
+  });
   expect(await $.prompt.submit({ text: "x" })).toEqual({});
   open();
-  await new Promise((r) => setTimeout(r, 0));
-  expect(late?.aborted).toBe(true);
+  expect((await late).aborted).toBe(true);
 });
 
 test("the test's $ has no mods API calls, as in the engine", ($) => {
