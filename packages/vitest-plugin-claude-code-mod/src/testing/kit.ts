@@ -392,7 +392,7 @@ const frozen = <T>(v: T): T => {
 };
 
 /** RegExp test that ignores `lastIndex` state left by a g or y flag. */
-const matches = (re: RegExp, s: string): boolean => {
+const reTest = (re: RegExp, s: string): boolean => {
   re.lastIndex = 0;
   return re.test(s);
 };
@@ -401,7 +401,7 @@ const matches = (re: RegExp, s: string): boolean => {
 const fits = (matcher: Data | undefined, e: unknown): boolean =>
   matcher === undefined || Object.entries(matcher).every(([k, m]) => {
     const v = isData(e) ? e[k] : undefined;
-    if (m instanceof RegExp) return v !== undefined && matches(m, String(v));
+    if (m instanceof RegExp) return v !== undefined && reTest(m, String(v));
     if (Array.isArray(m)) return m.includes(v);
     return isData(m) ? isData(v) && fits(m, v) : v === m;
   });
@@ -596,7 +596,7 @@ const nodes = (n: unknown, out: UiElement[] = []): UiElement[] => {
 /** Whether element `n` matches a find query `{ type, text, key }`; a string `text` is a substring match. */
 const matches = (n: UiElement, q: Query): boolean =>
   (q.type === undefined || n.type === q.type) && (q.key === undefined || n.props?.key === q.key)
-  && (q.text === undefined || (q.text instanceof RegExp ? matches(q.text, textOf(n)) : textOf(n).includes(q.text)));
+  && (q.text === undefined || (q.text instanceof RegExp ? reTest(q.text, textOf(n)) : textOf(n).includes(q.text)));
 
 /** An element as `find` returns it: its key and shown text, its props without handlers. */
 const found = (n: UiElement): FoundElement => ({
