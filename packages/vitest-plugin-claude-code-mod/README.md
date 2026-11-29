@@ -15,7 +15,7 @@ Requires Node 22.12 or newer, Vitest ^5.0.0 and Vite 6.4 or newer.
 Add the plugin to the Vitest config and point it at the mod's register module:
 
 ```ts
-// vitest.config.mts
+// vitest.config.ts
 import claudeCodeMod from "@kwitsch/vitest-plugin-claude-code-mod";
 import { defineConfig } from "vitest/config";
 
@@ -88,7 +88,7 @@ Invalid options and an unreadable `package.json`, a missing `name` or a missing 
 The package also ships a Vitest environment named `claude-code-mod` that runs tests in the `ssr` Vite environment and keeps the Node globals. Vitest resolves a custom environment by path, so pass the resolved file:
 
 ```ts
-// vitest.config.mts
+// vitest.config.ts
 import claudeCodeMod from "@kwitsch/vitest-plugin-claude-code-mod";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
