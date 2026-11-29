@@ -157,8 +157,8 @@ vitest("every module of a mod loads in order as the plugin under test", async ()
     expect(1).toBe(2);
   });
   if (!body) throw new Error("runner not called");
-  // The report names the plugin under test for a hook of the second module.
-  await expect(body()).rejects.toThrow(/in both's tool\.call hook: probe broke/);
+  // Both modules are one plugin: their bare tool.call hooks collide.
+  await expect(body()).rejects.toThrow(/both: tool\.call registered twice without a matcher/);
 });
 
 test("next.origin carries the tier of the plugin that made a mods API call", async ($, on) => {

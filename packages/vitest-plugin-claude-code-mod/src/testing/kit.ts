@@ -1,7 +1,7 @@
 // The engine behind claude-code/testing: a Vitest stand-in for Claude Code's mod test kit (which exists only inside
 // the `claude` binary and runs under `claude plugin test`). Mirrors the kit's API so a kit test runs unchanged.
 // Semantics follow https://code.claude.com/docs/en/plugins/mods/test.md and the kit's typings; see README.md.
-import { test as vitestTest } from "vitest";
+import { test as vitestTest, vi } from "vitest";
 
 /** Who fires an event: a plugin (or `engine`/`test`) and its tier. */
 interface Origin {
@@ -523,8 +523,21 @@ const within = (meter: Meter, expire: () => void, run: () => unknown): Promise<u
       reject(new Timeout(`exceeded its ${meter.ms} ms budget`));
     })
   );
-  return Promise.race([new Promise<unknown>((resolve) => resolve(run())), expired]).finally(() => meter.stop());
+  // A hook that blocked past its budget before settling lost the race to the timer: send it down the timeout path.
+  const over = (): boolean => meter.live && meter.ms !== 0 && meter.remainingMs === 0;
+  const timeout = (): never => {
+    expire();
+    throw new Timeout(`exceeded its ${meter.ms} ms budget`);
+  };
+  const ran = new Promise<unknown>((resolve) => resolve(run())).then(
+    (v) => (over() ? timeout() : v),
+    (err) => (over() ? timeout() : Promise.reject(err)),
+  );
+  return Promise.race([ran, expired]).finally(() => meter.stop());
 };
+
+/** Whether a Proxy answers key `k`: not symbols, and not `then` (an awaited Proxy must not look like a thenable). */
+const answers = (k: string | symbol): k is string => typeof k === "string" && k !== "then";
 
 /** Gives `f` a live `budget` getter on `meter`. */
 const withBudget = <F extends object>(f: F, meter: Meter): F =>
@@ -600,10 +613,10 @@ const elements = new Proxy(
   {},
   {
     get: (_, type) =>
-      typeof type === "string"
+      answers(type)
         ? (props: Data = {}): UiElement => {
           const { children, ...rest } = props;
-          return { type, props: rest, children: children === undefined ? [] : [children].flat() };
+          return { type, props: rest, children: children === undefined ? [] : [children].flat(Infinity) as unknown[] };
         }
         : undefined,
   },
@@ -659,6 +672,8 @@ class Engine {
     this.started = true;
     this.loading ??= (async () => {
       const registers: Plugin["register"][] = [];
+      // Drops the module graph's cache, so the modules the mod imports are fresh per test too.
+      vi.resetModules();
       for (const url of this.cfg.modules) {
         // A cache-busting query: every test gets fresh module instances.
         const mod: unknown = await import(`${url.href}${url.search ? "&" : "?"}claude-code-mod=${loads++}`);
@@ -668,7 +683,13 @@ class Engine {
       }
       const tier = this.cfg.tier ?? "user";
       const list: { name: string; tier: string; register: Plugin["register"]; options: unknown }[] = [
-        ...registers.map((register) => ({ name: this.cfg.plugin, tier, register, options: this.cfg.options })),
+        // One plugin: all modules of the mod share one idx and one bare-registration set.
+        {
+          name: this.cfg.plugin,
+          tier,
+          register: ((on, o) => registers.forEach((r) => r(on, o))) as Plugin["register"],
+          options: this.cfg.options,
+        },
         ...(this.cfg.plugins ?? []).map((p) => ({ ...p, tier: p.tier ?? "user", options: {} })),
       ];
       list.sort((x, y) => TIERS.indexOf(x.tier) - TIERS.indexOf(y.tier));
@@ -730,7 +751,7 @@ class Engine {
       for (const m of this.mounts) if (e.event === "ui.render") m.redraw();
       return { value: undefined };
     }
-    if (event === "session.append") return { message: e.message, uuid: e.uuid };
+    if (event === "session.append") return { value: { message: e.message, uuid: e.uuid } };
     if (event === "state.get" || event === "state.set") {
       const key = JSON.stringify([e.plugin, e.key, e.id ?? null]);
       const now = this.state.get(key) ?? { value: undefined, version: 0 };
@@ -802,13 +823,16 @@ class Engine {
       } catch (err) {
         if (h.catcher) {
           try {
-            return yield* h.catcher(
+            const r = yield* h.catcher(
               $,
               frozen(e),
               nextOf({ error: hookError(err, CATCH_BUDGET), called: called.value }),
             ) as AsyncGenerator<unknown, unknown>;
-          } catch {
+            if (isAssertion(err)) this.fatal.push(err); // recovering does not excuse a failed assertion
+            return r;
+          } catch (caught) {
             // the handler failed too: skip the hook as without one
+            if (isAssertion(caught)) this.report(h, caught);
           }
         }
         this.report(h, err);
@@ -830,10 +854,13 @@ class Engine {
         // The rest of the chain is abandoned (its next.signal aborts) when this hook settles before its next does, or when this hook's own dispatch is abandoned.
         // AbortSignal.any: also aborted when `sig` already is, and holds no listener on a long-lived `sig` (a `$.clock.every` timer's).
         const own = new AbortController();
-        // Aborted when the hook's budget runs out: the hook and the rest of the chain it started are abandoned.
-        const mine = new AbortController();
-        const hookSig = AbortSignal.any([sig, mine.signal]);
-        const below = AbortSignal.any([hookSig, own.signal]);
+        /** One phase (the hook, then its `.catch` handler) with its own budget and signals; `out` once the budget ran out. */
+        const phase = (m: Meter) => {
+          // Aborted when the phase's budget runs out: it and the rest of the chain it started are abandoned.
+          const mine = new AbortController();
+          const signal = AbortSignal.any([sig, mine.signal]);
+          return { m, mine, signal, below: AbortSignal.any([signal, own.signal]), out: false };
+        };
         // shortcut: the test's stubs meter nothing (the test's timeout bounds them); give them the hook budget if the real kit's do.
         const stub = h.plugin === "test";
         const meter = { now: new Meter(stub ? 0 : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
@@ -843,40 +870,50 @@ class Engine {
           void held.then(() => (settled = true), () => (settled = true));
           return held;
         };
-        const nextOf = (m: Meter, extra: object = {}): Next =>
-          withBudget(
-            Object.assign((e2: Data) => (called.value = true, track(m, step(i + 1, e2, below))), {
+        const nextOf = (ph: ReturnType<typeof phase>, extra: object = {}): Next => {
+          // A timed-out hook's next stays callable but must not run the chain a second time.
+          const live = () => {
+            if (ph.out) throw new Error("next called after the hook timed out");
+          };
+          return withBudget(
+            Object.assign((e2: Data) => (live(), called.value = true, track(ph.m, step(i + 1, e2, ph.below))), {
               origin: ctx.origin,
               event,
-              signal: hookSig,
+              signal: ph.signal,
               to: (e2: Data, tier: TargetTier) => {
+                live();
                 const j = skip(i, tier); // a refused next.to throws before the hook counts as having called next
                 called.value = true;
-                return track(m, step(j, e2, below));
+                return track(ph.m, step(j, e2, ph.below));
               },
             }, extra),
-            m,
+            ph.m,
           ) as Next;
-        const { $, end } = this.api(h, [...path, h], () => meter.now);
-        try {
-          const r = await within(meter.now, () => mine.abort(), () => h.fn($, frozen(e), nextOf(meter.now)));
+        };
+        const attempt = async (ph: ReturnType<typeof phase>, fn: () => unknown): Promise<unknown> => {
+          const r = await within(ph.m, () => (ph.out = true, ph.mine.abort()), fn);
           if (pending && !settled) own.abort();
           return r;
+        };
+        const { $, end } = this.api(h, [...path, h], () => meter.now);
+        try {
+          const ph = phase(meter.now);
+          return await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
         } catch (err) {
           const catcher = h.catcher;
           if (catcher) {
             meter.now = new Meter(stub ? 0 : CATCH_BUDGET);
-            const m = meter.now;
+            const ph = phase(meter.now);
             try {
-              const r = await within(
-                m,
-                () => mine.abort(),
-                () => catcher($, frozen(e), nextOf(m, { error: hookError(err, CATCH_BUDGET), called: called.value })),
+              const r = await attempt(
+                ph,
+                () => catcher($, frozen(e), nextOf(ph, { error: hookError(err, CATCH_BUDGET), called: called.value })),
               );
-              if (pending && !settled) own.abort();
+              if (isAssertion(err)) this.fatal.push(err); // recovering does not excuse a failed assertion
               return r;
-            } catch {
+            } catch (caught) {
               // the handler failed or ran out of time too: skip the hook as without one
+              if (isAssertion(caught)) this.report(h, caught);
             }
           }
           this.report(h, err);
@@ -906,10 +943,11 @@ class Engine {
       {},
       {
         get: (_, ns) =>
-          new Proxy(
+          !answers(ns) ? undefined : new Proxy(
             {},
             {
               get: (_2, v) => {
+                if (!answers(v)) return undefined;
                 if (ns === "ui" && v === "mount") return (e: Data) => this.load().then(() => this.mount(e));
                 if (ns === "ui" && v === "press") {
                   return (t: { plugin: string; requestId?: string; key: string }) =>
@@ -946,7 +984,9 @@ class Engine {
         const size = (JSON.stringify(input.value) ?? "").length;
         if (size > STORE_LIMIT) throw refuse(`the value is ${size} characters, over the ${STORE_LIMIT} limit`);
       }
-      const r: unknown = await this.dispatch(event, input, { origin, caller, signal });
+      const sent = this.dispatch(event, input, { origin, caller, signal });
+      if (STREAMING.has(event)) return sent; // a stream has no { value } to unwrap
+      const r: unknown = await sent;
       if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) throw refuse(r.deny);
       if (r && typeof r === "object" && "value" in r) return r.value;
       const err = new Error(`${event}: returned neither { value } nor { deny }`);
@@ -973,7 +1013,12 @@ class Engine {
         do {
           await call(event, { ms }, ctl.signal);
           if (ctl.signal.aborted) return;
-          fn();
+          try {
+            await fn();
+          } catch (err) {
+            if (ctl.signal.aborted) return;
+            this.report(hook, err); // a failing tick is reported; the loop goes on
+          }
         } while (repeat);
       })().catch((err) => ctl.signal.aborted || this.report(hook, err));
       return { cancel: () => ctl.abort() };
@@ -983,10 +1028,11 @@ class Engine {
       {},
       {
         get: (_, ns) =>
-          new Proxy(
+          !answers(ns) ? undefined : new Proxy(
             {},
             {
               get: (_2, v) => {
+                if (!answers(v)) return undefined;
                 const event = `${String(ns)}.${String(v)}`;
                 if (event === "ui.resolve") return () => elements;
                 if (event === "clock.every") return (ms: number, fn: () => unknown) => timer(event, ms, fn, true);
@@ -1037,11 +1083,15 @@ class Engine {
       site.tree = tree;
       this.activity++;
     };
-    site.redraw =
-      () => (site.drawing = site.drawing.then(render).catch((err) => this.reported.push(`ui.render: ${message(err)}`)));
+    site.redraw = () => (site.drawing = site.drawing.then(render).catch((err) => {
+      this.reported.push(`ui.render: ${message(err)}`);
+      this.fatal.push(err);
+    }));
     this.mounts.add(site);
+    const first = render();
+    site.drawing = first.catch(() => undefined); // a redraw during the first render waits for it
     try {
-      await render();
+      await first;
     } catch (err) {
       site.mounted = false;
       this.mounts.delete(site);
@@ -1056,11 +1106,11 @@ class Engine {
     return {
       surface,
       drawn: async () => (await site.drawing, site.tree),
-      find: async (q) => {
+      find: async (q = {}) => {
         const n = (await drawn()).find((x) => matches(x, q));
         return n && found(n);
       },
-      findAll: async (q) => (await drawn()).filter((n) => matches(n, q)).map(found),
+      findAll: async (q = {}) => (await drawn()).filter((n) => matches(n, q)).map(found),
       press: ({ key }) => use("ui.press", "Button", key, (b) => handle(b, "onPress")),
       input: ({ key, text, kind }) =>
         use(
@@ -1100,7 +1150,9 @@ class Engine {
         s.e.plugin === target.plugin && (target.requestId === undefined || s.e.requestId === target.requestId)
       );
     await Promise.all(sites.map((s) => s.drawing));
-    const found = sites.flatMap((s) => nodes(s.tree)).filter((n) => n.type === type && n.props?.key === target.key);
+    const found = sites.flatMap((s) =>
+      nodes(s.tree).filter((n) => n.type === type && n.props?.key === target.key).map((n) => ({ n, s }))
+    );
     if (found.length !== 1) {
       const where = site ? ` in this ${String(site.e.component)} on the ${String(site.e.surface)} surface` : "";
       throw new Error(
@@ -1109,8 +1161,8 @@ class Engine {
         } keyed "${target.key}" is drawn${where}`,
       );
     }
-    const e = { plugin: target.plugin, requestId: target.requestId ?? sites[0]?.e.requestId, key: target.key };
-    const r = await this.dispatch(event, e, { origin: ENGINE, bottom: () => act(found[0]) });
+    const e = { plugin: target.plugin, requestId: target.requestId ?? found[0].s.e.requestId, key: target.key };
+    const r = await this.dispatch(event, e, { origin: ENGINE, bottom: () => act(found[0].n) });
     await Promise.all(sites.map((s) => s.drawing));
     return r;
   }
@@ -1121,7 +1173,7 @@ class Engine {
       if (n > 10_000) throw new Error("settle: work never stops (a zero-period timer?)");
       const before = this.activity;
       await new Promise((r) => setImmediate(r));
-      await Promise.all([...this.mounts].map((s) => s.drawing));
+      // shortcut: a draw parked on the mock clock is not joined (advance would deadlock); a draw on real async work for over a turn may be missed.
       if (this.activity === before) return;
     }
   }
@@ -1191,7 +1243,9 @@ export const mock: Mock = {
     on("store.keys", () => ({ value: [...m.keys()] }));
   },
   env(on, variables) {
-    on("env.get", (_$, e) => ({ value: variables[String(e.name)] }));
+    on("env.get", (_$, e) => ({
+      value: Object.hasOwn(variables, String(e.name)) ? variables[String(e.name)] : undefined,
+    }));
   },
   session(on) {
     const rows: unknown[] = [];

@@ -29,7 +29,7 @@ const TESTING_ENTRY = fileURLToPath(
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-  isRecord(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+  isRecord(v) && Object.getPrototypeOf(v) === Object.prototype;
 
 const isSerializable = (v: unknown): boolean => {
   try {
@@ -69,7 +69,9 @@ export function claudeCodeMod(options: ClaudeCodeModOptions): Plugin {
       const packagePath = join(root, "package.json");
       let pkg: PackageJson;
       try {
-        pkg = JSON.parse(await readFile(packagePath, "utf8")) as PackageJson;
+        const parsed: unknown = JSON.parse(await readFile(packagePath, "utf8"));
+        if (!isRecord(parsed)) throw new Error("not a JSON object");
+        pkg = parsed as PackageJson;
       } catch (error) {
         throw new Error(`claudeCodeMod: cannot read ${packagePath}: ${messageOf(error)}`, { cause: error });
       }
