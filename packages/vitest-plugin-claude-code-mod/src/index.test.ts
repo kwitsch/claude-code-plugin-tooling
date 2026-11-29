@@ -1,0 +1,142 @@
+import { checkMod } from "@kwitsch/claude-code-plugin-core";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import claudeCodeModDefault, { claudeCodeMod, type ClaudeCodeModOptions } from "./index.js";
+
+const TESTING = fileURLToPath(new URL("./testing/index.ts", import.meta.url));
+let root = "";
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "claude-code-mod-"));
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+/** Writes `package.json` and an empty mod per path into the temp root. */
+const writeProject = async (pkg: object, mods: readonly string[] = ["hooks/register.js"]): Promise<void> => {
+  await writeFile(join(root, "package.json"), JSON.stringify(pkg));
+  for (const m of mods) {
+    await mkdir(dirname(join(root, m)), { recursive: true });
+    await writeFile(join(root, m), "export function register() {}\n");
+  }
+};
+
+/** Runs the plugin's config hook for a project at `at`. */
+const runConfig = async (plugin: Plugin, at: string = root): Promise<unknown> => {
+  const hook = plugin.config;
+  if (typeof hook !== "function") throw new Error("config hook missing");
+  return await hook.call({} as never, { root: at }, { command: "serve", mode: "test" });
+};
+
+/** Escapes `s` for use inside a RegExp. */
+const escapeRegExp = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+describe("claudeCodeMod", () => {
+  it("aliases claude-code/testing and provides the plugin name, the mods and the userConfig defaults", async () => {
+    await writeProject({
+      name: "@scope/my-mod",
+      userConfig: { greeting: { type: "string", default: "hi" }, flag: { type: "boolean" }, odd: "x" },
+    });
+    expect(await runConfig(claudeCodeMod({ mod: "hooks/register.js" }))).toEqual({
+      resolve: { alias: [{ find: /^claude-code\/testing$/, replacement: TESTING }] },
+      test: {
+        provide: {
+          claudeCodeMod: { plugin: "my-mod", mods: [join(root, "hooks/register.js")], userConfig: { greeting: "hi" } },
+        },
+      },
+    });
+  });
+
+  it("merges the userConfig option over the defaults, shallowly", async () => {
+    await writeProject({ name: "my-mod", userConfig: { greeting: { default: "hi" }, keep: { default: { a: 1 } } } });
+    const result = await runConfig(
+      claudeCodeMod({ mod: "hooks/register.js", userConfig: { greeting: "yo", extra: 1 } }),
+    );
+    expect(result).toMatchObject({
+      test: { provide: { claudeCodeMod: { userConfig: { greeting: "yo", keep: { a: 1 }, extra: 1 } } } },
+    });
+  });
+
+  it("loads every mod of an array in order, relative or absolute", async () => {
+    await writeProject({ name: "my-mod" }, ["b.js", "a/a.js"]);
+    const result = await runConfig(claudeCodeMod({ mod: ["b.js", join(root, "a/a.js")] }));
+    expect(result).toMatchObject({
+      test: { provide: { claudeCodeMod: { mods: [join(root, "b.js"), join(root, "a/a.js")] } } },
+    });
+  });
+
+  it("leaves the alias out with alias: false", async () => {
+    await writeProject({ name: "my-mod" });
+    const result = await runConfig(claudeCodeMod({ mod: "hooks/register.js", alias: false }));
+    expect(result).not.toHaveProperty("resolve");
+    expect(result).toHaveProperty("test.provide.claudeCodeMod.plugin", "my-mod");
+  });
+
+  it.each<{ mod: unknown }>([
+    { mod: "" },
+    { mod: [] },
+    { mod: [""] },
+    { mod: 5 },
+    { mod: ["a.js", 3] },
+    { mod: undefined },
+  ])("rejects the mod $mod", ({ mod }) => {
+    expect(() => claudeCodeMod({ mod } as unknown as ClaudeCodeModOptions)).toThrow(
+      "claudeCodeMod: mod must be a non-empty string or array of strings",
+    );
+  });
+
+  it.each<{ userConfig: unknown }>([
+    { userConfig: () => 1 },
+    { userConfig: { a: undefined } },
+    { userConfig: { d: new Date(0) } },
+    { userConfig: { n: 1n } },
+    { userConfig: [] },
+    { userConfig: new Map() },
+    { userConfig: "x" },
+  ])("rejects a userConfig that is not JSON-serializable (case %#)", ({ userConfig }) => {
+    expect(() => claudeCodeMod({ mod: "m.js", userConfig } as unknown as ClaudeCodeModOptions)).toThrow(
+      "claudeCodeMod: userConfig must be JSON-serializable (no functions, undefined, symbols, bigints or class instances)",
+    );
+  });
+
+  it("rejects a non-boolean alias", () => {
+    expect(() => claudeCodeMod({ mod: "m.js", alias: "yes" } as unknown as ClaudeCodeModOptions)).toThrow(
+      "claudeCodeMod: alias must be a boolean",
+    );
+  });
+
+  it("fails when package.json cannot be read", async () => {
+    await expect(runConfig(claudeCodeMod({ mod: "m.js" }))).rejects.toThrow(
+      new RegExp(`^claudeCodeMod: cannot read ${escapeRegExp(join(root, "package.json"))}: `),
+    );
+  });
+
+  it("fails when package.json has no name", async () => {
+    await writeProject({});
+    await expect(runConfig(claudeCodeMod({ mod: "hooks/register.js" }))).rejects.toThrow(
+      "claudeCodeMod: package.json has no name; the kit uses it as the plugin name",
+    );
+  });
+
+  it("fails when a mod does not exist", async () => {
+    await writeProject({ name: "my-mod" });
+    await expect(runConfig(claudeCodeMod({ mod: "nope.js" }))).rejects.toThrow(
+      `claudeCodeMod: mod "nope.js" not found at ${join(root, "nope.js")}`,
+    );
+  });
+
+  it("is named claude-code-mod and is the default export too", () => {
+    expect(claudeCodeMod({ mod: "m.js" }).name).toBe("claude-code-mod");
+    expect(claudeCodeModDefault).toBe(claudeCodeMod);
+  });
+
+  it("ships a conformance mod that passes the core mod check", async () => {
+    const code = await readFile(new URL("../conformance/hooks/register.js", import.meta.url), "utf8");
+    expect(checkMod(code, "register.js").issues).toEqual([]);
+  });
+});

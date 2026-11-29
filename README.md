@@ -4,19 +4,21 @@ Build Claude Code plugins with Rolldown and tsdown. Usage, options and examples 
 
 ## Packages
 
-| Package                                                                      | Directory                  | Role                                                                                                    | Depends on                                                                 |
-| ---------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [`@kwitsch/tsdown-preset-claude-code`](packages/tsdown-preset/README.md)     | `packages/tsdown-preset`   | tsdown preset; the recommended way to build a plugin                                                    | `@kwitsch/rolldown-plugin-claude-code`, `@kwitsch/claude-code-plugin-core` |
-| [`@kwitsch/rolldown-plugin-claude-code`](packages/rolldown-plugin/README.md) | `packages/rolldown-plugin` | Rolldown plugin for builds without tsdown                                                               | `@kwitsch/claude-code-plugin-core`                                         |
-| [`@kwitsch/claude-code-plugin-cli`](packages/cli/README.md)                  | `packages/cli`             | CLIs `claude-code-hook-types` (writes hook input types) and `claude-code-check-mod` (checks built mods) | `@kwitsch/claude-code-plugin-core`                                         |
-| [`@kwitsch/claude-code-plugin-core`](packages/core/README.md)                | `packages/core`            | Bundler-neutral core: manifest, templates, validation                                                   | —                                                                          |
+| Package                                                                                      | Directory                                | Role                                                                                                    | Depends on                                                                 |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [`@kwitsch/tsdown-preset-claude-code`](packages/tsdown-preset/README.md)                     | `packages/tsdown-preset`                 | tsdown preset; the recommended way to build a plugin                                                    | `@kwitsch/rolldown-plugin-claude-code`, `@kwitsch/claude-code-plugin-core` |
+| [`@kwitsch/rolldown-plugin-claude-code`](packages/rolldown-plugin/README.md)                 | `packages/rolldown-plugin`               | Rolldown plugin for builds without tsdown                                                               | `@kwitsch/claude-code-plugin-core`                                         |
+| [`@kwitsch/claude-code-plugin-cli`](packages/cli/README.md)                                  | `packages/cli`                           | CLIs `claude-code-hook-types` (writes hook input types) and `claude-code-check-mod` (checks built mods) | `@kwitsch/claude-code-plugin-core`                                         |
+| [`@kwitsch/vitest-plugin-claude-code-mod`](packages/vitest-plugin-claude-code-mod/README.md) | `packages/vitest-plugin-claude-code-mod` | Vitest plugin and `claude-code/testing` kit for testing mods under Vitest                               | `@kwitsch/claude-code-plugin-core`                                         |
+| [`@kwitsch/claude-code-plugin-core`](packages/core/README.md)                                | `packages/core`                          | Bundler-neutral core: manifest, templates, validation                                                   | —                                                                          |
 
-Peer dependencies: the preset needs `tsdown` `~0.23.7`, the Rolldown plugin needs `rolldown` `^1.3.0`. All packages need Node 26 or newer.
+Peer dependencies: the preset needs `tsdown` `~0.23.7`, the Rolldown plugin needs `rolldown` `^1.3.0`, the Vitest plugin needs `vitest` `^5.0.0` and `vite` `>=6.4.0`. The Vitest plugin needs Node 22.12 or newer, all other packages Node 26 or newer.
 
 ```text
 tsdown-preset ──> rolldown-plugin ──> core
       └───────────────────────────────> core
 cli ──────────────────────────────────> core
+vitest-plugin-claude-code-mod ──> core
 ```
 
 ## Repository structure
@@ -27,7 +29,8 @@ cli ─────────────────────────�
 │  ├─ core/              # @kwitsch/claude-code-plugin-core
 │  ├─ rolldown-plugin/   # @kwitsch/rolldown-plugin-claude-code
 │  ├─ tsdown-preset/     # @kwitsch/tsdown-preset-claude-code
-│  └─ cli/               # @kwitsch/claude-code-plugin-cli
+│  ├─ cli/               # @kwitsch/claude-code-plugin-cli
+│  └─ vitest-plugin-claude-code-mod/  # @kwitsch/vitest-plugin-claude-code-mod
 ├─ fixtures/             # example plugins built in CI, each with its golden output in expected/
 ├─ e2e/                  # end-to-end tests: validates the fixtures with the real Claude Code CLI
 ├─ .changeset/           # pending changesets for the next release

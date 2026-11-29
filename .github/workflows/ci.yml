@@ -44,7 +44,7 @@ jobs:
       - name: Pack and inspect tarballs
         run: |
           mkdir -p "$RUNNER_TEMP/tarballs"
-          for p in core rolldown-plugin tsdown-preset cli; do
+          for p in core rolldown-plugin tsdown-preset cli vitest-plugin-claude-code-mod; do
             (cd "packages/$p" && pnpm pack --pack-destination "$RUNNER_TEMP/tarballs")
           done
           for t in "$RUNNER_TEMP"/tarballs/*.tgz; do
