@@ -7,7 +7,6 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Level, ValidateReport } from "./claude.js";
 import { validatePlugin } from "./claude.js";
 
-// CLI --strict warns on a missing version or description, so every case carries them.
 const base = {
   name: "my-plugin",
   version: "1.0.0",
@@ -36,7 +35,6 @@ function coreLevel(issues: readonly Issue[]): Level {
   return issues.length > 0 ? "warning" : "none";
 }
 
-// Only manifest.errors/warnings: directory.findings reports README/LICENSE as errors even without --profile.
 function cliLevel(report: ValidateReport): Level {
   if (report.manifest.errors.length > 0) return "error";
   return report.manifest.warnings.length > 0 ? "warning" : "none";

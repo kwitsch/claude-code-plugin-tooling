@@ -8,7 +8,6 @@ import { validateLayout } from "./index.js";
 import type { IssuePath } from "./validate-manifest.js";
 type ManifestFields = Omit<PluginManifest, "name">;
 
-// toEqual ignores an undefined path, so issues without a JSON path pass no path.
 const issue = (code: IssueCode, message: string, file: string, path?: IssuePath): Issue => ({
   severity: "error",
   code,
@@ -64,7 +63,6 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-// An entry ending in "/" creates a directory, any other an empty file with its parent directories.
 const build = async (files: readonly string[]): Promise<void> => {
   for (const file of files) {
     if (file.endsWith("/")) {
@@ -79,8 +77,6 @@ const build = async (files: readonly string[]): Promise<void> => {
 const check = (manifest: ManifestFields, entries?: readonly BuildEntry[]): Promise<readonly Issue[]> =>
   validateLayout({ outDir: dir, manifest: { name: "demo", ...manifest }, entries });
 
-// Valid layout
-
 it("accepts a minimal layout with only plugin.json", async () => {
   await build([PLUGIN_JSON]);
   expect(await check({})).toEqual([]);
@@ -90,8 +86,6 @@ it("accepts a full layout with hooks.json, mod and script outputs", async () => 
   await build([PLUGIN_JSON, HOOKS_JSON, MOD.output, SCRIPT.output]);
   expect(await check({}, [MOD, SCRIPT])).toEqual([]);
 });
-
-// outDir
 
 it("reports a missing outDir once and stops", async () => {
   const outDir = join(dir, "nope");
@@ -107,8 +101,6 @@ it("reports an outDir that is a file once and stops", async () => {
     issue("path-invalid", `outDir ${JSON.stringify(outDir)} must be a directory, found a file`, outDir),
   ]);
 });
-
-// Fixed files
 
 it("reports a missing plugin.json", async () => {
   expect(await check({})).toEqual([pluginJsonMissing]);
@@ -149,8 +141,6 @@ it("reports hooks.json before .mcp.json", async () => {
   await build([PLUGIN_JSON, SCRIPT.output, MCP.output]);
   expect(await check({}, [SCRIPT, MCP])).toEqual([hooksJsonMissing, mcpJsonMissing]);
 });
-
-// Manifest paths: one present and one missing path per field of spec table 4.2
 
 interface PathCase {
   readonly name: string;
@@ -260,8 +250,6 @@ for (const pathCase of PATH_CASES) {
   });
 }
 
-// Kind of path
-
 it("reports skills pointing to a file", async () => {
   await build([PLUGIN_JSON, "extra-skills"]);
   expect(await check({ skills: "./extra-skills/" })).toEqual([
@@ -293,8 +281,6 @@ it("reports a path below a file as missing", async () => {
   ]);
 });
 
-// Special cases
-
 it("accepts skills \".\" as outDir itself", async () => {
   await build([PLUGIN_JSON]);
   expect(await check({ skills: "." })).toEqual([]);
@@ -315,16 +301,12 @@ it("skips paths with a .. segment", async () => {
   expect(await check({ agents: ["../outside.md"] })).toEqual([]);
 });
 
-// Arrays
-
 it("reports the index of a missing array entry", async () => {
   await build([PLUGIN_JSON, "agents/a.md"]);
   expect(await check({ agents: ["./agents/a.md", "./agents/b.md"] })).toEqual([
     missing("agents[1]", ["agents", 1], "./agents/b.md", "agents/b.md"),
   ]);
 });
-
-// Entries
 
 it("reports a missing mod output", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, SCRIPT.output]);
@@ -353,8 +335,6 @@ it("reports a missing bundle entry", async () => {
   expect(await check({}, [MCP_BUNDLE])).toEqual([entryMissing(MCP_BUNDLE)]);
 });
 
-// Order
-
 it("reports plugin.json, manifest paths, hooks.json and entries in that order", async () => {
   expect(await check({ agents: "./agents/x.md" }, [MOD])).toEqual([
     pluginJsonMissing,
@@ -364,15 +344,11 @@ it("reports plugin.json, manifest paths, hooks.json and entries in that order", 
   ]);
 });
 
-// file
-
 it("reports file relative to outDir with / and without ./", async () => {
   await build([PLUGIN_JSON]);
   const [found] = await check({ agents: "./agents/x.md" });
   expect(found?.file).toBe("agents/x.md");
 });
-
-// No write access
 
 it("leaves the output directory unchanged", async () => {
   await build([PLUGIN_JSON, "agents/", "extra-skills"]);

@@ -31,7 +31,6 @@ export function runClaude(args: readonly string[], env?: NodeJS.ProcessEnv, time
         "claude not found on PATH; install Claude Code (https://code.claude.com/docs/en/setup) to run test:e2e",
       );
     }
-    // Timeout (ETIMEDOUT) falls through with status null so callers can report stderr.
     if (!("code" in result.error && result.error.code === "ETIMEDOUT")) throw result.error;
   }
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
@@ -48,7 +47,6 @@ function isValidateReport(value: unknown): value is ValidateReport {
 
 export function validatePlugin(dir: string): { readonly status: number; readonly report: ValidateReport } {
   const { status, stdout, stderr } = runClaude(["plugin", "validate", dir, "--strict", "--json"]);
-  // Exit 2 or a killed process is a validator failure, not a verdict.
   if (status === null || status === 2) {
     throw new Error(`claude plugin validate failed with status ${status}:\n${stderr}\n${stdout}`);
   }
@@ -56,9 +54,7 @@ export function validatePlugin(dir: string): { readonly status: number; readonly
   try {
     parsed = JSON.parse(stdout);
   } catch {
-    // Left undefined: the guard below reports it.
   }
-  // A changed report format must fail loudly: detecting drift is the point.
   if (!isValidateReport(parsed)) throw new Error(`unexpected validate report shape:\n${stdout}`);
   return { status, report: parsed };
 }
@@ -67,7 +63,6 @@ export function fixturePlugin(name: string): string {
   return fileURLToPath(new URL(`../fixtures/${name}/plugin`, import.meta.url));
 }
 
-// vitest globalSetup: runs once per run, aborts (not skips) when claude is missing.
 export default function setup(): void {
   const { status, stdout, stderr } = runClaude(["--version"]);
   if (status !== 0) throw new Error(`claude --version failed with status ${status}:\n${stderr}`);

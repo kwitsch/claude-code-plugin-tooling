@@ -1,6 +1,3 @@
-// The engine behind claude-code/testing: a Vitest stand-in for Claude Code's mod test kit (which exists only inside
-// the `claude` binary and runs under `claude plugin test`). Mirrors the kit's API so a kit test runs unchanged.
-// Semantics follow https://code.claude.com/docs/en/plugins/mods/test.md and the kit's typings; see README.md.
 import { test as vitestTest, vi } from "vitest";
 
 /** Who fires an event: a plugin (or `engine`/`test`) and its tier. */
@@ -215,29 +212,18 @@ export interface Mock {
   session(on: On): { appended(): readonly unknown[] };
 }
 
-/** Who calls a mods API from inside a hook. */
 interface Caller {
-  /** The calling plugin. */
   plugin: string;
-  /** Its load order. */
   idx: number;
-  /** The calling hook. */
   hook: Hook;
-  /** The hooks on the active call path, the calling hook last. */
   path: readonly Hook[];
-  /** false once the hook's frame has ended. */
   active: () => boolean;
 }
 
-/** How one dispatch is fired. */
 interface Ctx {
-  /** Who fires it. */
   origin: Origin;
-  /** The calling hook, for a mods API call. */
   caller?: Caller;
-  /** Aborted when the caller gives up. */
   signal?: AbortSignal;
-  /** The answer beneath the chain (the kit's own when not given). */
   bottom?: (e: Data) => unknown;
 }
 
@@ -261,35 +247,21 @@ interface UiElement {
   children: unknown[];
 }
 
-/** One registered hook (a plugin's or a test stub). */
 interface Hook {
-  /** The registering plugin (`test` for a stub). */
   plugin: string;
-  /** Its tier (`core` for a stub). */
   tier: string;
-  /** Load order of the plugin (Infinity for stubs). */
   idx: number;
-  /** The `on` pattern. */
   event: string;
-  /** Fields the event input must hold. */
   matcher?: Data;
-  /** The hook. */
   fn: HookFn;
-  /** The handler set by `.catch(handler)`. */
   catcher?: HookFn;
 }
 
-/** A mounted render site. */
 interface Site {
-  /** The ui.render event it was mounted with. */
   e: Data;
-  /** The last drawn tree. */
   tree: unknown;
-  /** The draw under way (resolves when it is done). */
   drawing: Promise<unknown>;
-  /** false once unmounted. */
   mounted: boolean;
-  /** Queues a redraw. */
   redraw: () => unknown;
 }
 
@@ -311,16 +283,13 @@ export interface EngineConfig {
 
 const ENGINE: Origin = Object.freeze({ plugin: "engine", tier: "core" });
 const TIERS = ["prepend", "user", "append", "builtin"];
-/** Every tier in chain order, the engine's (and the test's stubs') last. */
 const RANKS = [...TIERS, "core"];
-/** The tiers `next.to` may name from a hook of each tier. */
 const SKIPS: Record<string, readonly string[] | undefined> = {
   prepend: ["user", "append", "builtin", "core"],
   append: ["core"],
 };
 const SURFACES = ["terminal", "desktop", "vscode", "mobile"];
 const STREAMING = new Set(["turn.step", "process.spawn"]);
-// Positional arguments of each mods API call, as its event's input fields ("..." spreads an options object).
 const POSITIONAL: Record<string, string[] | undefined> = {
   "mcp.connect": ["server"],
   "mcp.call": ["server", "tool", "args"],
@@ -347,7 +316,6 @@ const POSITIONAL: Record<string, string[] | undefined> = {
   "env.get": ["name"],
   "env.set": ["name", "value"],
 };
-// Mods API calls: a test's own $ cannot fire them (the kit's rule); trigger them through a mod.
 const OPS = new Set([
   ...Object.keys(POSITIONAL),
   "ui.open",
@@ -365,13 +333,10 @@ const OPS = new Set([
   "model.fork",
 ]);
 
-/** Whether `v` is a non-null object: an event input, a matcher, a tree node. */
 const isData = (v: unknown): v is Data => typeof v === "object" && v !== null;
 
-/** Whether `v` is callable (a handler prop such as `onPress`, a module's `register`). */
 const isCallable = (v: unknown): v is (...args: unknown[]) => unknown => typeof v === "function";
 
-/** Deep-freezes `o` in place. */
 const freeze = (o: unknown): void => {
   if (isData(o) && !Object.isFrozen(o)) {
     Object.freeze(o);
@@ -379,25 +344,21 @@ const freeze = (o: unknown): void => {
   }
 };
 
-/** Deep-freezes a copy of `v`, as the engine hands each hook its input; values structuredClone refuses stay as they are. */
 const frozen = <T>(v: T): T => {
   let c = v;
   try {
     c = structuredClone(v);
   } catch {
-    // functions inside (a Button's onPress): freeze in place
   }
   freeze(c);
   return c;
 };
 
-/** RegExp test that ignores `lastIndex` state left by a g or y flag. */
 const reTest = (re: RegExp, s: string): boolean => {
   re.lastIndex = 0;
   return re.test(s);
 };
 
-/** Whether `e` holds every field of `matcher` (nested objects field by field; an array leaf is any-of; a RegExp leaf tests the field as a string). */
 const fits = (matcher: Data | undefined, e: unknown): boolean =>
   matcher === undefined || Object.entries(matcher).every(([k, m]) => {
     const v = isData(e) ? e[k] : undefined;
@@ -406,71 +367,40 @@ const fits = (matcher: Data | undefined, e: unknown): boolean =>
     return isData(m) ? isData(v) && fits(m, v) : v === m;
   });
 
-/** Whether an `on` pattern (a name, `ns.*` or `*`) selects `event`. */
 const selects = (pattern: string, event: string): boolean =>
   pattern === event || pattern === "*" || (pattern.endsWith(".*") && event.startsWith(pattern.slice(0, -1)));
 
-/**
- * Splits `on(event, fn)` / `on(event, matcher, fn)` arguments.
- *
- * @param event - The `on` pattern, for the error message.
- * @param a - The hook, or the matcher when `b` is given.
- * @param b - The hook after a matcher.
- * @returns The hook and its matcher (undefined without one).
- */
 const parseOn = (event: string, a: HookFn | Data, b?: HookFn): { fn: HookFn; matcher: Data | undefined } => {
   const fn = b ?? a;
   if (typeof fn !== "function") throw new TypeError(`on("${event}"): no hook function`);
   return { fn, matcher: b === undefined || typeof a === "function" ? undefined : a };
 };
 
-/** Whether `err` is a failed assertion (node:assert or vitest's expect). */
 const isAssertion = (err: unknown): boolean =>
   isData(err) && (err.name === "AssertionError" || err.matcherResult !== undefined);
 
-/** The message of `err`. */
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** A hook that outran its budget. */
 class Timeout extends Error {}
 
-/** A hook's time budget: it counts only while the hook's own code runs, and stands still while a `next` or `$` call of the hook's is in flight. */
 class Meter {
-  /** The whole budget in ms; 0 meters nothing. */
   readonly ms: number;
-  /** What was left when the clock last stopped. */
   left: number;
-  /** When the clock last started. */
   since = 0;
-  /** The calls in flight that stop the clock. */
   holds = 0;
-  /** Whether the budget is running (started, not yet over). */
   live = false;
-  /** Fires when the budget runs out. */
   timer: ReturnType<typeof setTimeout> | undefined;
-  /** Abandons the hook once the budget runs out. */
   expire: () => void = () => {};
 
-  /**
-   * A budget of `ms`.
-   *
-   * @param ms - The budget; 0 meters nothing.
-   */
   constructor(ms: number) {
     this.ms = ms;
     this.left = ms === 0 ? Infinity : ms;
   }
 
-  /** What is left now. */
   get remainingMs(): number {
     return Math.max(0, this.live && this.holds === 0 ? this.left - (performance.now() - this.since) : this.left);
   }
 
-  /**
-   * Starts the clock; `expire` runs once the budget is spent.
-   *
-   * @param expire - Abandons the hook.
-   */
   start(expire: () => void): void {
     if (this.ms === 0) return;
     this.expire = expire;
@@ -478,7 +408,6 @@ class Meter {
     this.run();
   }
 
-  /** Lets the clock run from now. */
   run(): void {
     this.since = performance.now();
     this.timer = setTimeout(() => {
@@ -488,17 +417,11 @@ class Meter {
     }, this.left);
   }
 
-  /** Ends the budget. */
   stop(): void {
     this.live = false;
     clearTimeout(this.timer);
   }
 
-  /**
-   * Stops the clock while `p` is in flight.
-   *
-   * @param p - A `next` or `$` call of the hook's.
-   */
   held<T>(p: Promise<T>): Promise<T> {
     if (this.holds++ === 0 && this.live) {
       this.left -= performance.now() - this.since;
@@ -510,18 +433,10 @@ class Meter {
   }
 }
 
-/** A hook's budget in ms; a prompt.edit hook's; a `.catch` handler's. */
 const BUDGET = 10_000;
 const EDIT_BUDGET = 50;
 const CATCH_BUDGET = 1_000;
 
-/**
- * Runs `run` against `meter`: rejects with a timeout, after calling `expire`, once the budget is spent first.
- *
- * @param meter - The budget.
- * @param expire - Abandons the hook (aborts its signal).
- * @param run - The hook call.
- */
 const within = (meter: Meter, expire: () => void, run: () => unknown): Promise<unknown> => {
   const expired = new Promise<never>((_, reject) =>
     meter.start(() => {
@@ -529,7 +444,6 @@ const within = (meter: Meter, expire: () => void, run: () => unknown): Promise<u
       reject(new Timeout(`exceeded its ${meter.ms} ms budget`));
     })
   );
-  // A hook that blocked past its budget before settling lost the race to the timer: send it down the timeout path.
   const over = (): boolean => meter.live && meter.ms !== 0 && meter.remainingMs === 0;
   const timeout = (): never => {
     expire();
@@ -542,10 +456,8 @@ const within = (meter: Meter, expire: () => void, run: () => unknown): Promise<u
   return Promise.race([ran, expired]).finally(() => meter.stop());
 };
 
-/** Whether a Proxy answers key `k`: not symbols, and not `then` (an awaited Proxy must not look like a thenable). */
 const answers = (k: string | symbol): k is string => typeof k === "string" && k !== "then";
 
-/** Gives `f` a live `budget` getter on `meter`. */
 const withBudget = <F extends object>(f: F, meter: Meter): F =>
   Object.defineProperty(f, "budget", {
     get: (): NextBudget => ({ ms: meter.ms, remainingMs: meter.remainingMs }),
@@ -553,13 +465,11 @@ const withBudget = <F extends object>(f: F, meter: Meter): F =>
     configurable: true,
   });
 
-/** The `next.error` a `.catch` handler of a hook that failed with `err` reads. */
 const hookError = (err: unknown, budget: number): HookError =>
   Object.freeze(
     err instanceof Timeout ? { kind: "timeout", budget } : { kind: "throw", message: message(err), budget },
   );
 
-/** Whether a drawn tree holds an escape character in any string, props included. */
 const hasEscape = (n: unknown): boolean =>
   typeof n === "string"
     ? n.includes("\u001b")
@@ -569,20 +479,16 @@ const hasEscape = (n: unknown): boolean =>
     ? Object.values(n).some(hasEscape)
     : false;
 
-/** The most characters one `$.store.set` value may take as JSON, checked by the engine before any hook sees the call. */
 const STORE_LIMIT = 4 * 1024 * 1024;
 
-/** The concatenated text of an element's string children, nested elements included. */
 const textOf = (n: unknown): string => {
   const children: unknown[] = isData(n) && Array.isArray(n.children) ? n.children : [];
   return children.map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : isData(c) ? textOf(c) : ""))
     .join("");
 };
 
-/** Whether `n` is a drawn element (an object with a string `type`). */
 const isElement = (n: unknown): n is UiElement => isData(n) && typeof n.type === "string";
 
-/** Every element of a tree, depth first. */
 const nodes = (n: unknown, out: UiElement[] = []): UiElement[] => {
   if (Array.isArray(n)) {
     for (const c of n) nodes(c, out);
@@ -593,12 +499,10 @@ const nodes = (n: unknown, out: UiElement[] = []): UiElement[] => {
   return out;
 };
 
-/** Whether element `n` matches a find query `{ type, text, key }`; a string `text` is a substring match. */
 const matches = (n: UiElement, q: Query): boolean =>
   (q.type === undefined || n.type === q.type) && (q.key === undefined || n.props?.key === q.key)
   && (q.text === undefined || (q.text instanceof RegExp ? reTest(q.text, textOf(n)) : textOf(n).includes(q.text)));
 
-/** An element as `find` returns it: its key and shown text, its props without handlers. */
 const found = (n: UiElement): FoundElement => ({
   type: n.type,
   key: typeof n.props?.key === "string" ? n.props.key : undefined,
@@ -607,14 +511,11 @@ const found = (n: UiElement): FoundElement => ({
   children: n.children,
 });
 
-/** Runs element `n`'s handler prop `name` with `args`; nothing when it has none. */
 const handle = (n: UiElement, name: string, ...args: unknown[]): unknown => {
   const f = n.props[name];
   return isCallable(f) ? f(...args) : undefined;
 };
 
-/** `$.ui.resolve(e)`: every element name is a factory turning props into plain `{ type, props, children }` data. */
-// The Proxy answers every string key with a factory; TypeScript cannot see that.
 const elements = new Proxy(
   {},
   {
@@ -630,41 +531,23 @@ const elements = new Proxy(
 
 let loads = 0;
 
-/** One test's engine: the loaded plugins, the test's stubs, mounted sites, held clock waits and what it reported. */
 class Engine {
-  /** modules (URLs), plugin (name), tier, options, plugins (inline). */
   cfg: EngineConfig;
-  /** The plugins' hooks, in load order. */
   hooks: Hook[] = [];
-  /** The test's stubs. */
   stubs: Hook[] = [];
-  /** Whether the test called $ (no more stubs then). */
   started = false;
-  /** Loads the plugins, once. */
   loading: Promise<void> | undefined = undefined;
-  /** The engine report: each skipped hook and why. */
   reported: string[] = [];
-  /** Failures that fail the test even when the body passes. */
   fatal: unknown[] = [];
-  /** The mounted render sites. */
   mounts = new Set<Site>();
-  /** Bumped on every dispatch step: settle waits until it stops moving. */
   activity = 0;
-  /** Orders clock waits due at the same time. */
   seq = 0;
-  /** The `$.state` values of this test, by plugin, key and id. */
   state = new Map<string, { value: unknown; version: number }>();
 
-  /**
-   * An engine for one test.
-   *
-   * @param cfg - modules (URLs), plugin (name), tier, options, plugins (inline).
-   */
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
   }
 
-  /** The test's `on`: registers a stub beneath every plugin, before the first call on `$`. */
   stubOn = (event: string, a: HookFn | Data, b?: HookFn): Registration => {
     if (this.started) throw new Error(`on("${event}") after the test first called $`);
     const { fn, matcher } = parseOn(event, a, b);
@@ -673,15 +556,12 @@ class Engine {
     return { catch: (handler) => void (hook.catcher = handler) };
   };
 
-  /** Loads every plugin once, at the test's first call on `$`: fresh instances of the mod's modules, then inline ones. */
   load(): Promise<void> {
     this.started = true;
     this.loading ??= (async () => {
       const registers: Plugin["register"][] = [];
-      // Drops the module graph's cache, so the modules the mod imports are fresh per test too.
       vi.resetModules();
       for (const url of this.cfg.modules) {
-        // A cache-busting query: every test gets fresh module instances.
         const mod: unknown = await import(`${url.href}${url.search ? "&" : "?"}claude-code-mod=${loads++}`);
         const register = isData(mod) ? mod.register : undefined;
         if (!isCallable(register)) throw new Error(`${url.href}: exports no register function`);
@@ -689,7 +569,6 @@ class Engine {
       }
       const tier = this.cfg.tier ?? "user";
       const list: { name: string; tier: string; register: Plugin["register"]; options: unknown }[] = [
-        // One plugin: all modules of the mod share one idx and one bare-registration set.
         {
           name: this.cfg.plugin,
           tier,
@@ -716,26 +595,12 @@ class Engine {
     return this.loading;
   }
 
-  /**
-   * Records a failing hook in the engine report; an assertion failing inside one fails the test.
-   *
-   * @param hook - The failing hook.
-   * @param err - What it threw.
-   */
   report(hook: Hook, err: unknown): void {
     const where = hook.plugin === "test" ? `the test's ${hook.event} hook` : `${hook.plugin}'s ${hook.event} hook`;
     this.reported.push(`in ${where}: ${message(err)}`);
     if (isAssertion(err)) this.fatal.push(err);
   }
 
-  /**
-   * The hooks one dispatch runs, in order: the plugins' (for a mods API call only those at or above the caller, the
-   * calling hook skipped, or every hook of the caller when it called from outside a hook), then the test's stubs.
-   *
-   * @param event - The event name.
-   * @param e - The event's input.
-   * @param caller - The calling hook, for a mods API call.
-   */
   chain(event: string, e: Data, caller?: Caller): Hook[] {
     const plugins = this.hooks.filter((h) => {
       if (!selects(h.event, event) || !fits(h.matcher, e)) return false;
@@ -746,12 +611,6 @@ class Engine {
     return [...plugins, ...this.stubs.filter((h) => selects(h.event, event) && fits(h.matcher, e))];
   }
 
-  /**
-   * The kit's own answer beneath the stubs: `no implementation for <event>`, except for the calls the kit answers.
-   *
-   * @param event - The event name.
-   * @param e - The event's input.
-   */
   bottom(event: string, e: Data): unknown {
     if (event === "ui.invalidate") {
       for (const m of this.mounts) if (e.event === "ui.render") m.redraw();
@@ -766,31 +625,21 @@ class Engine {
         return { value: { isSet: false, version: now.version } };
       }
       this.state.set(key, { value: e.value, version: now.version + 1 });
-      // shortcut: a write redraws every mounted site, not only those that read the value; track reads if a test needs it.
       for (const m of this.mounts) m.redraw();
       return { value: { isSet: true, version: now.version + 1 } };
     }
     throw new Error(`no implementation for ${event}`);
   }
 
-  /**
-   * Fires `event` through its chain and resolves to the chain's result (an async generator for a streaming event).
-   *
-   * @param event - The event name.
-   * @param input - The event's input.
-   * @param ctx - Who fires it.
-   */
   dispatch(event: string, input: Data, ctx: Ctx): Promise<unknown> | AsyncGenerator<unknown, unknown> {
     const hooks = this.chain(event, input, ctx.caller);
     const caller = ctx.caller;
-    // A mods API call that would run a hook already on the active call path is refused.
     if (caller?.active() && hooks.some((h) => caller.path.includes(h))) {
       return Promise.reject(new Error(`${event}: re-entry`));
     }
     const signal = ctx.signal ?? new AbortController().signal;
     const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
     const path = caller?.path ?? [];
-    /** Where `next.to(e, tier)` from hook `i` continues: the first hook beneath it of that tier or a later one. */
     const skip = (i: number, tier: TargetTier): number => {
       const from = hooks[i].tier;
       if (!SKIPS[from]?.includes(tier)) throw new Error(`next.to: a ${from} hook cannot skip to ${tier}`);
@@ -807,7 +656,6 @@ class Engine {
       if (i === hooks.length) return await bottom(e);
       const h = hooks[i];
       const called = { value: false };
-      // shortcut: streaming hooks run without a budget; meter them once a test needs the stream budget.
       const unmetered = new Meter(0);
       const nextOf = (extra: object = {}): Next =>
         withBudget(
@@ -816,7 +664,7 @@ class Engine {
             event,
             signal,
             to: (e2: Data, tier: TargetTier) => {
-              const j = skip(i, tier); // a refused next.to throws before the hook counts as having called next
+              const j = skip(i, tier);
               called.value = true;
               return step(j, e2);
             },
@@ -834,10 +682,9 @@ class Engine {
               frozen(e),
               nextOf({ error: hookError(err, CATCH_BUDGET), called: called.value }),
             ) as AsyncGenerator<unknown, unknown>;
-            if (isAssertion(err)) this.fatal.push(err); // recovering does not excuse a failed assertion
+            if (isAssertion(err)) this.fatal.push(err);
             return r;
           } catch (caught) {
-            // the handler failed too: skip the hook as without one
             if (isAssertion(caught)) this.report(h, caught);
           }
         }
@@ -857,17 +704,12 @@ class Engine {
         const called = { value: false };
         let pending: unknown;
         let settled = false;
-        // The rest of the chain is abandoned (its next.signal aborts) when this hook settles before its next does, or when this hook's own dispatch is abandoned.
-        // AbortSignal.any: also aborted when `sig` already is, and holds no listener on a long-lived `sig` (a `$.clock.every` timer's).
         const own = new AbortController();
-        /** One phase (the hook, then its `.catch` handler) with its own budget and signals; `out` once the budget ran out. */
         const phase = (m: Meter) => {
-          // Aborted when the phase's budget runs out: it and the rest of the chain it started are abandoned.
           const mine = new AbortController();
           const signal = AbortSignal.any([sig, mine.signal]);
           return { m, mine, signal, below: AbortSignal.any([signal, own.signal]), out: false };
         };
-        // shortcut: the test's stubs meter nothing (the test's timeout bounds them); give them the hook budget if the real kit's do.
         const stub = h.plugin === "test";
         const meter = { now: new Meter(stub ? 0 : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
         const track = (m: Meter, p: unknown): Promise<unknown> => {
@@ -877,7 +719,6 @@ class Engine {
           return held;
         };
         const nextOf = (ph: ReturnType<typeof phase>, extra: object = {}): Next => {
-          // A timed-out hook's next stays callable but must not run the chain a second time.
           const live = () => {
             if (ph.out) throw new Error("next called after the hook timed out");
           };
@@ -888,7 +729,7 @@ class Engine {
               signal: ph.signal,
               to: (e2: Data, tier: TargetTier) => {
                 live();
-                const j = skip(i, tier); // a refused next.to throws before the hook counts as having called next
+                const j = skip(i, tier);
                 called.value = true;
                 return track(ph.m, step(j, e2, ph.below));
               },
@@ -915,15 +756,14 @@ class Engine {
                 ph,
                 () => catcher($, frozen(e), nextOf(ph, { error: hookError(err, CATCH_BUDGET), called: called.value })),
               );
-              if (isAssertion(err)) this.fatal.push(err); // recovering does not excuse a failed assertion
+              if (isAssertion(err)) this.fatal.push(err);
               return r;
             } catch (caught) {
-              // the handler failed or ran out of time too: skip the hook as without one
               if (isAssertion(caught)) this.report(h, caught);
             }
           }
           this.report(h, err);
-          if (pending) return pending; // the rest of the chain already ran: its outcome stands
+          if (pending) return pending;
           return step(i + 1, e, sig);
         } finally {
           end();
@@ -933,7 +773,6 @@ class Engine {
     return step(0, input);
   }
 
-  /** The test's own `$`: each call fires its event, as Claude Code, over every plugin; `ui.mount` and `ui.press` draw and press. */
   engine(): TestApi {
     const fire = (event: string, input: Data): Promise<unknown> | AsyncGenerator<unknown, unknown> => {
       if (STREAMING.has(event)) {
@@ -944,7 +783,6 @@ class Engine {
       }
       return this.load().then(() => this.dispatch(event, input, { origin: ENGINE }));
     };
-    // The Proxy answers every namespace and member; TypeScript cannot see that.
     return new Proxy(
       {},
       {
@@ -960,7 +798,6 @@ class Engine {
                     this.load().then(() => this.control("ui.press", t, "Button", (b) => handle(b, "onPress")));
                 }
                 const event = `${String(ns)}.${String(v)}`;
-                // Like the engine, the test's $ has no mods API calls: calling one fails with "is not a function".
                 if (OPS.has(event)) return undefined;
                 return (input: Data = {}) => fire(event, input);
               },
@@ -970,15 +807,6 @@ class Engine {
     ) as TestApi;
   }
 
-  /**
-   * The `$` one hook invocation (or a stub's) gets: each mods API call fires its event beneath the caller, and
-   * resolves to the chain's `{ value }` or rejects with its `{ deny }`. `end` closes the hook's frame: a call made
-   * after it (a timer, an unawaited chain) comes from outside the hook, so none of the caller's hooks see it.
-   *
-   * @param hook - The hook the `$` is for.
-   * @param path - The hooks on the active call path, this hook last.
-   * @param meter - The budget running now (the hook's, then its `.catch` handler's): a call stops it while in flight.
-   */
   api(hook: Hook, path: readonly Hook[], meter: () => Meter): { $: HookApi; end: () => boolean } {
     let running = true;
     const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running };
@@ -991,7 +819,7 @@ class Engine {
         if (size > STORE_LIMIT) throw refuse(`the value is ${size} characters, over the ${STORE_LIMIT} limit`);
       }
       const sent = this.dispatch(event, input, { origin, caller, signal });
-      if (STREAMING.has(event)) return sent; // a stream has no { value } to unwrap
+      if (STREAMING.has(event)) return sent;
       const r: unknown = await sent;
       if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) throw refuse(r.deny);
       if (r && typeof r === "object" && "value" in r) return r.value;
@@ -1012,7 +840,6 @@ class Engine {
       ) => (n === "..." ? Object.assign(out, args[i]) : args[i] !== undefined && (out[n] = args[i])));
       return out;
     };
-    // A timer: one dispatch per period, `fn` run as each resolves; cancel drops the held wait.
     const timer = (event: string, ms: number, fn: () => unknown, repeat: boolean): Timer => {
       const ctl = new AbortController();
       (async () => {
@@ -1023,13 +850,12 @@ class Engine {
             await fn();
           } catch (err) {
             if (ctl.signal.aborted) return;
-            this.report(hook, err); // a failing tick is reported; the loop goes on
+            this.report(hook, err);
           }
         } while (repeat);
       })().catch((err) => ctl.signal.aborted || this.report(hook, err));
       return { cancel: () => ctl.abort() };
     };
-    // The Proxy answers every namespace and member; TypeScript cannot see that.
     const $ = new Proxy(
       {},
       {
@@ -1045,13 +871,11 @@ class Engine {
                 if (event === "clock.after") {
                   return (ms: number, fn: () => unknown) => timer(event, ms, fn, false);
                 }
-                // Like the real engine, these return undefined: a `.catch` on them throws.
                 if (event === "ui.invalidate" || event === "ui.log") {
                   return (...args: unknown[]) =>
                     void call(event, input(event, args)).catch((err) => this.report(hook, err));
                 }
                 if (STREAMING.has(event)) {
-                  // A stream is returned synchronously, so `for await (... of $.process.spawn())` works.
                   return (...args: unknown[]) =>
                     async function*(this: Engine) {
                       await this.load();
@@ -1063,9 +887,7 @@ class Engine {
                 }
                 return (...args: unknown[]) => {
                   const sent = call(event, input(event, args));
-                  // A $.clock.sleep counts against the budget; every other call stops it while in flight.
                   const p = event === "clock.sleep" ? sent : meter().held(sent);
-                  // A call the mod never awaits (a void $.ui.log) rejects into the engine report, not as an unhandled rejection.
                   p.catch((err) =>
                     this.reported.push(`in ${hook.plugin}'s ${hook.event} hook: $.${event} rejected: ${message(err)}`)
                   );
@@ -1079,11 +901,6 @@ class Engine {
     return { $, end: () => (running = false) };
   }
 
-  /**
-   * Draws a render site through the ui.render chain and returns the kit's handle on it.
-   *
-   * @param e - The ui.render event.
-   */
   async mount(e: Data): Promise<Mounted> {
     if (typeof e.surface !== "string" || !SURFACES.includes(e.surface)) {
       throw new Error(`$.ui.mount: surface must be one of ${SURFACES.join(", ")}`);
@@ -1106,7 +923,7 @@ class Engine {
     }));
     this.mounts.add(site);
     const first = render();
-    site.drawing = first.catch(() => undefined); // a redraw during the first render waits for it
+    site.drawing = first.catch(() => undefined);
     try {
       await first;
     } catch (err) {
@@ -1145,15 +962,6 @@ class Engine {
     };
   }
 
-  /**
-   * Uses a drawn control: its event's chain over every plugin, the control's own handler at the bottom.
-   *
-   * @param event - The control's event (ui.press, ui.input, ui.select).
-   * @param target - The plugin (and render site) and the control's key.
-   * @param type - The control's element name.
-   * @param act - Runs the control's own handler.
-   * @param site - The one site to look in (every mounted site of the plugin when not given).
-   */
   async control(
     event: string,
     target: { plugin: unknown; requestId?: unknown; key: string },
@@ -1184,26 +992,18 @@ class Engine {
     return r;
   }
 
-  /** Lets everything under way run as far as it can: until a full event-loop turn moves nothing. */
   async settle(): Promise<void> {
     for (let n = 0;; n++) {
       if (n > 10_000) throw new Error("settle: work never stops (a zero-period timer?)");
       const before = this.activity;
       await new Promise((r) => setImmediate(r));
-      // shortcut: a draw parked on the mock clock is not joined (advance would deadlock); a draw on real async work for over a turn may be missed.
       if (this.activity === before) return;
     }
   }
 }
 
-/** The engine of each running test, keyed by the test's `on`: `mock.*` registers its stubs there. */
 const engines = new WeakMap<On, Engine>();
 
-/**
- * The engine whose test was handed `on`.
- *
- * @param on - The test's `on`.
- */
 const engineOf = (on: On): Engine => {
   const e = engines.get(on);
   if (!e) throw new Error("mock: pass the test's own on");
@@ -1222,7 +1022,7 @@ export const mock: Mock = {
         waits.push(w);
         signal?.addEventListener("abort", () => {
           const i = waits.indexOf(w);
-          if (i >= 0) waits.splice(i, 1); // a wait that already resolved is gone: never drop another timer's
+          if (i >= 0) waits.splice(i, 1);
         }, { once: true });
       });
     on("clock.now", () => ({ value: now }));
@@ -1281,16 +1081,8 @@ export const mock: Mock = {
  * @returns The kit's `test`.
  */
 export function createKit(cfg: EngineConfig): { readonly test: TestFn } {
-  /** What runs each test: the config's runner, or vitest's `test`. */
   const run = cfg.runner ?? ((n: string, o: { timeout: number }, f: () => Promise<void>) => vitestTest(n, o, f));
 
-  /**
-   * One test: `test(name, [options { options, plugins, timeoutMs }], async ($, on) => ...)`.
-   *
-   * @param name - The test's name.
-   * @param a - The body, or the test's options.
-   * @param b - The body, after the options.
-   */
   function test(name: string, body: Body): void;
   function test(name: string, opts: TestOptions, body: Body): void;
   function test(name: string, a: TestOptions | Body, b?: Body): void {

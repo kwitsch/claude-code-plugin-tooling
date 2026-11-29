@@ -14,7 +14,6 @@ export interface HooksTemplateResult {
 }
 
 const MOD_EXTENSION = /\.(ts|mts|tsx)$/;
-// .ts, .mts, .d.ts and .d.mts
 const HOOK_TYPES_EXTENSION = /\.m?ts$/;
 
 function renderHook(hook: unknown, path: IssuePath, entries: BuildEntry[], issues: Issue[]): unknown {
@@ -22,7 +21,6 @@ function renderHook(hook: unknown, path: IssuePath, entries: BuildEntry[], issue
   return rewriteCommand(hook, path, "hooks", entries, issues);
 }
 
-// Copies only along hooks.<Event>[].hooks[]; every other value is shared with the template, which is never written.
 function renderHooks(hooks: unknown, entries: BuildEntry[], issues: Issue[]): unknown {
   if (!isRecord(hooks)) return hooks;
   return Object.fromEntries(
@@ -52,7 +50,6 @@ export function renderHooksTemplate(template: unknown): HooksTemplateResult {
   const entries: BuildEntry[] = [];
   const issues: Issue[] = [];
 
-  // mod, modules and hookTypes first, so the mod entry leads and their issues precede the walk's.
   let modules: readonly string[] | undefined;
   let hookTypes: string | undefined;
   for (const [key, value] of Object.entries(template)) {

@@ -17,7 +17,6 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-/** Writes `package.json` and an empty mod per path into the temp root. */
 const writeProject = async (pkg: object, mods: readonly string[] = ["hooks/register.js"]): Promise<void> => {
   await writeFile(join(root, "package.json"), JSON.stringify(pkg));
   for (const m of mods) {
@@ -26,14 +25,12 @@ const writeProject = async (pkg: object, mods: readonly string[] = ["hooks/regis
   }
 };
 
-/** Runs the plugin's config hook for a project at `at`. */
 const runConfig = async (plugin: Plugin, at: string = root): Promise<unknown> => {
   const hook = plugin.config;
   if (typeof hook !== "function") throw new Error("config hook missing");
   return await hook.call({} as never, { root: at }, { command: "serve", mode: "test" });
 };
 
-/** Escapes `s` for use inside a RegExp. */
 const escapeRegExp = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 describe("claudeCodeMod", () => {

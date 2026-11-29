@@ -1,4 +1,3 @@
-// The hello-tabs pane of the docs: two tabs, the second counts presses and saves the count.
 import type { On } from "../kit.js";
 
 export function register(on: On): void {

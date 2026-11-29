@@ -1,4 +1,3 @@
-// The first-mod example of the docs: counts tool calls, /tally reports them.
 import type { On } from "../kit.js";
 
 let count = 0;

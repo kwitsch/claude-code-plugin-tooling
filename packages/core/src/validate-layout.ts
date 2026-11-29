@@ -16,7 +16,6 @@ export interface LayoutInput {
 
 type Kind = "file" | "directory";
 
-// undefined = missing (ENOENT or ENOTDIR); other fs errors propagate. stat follows symlinks.
 async function kindOf(target: string): Promise<Kind | undefined> {
   try {
     return (await stat(target)).isDirectory() ? "directory" : "file";
@@ -35,7 +34,6 @@ function expectedKind({ field, path }: ManifestPath): Kind | "either" {
   return "file";
 }
 
-// "./agents/reviewer.md" -> "agents/reviewer.md", "./extra-skills/" -> "extra-skills", "." stays "."
 const relativeFile = (value: string): string => posix.normalize(value.replaceAll("\\", "/")).replace(/(.)\/$/, "$1");
 
 const err = (code: Issue["code"], message: string, file: string, path?: Issue["path"]): Issue => ({
@@ -56,7 +54,6 @@ export async function validateLayout(input: LayoutInput): Promise<readonly Issue
     return [err("path-invalid", `outDir ${show(outDir)} must be a directory, found a file`, outDir)];
   }
 
-  // Anything that is not an existing file (missing or a directory) is path-missing.
   const requireFile = async (
     file: string,
     message = `${show(file)} is missing or not a file`,
@@ -65,10 +62,8 @@ export async function validateLayout(input: LayoutInput): Promise<readonly Issue
 
   const checkPath = async (item: ManifestPath): Promise<Issue | undefined> => {
     const { path, value } = item;
-    // validateManifest already reports ".." paths; never stat outside outDir (backslash covers Windows).
     if (value.split(/[\\/]/).includes("..")) return undefined;
     const file = relativeFile(value);
-    // join, not resolve: an absolute value stays under outDir; the stripped trailing "/" lets a file be found as a file.
     const actual = await kindOf(join(outDir, file));
     const expected = expectedKind(item);
     if (actual === undefined) return err("path-missing", `${label(path)} ${show(value)} does not exist`, file, path);
@@ -78,10 +73,8 @@ export async function validateLayout(input: LayoutInput): Promise<readonly Issue
     return undefined;
   };
 
-  // Bundles are shared code, not hooks or MCP servers: they never require hooks.json or .mcp.json.
   const built = entries.filter((entry) => entry.kind !== "bundle");
   const builds = (dir: string): boolean => built.some((entry) => entry.output.startsWith(`${dir}/`));
-  // The stats are independent: run them together, report in this order.
   const checks = [
     requireFile(".claude-plugin/plugin.json"),
     ...manifestPaths(manifest).map(checkPath),

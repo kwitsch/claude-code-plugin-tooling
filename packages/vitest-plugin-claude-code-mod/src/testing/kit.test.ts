@@ -1,12 +1,9 @@
-// The kit's own rules: stubs before $, unanswered calls, skipped hooks and the engine report, origins, inline plugins,
-// budgets, re-entry, $.state, next.to, tiers, the store limit, RegExp matchers, mounts and escape rejection.
 import { expect, test as vitest, vi } from "vitest";
 import { tier } from "./index.js";
 import { createKit, type On, type Tier } from "./kit.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
 const { test } = createKit({ modules: [probe], plugin: "probe", options: { a: 1, b: 1 } });
-/** The `text` of a command.run result. */
 const text = async (p: Promise<unknown>) => ((await p) as { text: string }).text;
 
 test(
@@ -54,7 +51,6 @@ test("a throwing hook is skipped and the chain goes on beneath it", async ($, on
 
 vitest("a failing test lists the skipped hooks under the engine reported", async () => {
   let body: (() => Promise<void>) | undefined;
-  // Capture the wrapped body instead of registering a nested vitest test.
   const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (body = fn) });
   capture("x", async ($, on) => {
     on("tool.call", () => ({ result: "stub" }));
@@ -77,7 +73,6 @@ test("a mods API call fires through the hooks of the plugins above the caller, t
   expect(await text($.command.run({ command: "close" }))).toBe("probe saw {\"value\":\"closed\"} from p");
 });
 
-/** The next.signal each hook of the abandonment test saw. */
 const seen: { above?: AbortSignal; below?: AbortSignal } = {};
 test("a hook that settles before its next abandons the rest of the chain: next.signal aborts beneath it only", {
   plugins: [{
@@ -99,7 +94,6 @@ test("a hook that settles before its next abandons the rest of the chain: next.s
   release();
 });
 
-/** Opens the gate of the late-dispatch abandonment test. */
 let open = () => {};
 test("a hook dispatched after its chain was abandoned passes the abort on", {
   plugins: [{
@@ -120,7 +114,6 @@ test("a hook dispatched after its chain was abandoned passes the abort on", {
     },
   }],
 }, async ($, on) => {
-  // The stub resolves this when the late dispatch reaches it, so the test awaits the dispatch itself.
   const late = new Promise<AbortSignal>((resolve) => {
     on("prompt.submit", (_$, _e, next) => (resolve(next.signal), {}));
   });
@@ -151,13 +144,11 @@ vitest("every module of a mod loads in order as the plugin under test", async ()
   const { test: capture } = createKit({ modules: [tally, probe], plugin: "both", runner: (_n, _o, fn) => (body = fn) });
   capture("x", async ($, on) => {
     on("tool.call", () => ({ result: "stub" }));
-    // tally's hook runs first and counts; probe's throwing hook is skipped beneath it.
     expect(await $.tool.call({ tool: "Bash" })).toEqual({ result: "stub" });
     expect(await text($.command.run({ command: "tally" }))).toBe("Claude has made 1 tool calls since this mod loaded");
     expect(1).toBe(2);
   });
   if (!body) throw new Error("runner not called");
-  // Both modules are one plugin: their bare tool.call hooks collide.
   await expect(body()).rejects.toThrow(/both: tool\.call registered twice without a matcher/);
 });
 
@@ -294,7 +285,6 @@ test("a .catch handler past its 1 s budget is skipped with its hook", {
   expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub" });
 });
 
-/** Set when the slow tool.call hook of the 10 s budget test starts (its budget timer exists by then). */
 let entered = false;
 test("a hook past its 10 s budget is skipped and the chain goes on beneath it", {
   plugins: [{
@@ -305,7 +295,7 @@ test("a hook past its 10 s budget is skipped and the chain goes on beneath it", 
   }],
 }, async ($, on) => {
   on("tool.call", () => ({ result: "stub" }));
-  await $.command.run({ command: "origin" }); // loads the modules before the clock is faked
+  await $.command.run({ command: "origin" });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     const answer = $.tool.call({ tool: "Slow" });
@@ -334,7 +324,6 @@ test("a mods API call that would re-enter a running hook is refused", {
   expect(await text($.command.run({ command: "loop" }))).toBe("throw: command.run: re-entry");
 });
 
-/** A plugin whose hooks share a `$.state` value: count bumps it, peek reads it. */
 const statePlugin = {
   name: "counter",
   register(on: On) {
@@ -365,7 +354,6 @@ test("$.state starts empty in every test", { plugins: [statePlugin] }, async ($)
   expect(await text($.command.run({ command: "count" }))).toBe("1 true 1");
 });
 
-/** A plugin that saves its command's args under "k". */
 const writer = {
   name: "writer",
   register(on: On) {

@@ -25,7 +25,6 @@ const SOURCE = [
   "",
 ].join("\n");
 
-// Writes hooks.template.json (plus extra files) into a fresh directory and returns the template path.
 async function project(template: unknown, files: Record<string, string> = {}): Promise<string> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "cch-")));
   const templatePath = join(root, "hooks.template.json");
@@ -37,7 +36,6 @@ async function project(template: unknown, files: Record<string, string> = {}): P
   return templatePath;
 }
 
-// Same generated SOURCE as TEMPLATE, but with two unknown placeholders: ${abc} and, under Write|Edit, ${tool_input.command}.
 const UNKNOWN = {
   hookTypes: TARGET,
   hooks: {

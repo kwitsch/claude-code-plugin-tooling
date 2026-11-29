@@ -1,8 +1,6 @@
 import { expect, test } from "claude-code/testing";
 
-/** The `text` of a command.run result. */
 const text = async (p: Promise<unknown>): Promise<string> => ((await p) as { text: string }).text;
-/** The message a call fails with, or "resolved". */
 const failure = async (p: Promise<unknown>): Promise<string> => {
   try {
     await p;

@@ -2,7 +2,6 @@ import type { Issue, IssueSeverity } from "./issue.js";
 import type { ManifestPath } from "./manifest-paths.js";
 import { manifestPaths } from "./manifest-paths.js";
 
-// Declaration order of PluginManifest (the type test pins the keys); not exported from index.ts.
 export const KNOWN_FIELDS = [
   "$schema",
   "name",
@@ -39,7 +38,6 @@ export const KNOWN_FIELDS = [
 
 type KnownField = (typeof KNOWN_FIELDS)[number];
 const KNOWN: ReadonlySet<string> = new Set(KNOWN_FIELDS);
-// Shared by the core modules, not exported from index.ts.
 export type IssuePath = readonly (string | number)[];
 
 const issue = (severity: IssueSeverity, code: Issue["code"], message: string, path: IssuePath): Issue => ({
@@ -64,12 +62,10 @@ export const show = (value: unknown): string => {
   try {
     return String(JSON.stringify(value));
   } catch {
-    // JSON.stringify throws on BigInt and circular values; keep validateManifest total.
     return typeof value === "bigint" ? `${value}n` : Object.prototype.toString.call(value);
   }
 };
 
-// ["agents", 1] -> "agents[1]", ["commands", "deploy", "source"] -> "commands.deploy.source"
 export const label = (path: IssuePath): string =>
   path
     .map((segment, index) =>
@@ -91,10 +87,8 @@ const PATHS_OR_INLINE: FieldType = {
     || (Array.isArray(value) && value.every((entry) => typeof entry === "string" || isRecord(entry))),
 };
 
-// Record<KnownField, ...> makes a missing or extra key a compile error.
 const FIELD_TYPES: Record<KnownField, FieldType> = {
   $schema: STRING,
-  // Rule 4.1 owns name: a non-string name is name-missing, never field-type.
   name: { expected: "a string", test: () => true },
   displayName: STRING,
   version: STRING,
@@ -147,7 +141,6 @@ const RESERVED_NEXT_TO_OFFICIAL: ReadonlySet<string> = new Set(["claude", "anthr
 const RESERVED_EXACT: ReadonlySet<string> = new Set([...RESERVED_WORDS, "claude-code", "claude-mods"]);
 
 function reservedSeverity(name: string): IssueSeverity | undefined {
-  // Case-insensitive; any run of separators counts as one separator.
   const words = name.toLowerCase().split(/[-_.]+/);
   const joined = words.join("-");
   if (
@@ -170,7 +163,6 @@ function nameIssues(value: unknown): Issue[] {
   }
   const issues: Issue[] = [];
   const name = show(value);
-  // One allowed-character rule covers empty, whitespace, "@", ":", "/", "\", control and bidi characters.
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
     const rule = `must start with a letter or digit and contain only letters, digits, ".", "_" and "-"`;
     issues.push(issue("error", "name-invalid", `name ${name} ${rule}`, ["name"]));
@@ -217,11 +209,9 @@ export function validateManifest(manifest: object): readonly Issue[] {
       issues.push(...nameIssues(value));
       continue;
     }
-    // An explicit undefined counts as absent.
     if (value === undefined) continue;
     const { expected, test } = FIELD_TYPES[field];
     if (!test(value)) {
-      // A wrong type skips the homepage, author and path rules so one fault is reported once.
       issues.push(issue("error", "field-type", `${field} ${show(value)} must be ${expected}`, [field]));
       continue;
     }
