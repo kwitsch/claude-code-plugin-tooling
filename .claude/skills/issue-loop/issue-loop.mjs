@@ -7,27 +7,55 @@ const LABELS = ["bug", "enhancement"];
 export const STUCK_MARKER = "<!-- issue-loop:stuck -->";
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
 
-/** Numbers referenced as `#N` or as a full pull URL of this repository. */
-export function extractRefs(body, owner, name) {
-  const refs = new Set();
-  for (const m of (body ?? "").matchAll(/(?<![\w/&])#(\d+)\b/g)) refs.add(Number(m[1]));
-  const url = new RegExp(`github\\.com/${owner}/${name}/pull/(\\d+)`, "gi");
-  for (const m of (body ?? "").matchAll(url)) refs.add(Number(m[1]));
-  return [...refs];
+const SKIP_LABEL = "help wanted";
+
+/** The `## Relations` lines of an issue body, as written by the file-issue skill. Prose elsewhere never blocks. */
+export function parseRelations(body, owner, name) {
+  const section = (body ?? "").split(/^## /m).find((s) => /^Relations\b/.test(s)) ?? "";
+  const numbers = (text) => {
+    const refs = new Set();
+    for (const m of text.matchAll(/(?<![\w/&])#(\d+)\b/g)) refs.add(Number(m[1]));
+    const url = new RegExp(`github\\.com/${owner}/${name}/(?:pull|issues)/(\\d+)`, "gi");
+    for (const m of text.matchAll(url)) refs.add(Number(m[1]));
+    return [...refs];
+  };
+  const line = (key) => section.match(new RegExp(`^\\s*[-*]?\\s*${key}:\\s*(.+)$`, "im"))?.[1].trim() ?? "";
+  return {
+    originPrs: numbers(line("Originating PR")),
+    originBranch: line("Originating branch").replaceAll("`", "") || null,
+    dependsOn: numbers(line("Depends on")),
+  };
 }
 
-/** Why an issue is not eligible, or null. `prStates` maps referenced numbers that are PRs to their state. */
-export function skipReason(issue, prStates) {
+/**
+ * Why an issue is not eligible, or null. `refs` maps referenced numbers to `{kind, state}`,
+ * `branchPrs` maps an originating branch to its newest PR (`{number, state}`) or null.
+ */
+export function skipReason(issue, rel, refs, branchPrs) {
   if (issue.author?.login !== AUTHOR) return `author is ${issue.author?.login}`;
   const labels = issue.labels.nodes.map((l) => l.name);
   if (!labels.some((l) => LABELS.includes(l))) return "no bug or enhancement label";
+  if (labels.includes(SKIP_LABEL)) return `labelled ${SKIP_LABEL} (needs a human)`;
   const openPr = issue.closedByPullRequestsReferences.nodes.find((p) => p.state === "OPEN");
   if (openPr) return `open PR #${openPr.number} already closes it`;
   if (issue.comments.nodes.some((c) => c.author?.login === AUTHOR && c.body.includes(STUCK_MARKER))) {
     return "marked stuck by an earlier iteration (delete that comment to retry)";
   }
-  const unmerged = Object.entries(prStates).filter(([, s]) => s !== "MERGED");
-  if (unmerged.length) return `originating PR not merged: ${unmerged.map(([n, s]) => `#${n} ${s}`).join(", ")}`;
+  for (const n of rel.originPrs) {
+    if (refs[n]?.kind !== "PullRequest") return `originating PR #${n} is not a pull request`;
+    if (refs[n].state !== "MERGED") return `originating PR #${n} is ${refs[n].state}`;
+  }
+  if (rel.originBranch) {
+    const p = branchPrs[rel.originBranch];
+    if (!p) return `originating branch ${rel.originBranch} has no PR yet`;
+    if (p.state !== "MERGED") return `originating branch ${rel.originBranch}: PR #${p.number} is ${p.state}`;
+  }
+  for (const n of rel.dependsOn) {
+    const r = refs[n];
+    if (!r) return `dependency #${n} not found`;
+    const done = r.kind === "PullRequest" ? r.state === "MERGED" : r.state === "CLOSED";
+    if (!done) return `waits for ${r.kind === "PullRequest" ? "PR" : "issue"} #${n} (${r.state})`;
+  }
   return null;
 }
 
@@ -108,23 +136,33 @@ function next() {
     { owner, name, author: AUTHOR },
   );
   const issues = data.repository.issues.nodes;
-  const refs = new Set(issues.flatMap((i) => extractRefs(i.body, owner, name)));
-  const kinds = {};
-  if (refs.size) {
-    const fields = [...refs].map((n) => `r${n}:issueOrPullRequest(number:${n}){__typename ...on PullRequest{state}}`);
+  const rels = new Map(issues.map((i) => [i.number, parseRelations(i.body, owner, name)]));
+  const numbers = [...new Set([...rels.values()].flatMap((r) => [...r.originPrs, ...r.dependsOn]))];
+  const branches = [...new Set([...rels.values()].map((r) => r.originBranch).filter(Boolean))];
+  const fields = [
+    ...numbers.map((n) =>
+      `r${n}:issueOrPullRequest(number:${n}){__typename ...on PullRequest{state} ...on Issue{state}}`
+    ),
+    ...branches.map((b, i) =>
+      `b${i}:pullRequests(headRefName:${
+        JSON.stringify(b)
+      },first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number state}}`
+    ),
+  ];
+  const refs = {};
+  const branchPrs = {};
+  if (fields.length) {
     const r = gql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${fields.join(" ")}}}`, {
       owner,
       name,
-    });
-    for (const [k, v] of Object.entries(r.repository)) if (v?.__typename === "PullRequest") kinds[k.slice(1)] = v.state;
+    }).repository;
+    for (const n of numbers) if (r[`r${n}`]) refs[n] = { kind: r[`r${n}`].__typename, state: r[`r${n}`].state };
+    branches.forEach((b, i) => (branchPrs[b] = r[`b${i}`]?.nodes[0] ?? null));
   }
   const skipped = [];
   const eligible = [];
   for (const issue of order(issues)) {
-    const prStates = Object.fromEntries(
-      extractRefs(issue.body, owner, name).filter((n) => n in kinds).map((n) => [n, kinds[n]]),
-    );
-    const reason = skipReason(issue, prStates);
+    const reason = skipReason(issue, rels.get(issue.number), refs, branchPrs);
     if (reason) skipped.push({ number: issue.number, reason });
     else eligible.push(issue);
   }
@@ -191,10 +229,26 @@ function pr(number) {
 }
 
 function selftest() {
-  assert.deepEqual(extractRefs("Depends on #31, see #37 and a&#39; x/#5", "o", "r").sort(), [31, 37]);
-  assert.deepEqual(extractRefs("PR: https://github.com/o/r/pull/51 other https://github.com/x/y/pull/9", "o", "r"), [
-    51,
-  ]);
+  const body = [
+    "## Problem",
+    "Depends on #99 in prose, see #37.",
+    "### Relations of the API",
+    "- Depends on: #98",
+    "## Relations",
+    "- Originating PR: https://github.com/o/r/pull/51 (and https://github.com/x/y/pull/9)",
+    "- Originating branch: `feat/issue-3-x`",
+    "- Depends on: #34, #12 and a&#39;",
+    "## Notes",
+    "- Depends on: #77",
+  ].join("\n");
+  assert.deepEqual(parseRelations(body, "o", "r"), {
+    originPrs: [51],
+    originBranch: "feat/issue-3-x",
+    dependsOn: [34, 12],
+  });
+  assert.deepEqual(parseRelations("Depends on #31.", "o", "r"), { originPrs: [], originBranch: null, dependsOn: [] });
+  const none = { originPrs: [], originBranch: null, dependsOn: [] };
+  const rel = (over) => ({ ...none, ...over });
   const issue = (over = {}) => ({
     number: 1,
     createdAt: "2026-01-02",
@@ -204,21 +258,30 @@ function selftest() {
     closedByPullRequestsReferences: { nodes: [] },
     ...over,
   });
-  assert.equal(skipReason(issue(), {}), null);
-  assert.equal(skipReason(issue(), { 31: "MERGED" }), null);
-  assert.match(skipReason(issue(), { 31: "OPEN" }), /not merged/);
-  assert.match(skipReason(issue(), { 31: "CLOSED" }), /not merged/);
-  assert.match(skipReason(issue({ author: { login: "x" } }), {}), /author/);
-  assert.match(skipReason(issue({ labels: { nodes: [{ name: "question" }] } }), {}), /label/);
+  const pr = (state) => ({ kind: "PullRequest", state });
+  const is = (state) => ({ kind: "Issue", state });
+  const skip = (i, r = none, refs = {}, branchPrs = {}) => skipReason(i, r, refs, branchPrs);
+  assert.equal(skip(issue()), null);
+  assert.equal(skip(issue(), rel({ originPrs: [31] }), { 31: pr("MERGED") }), null);
+  assert.match(skip(issue(), rel({ originPrs: [31] }), { 31: pr("OPEN") }), /#31 is OPEN/);
+  assert.match(skip(issue(), rel({ originPrs: [31] }), { 31: pr("CLOSED") }), /#31 is CLOSED/);
+  assert.match(skip(issue(), rel({ originPrs: [31] }), { 31: is("OPEN") }), /not a pull request/);
+  assert.equal(skip(issue(), rel({ originBranch: "b" }), {}, { b: { number: 5, state: "MERGED" } }), null);
+  assert.match(skip(issue(), rel({ originBranch: "b" }), {}, { b: { number: 5, state: "OPEN" } }), /PR #5 is OPEN/);
+  assert.match(skip(issue(), rel({ originBranch: "b" }), {}, { b: null }), /no PR yet/);
+  assert.equal(skip(issue(), rel({ dependsOn: [34, 20] }), { 34: is("CLOSED"), 20: pr("MERGED") }), null);
+  assert.match(skip(issue(), rel({ dependsOn: [34] }), { 34: is("OPEN") }), /waits for issue #34/);
+  assert.match(skip(issue(), rel({ dependsOn: [20] }), { 20: pr("OPEN") }), /waits for PR #20/);
+  assert.match(skip(issue(), rel({ dependsOn: [404] })), /#404 not found/);
+  assert.match(skip(issue({ author: { login: "x" } })), /author/);
+  assert.match(skip(issue({ labels: { nodes: [{ name: "question" }] } })), /label/);
+  assert.match(skip(issue({ labels: { nodes: [{ name: "enhancement" }, { name: "help wanted" }] } })), /needs a human/);
+  assert.match(skip(issue({ closedByPullRequestsReferences: { nodes: [{ number: 9, state: "OPEN" }] } })), /#9/);
   assert.match(
-    skipReason(issue({ closedByPullRequestsReferences: { nodes: [{ number: 9, state: "OPEN" }] } }), {}),
-    /#9/,
-  );
-  assert.match(
-    skipReason(issue({ comments: { nodes: [{ author: { login: AUTHOR }, body: `${STUCK_MARKER} x` }] } }), {}),
+    skip(issue({ comments: { nodes: [{ author: { login: AUTHOR }, body: `${STUCK_MARKER} x` }] } })),
     /stuck/,
   );
-  assert.equal(skipReason(issue({ comments: { nodes: [{ author: { login: "y" }, body: STUCK_MARKER }] } }), {}), null);
+  assert.equal(skip(issue({ comments: { nodes: [{ author: { login: "y" }, body: STUCK_MARKER }] } })), null);
   const sorted = order([
     issue({ number: 1, createdAt: "2026-01-01" }),
     issue({ number: 2, createdAt: "2026-01-03", labels: { nodes: [{ name: "bug" }] } }),

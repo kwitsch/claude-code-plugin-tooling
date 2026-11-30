@@ -1,22 +1,28 @@
 # Feature request
 
-## Summary
+## Problem
 
-One or two sentences: what should be added or changed.
-
-## Motivation
-
-The problem this solves, or the task that left it open (branch, and the open PR URL if any).
+What is missing or wrong today, with evidence: file paths, commands, output. For follow-up work: what the originating task left open, and why it was not done there.
 
 ## Proposal
 
-What the behavior should be, with a short example if an option or API changes.
+What should change, with a short example when an option or API changes. Name every decision the implementer has to take, each with a recommendation.
+
+## Design points
+
+Constraints, edge cases, alternatives considered, and anything deliberately left out.
 
 ## Scope
 
-- Package or area (`core`, `cli`, `rolldown-plugin`, `tsdown-preset`, `vitest-plugin-claude-code-mod`, fixtures, CI):
-- Needs a changeset (a change under `packages/*`): yes / no
+- Package or area (`core`, `cli`, `rolldown-plugin`, `tsdown-preset`, `vitest-plugin-claude-code-mod`, fixtures, CI, `.claude`):
+- Files or symbols to change:
+- Changeset: none / patch / minor / major, for which packages
 
-## Alternatives and notes
+## Acceptance
 
-Options considered, and anything deliberately left out.
+- One checkable criterion per line: a test that passes, a command and its output, a file that exists.
+
+## Relations
+
+- Originating PR: #N
+- Depends on: #A, #B
