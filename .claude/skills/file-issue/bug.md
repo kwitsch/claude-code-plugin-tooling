@@ -19,7 +19,7 @@ Exact error text or diff, in a fenced block with a language.
 
 - Package or area (`core`, `cli`, `rolldown-plugin`, `tsdown-preset`, `vitest-plugin-claude-code-mod`, fixtures, CI):
 - Version or commit:
-- Found while working on (task, branch or PR), if out of scope there:
+- Found while working on (task, branch, and the open PR URL if any), if out of scope there:
 
 ## Notes
 

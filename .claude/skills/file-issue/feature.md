@@ -6,7 +6,7 @@ One or two sentences: what should be added or changed.
 
 ## Motivation
 
-The problem this solves, or the task that left it open (branch or PR).
+The problem this solves, or the task that left it open (branch, and the open PR URL if any).
 
 ## Proposal
 
