@@ -1,3 +1,5 @@
+# Bug report
+
 ## Summary
 
 One or two sentences: what is wrong.
