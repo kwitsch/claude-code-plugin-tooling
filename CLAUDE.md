@@ -13,6 +13,7 @@ pnpm monorepo (Node 26) for building Claude Code plugins with Rolldown and tsdow
 - Edits to `fixtures/*/expected/` and `pnpm-lock.yaml` are blocked by a hook. Change goldens with the `refresh-goldens` skill, and the lockfile with `pnpm install`.
 - Any change under `packages/*` needs a changeset (`add-changeset` skill).
 - After changing `packages/core`, run the `core-contract-reviewer` agent.
+- A bug outside the task's scope, or follow-up work the task leaves open, is filed right away with the `file-issue` skill, not fixed in the current branch or left unrecorded.
 - Work in a worktree and land changes through a PR; never push to `main`.
 
 Conventions live in `.claude/rules/` and load by path; repeatable tasks are skills in `.claude/skills/`.
