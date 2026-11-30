@@ -71,7 +71,23 @@ export function checkSummary(contexts) {
 function gql(query, vars = {}) {
   const args = ["api", "graphql", "-f", `query=${query}`];
   for (const [k, v] of Object.entries(vars)) args.push(typeof v === "number" ? "-F" : "-f", `${k}=${v}`);
-  return JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 << 20 })).data;
+  try {
+    return JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 << 20 })).data;
+  } catch (error) {
+    const partial = parsePartial(error.stdout);
+    if (partial) return partial;
+    throw error;
+  }
+}
+
+/** Data of a GraphQL reply whose only errors are NOT_FOUND (a `#N` that does not exist), else null. */
+export function parsePartial(stdout) {
+  try {
+    const reply = JSON.parse(stdout);
+    return reply.data && reply.errors?.every((e) => e.type === "NOT_FOUND") ? reply.data : null;
+  } catch {
+    return null;
+  }
 }
 
 function repo() {
@@ -154,7 +170,7 @@ function pr(number) {
   if (p.state !== "OPEN") blockers.push(`state ${p.state}`);
   if (p.isDraft) blockers.push("draft");
   if (p.mergeable !== "MERGEABLE") blockers.push(`mergeable ${p.mergeable}`);
-  if (contexts.length === 0) blockers.push("no checks reported yet");
+  if (!contexts.some((c) => c.name === "Gitar")) blockers.push("Gitar has not started on this head commit yet");
   if (checks.pending.length) blockers.push(`checks running: ${checks.pending.join(", ")}`);
   if (checks.failed.length) blockers.push(`checks failed: ${checks.failed.join(", ")}`);
   if (unresolvedThreads.length) blockers.push(`${unresolvedThreads.length} unresolved review thread(s)`);
@@ -226,6 +242,9 @@ function selftest() {
     ]),
     { pending: ["ci", "legacy"], failed: ["e2e"] },
   );
+  assert.deepEqual(parsePartial("{\"data\":{\"r9\":null},\"errors\":[{\"type\":\"NOT_FOUND\"}]}"), { r9: null });
+  assert.equal(parsePartial("{\"data\":null,\"errors\":[{\"type\":\"FORBIDDEN\"}]}"), null);
+  assert.equal(parsePartial("gh: not json"), null);
   return { selftest: "ok" };
 }
 
