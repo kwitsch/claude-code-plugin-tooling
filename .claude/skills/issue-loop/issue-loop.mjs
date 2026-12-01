@@ -213,7 +213,7 @@ function pr(number) {
   if (checks.failed.length) blockers.push(`checks failed: ${checks.failed.join(", ")}`);
   if (unresolvedThreads.length) blockers.push(`${unresolvedThreads.length} unresolved review thread(s)`);
   if (verdict.changesRequestedBy.length) blockers.push(`changes requested by ${verdict.changesRequestedBy.join(", ")}`);
-  if (!verdict.approved) blockers.push("not approved");
+  if (!verdict.approvedOnHead) blockers.push(verdict.approved ? "approval is for an older commit" : "not approved");
   return {
     url: p.url,
     state: p.state,

@@ -41,7 +41,7 @@ Start every iteration by re-reading this file: in a long run the context is comp
    - `failed` checks: read the failing job log (`gh run view --log-failed`), fix the cause. A check that fails the same way after two fix attempts → stuck.
    - `changesRequestedBy`: address the review body like a thread.
    - After fixes: run the `verify` skill, commit (Conventional Commits, new commits only — never amend or force-push), `git push`. Changes under `packages/*` need a changeset (`add-changeset`); a `packages/core` change gets the `core-contract-reviewer` agent.
-   - CodeRabbit does not review this repository automatically; never wait for it. Gitar reviews every push and approves when done.
+   - CodeRabbit does not review this repository automatically; never wait for it. Gitar reviews every push and approves the new head when its findings are closed; an approval of an older commit does not count, so after a fix push wait for the new approval.
    - `ready: true` (open, mergeable, all checks complete and none failed, no unresolved threads, approved, no changes requested) → **merge**:
      1. Run the `release-preflight` skill. If it says the merge would publish a package version, do not merge: report and stop the loop — that is a release decision for the maintainer.
      2. `gh pr merge <n> --merge --match-head-commit <headOid>`. Do not pass `--delete-branch` and do not delete remote branches (repository rule: no deleting remote refs without the maintainer).
