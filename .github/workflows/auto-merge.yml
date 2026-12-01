@@ -1,4 +1,4 @@
-name: dependabot-auto-merge
+name: auto-merge
 
 on: pull_request
 
@@ -7,11 +7,13 @@ permissions:
   pull-requests: write
 
 jobs:
-  auto-merge:
+  dependabot:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
+    name: "Auto-merge Dependabot PRs"
     runs-on: ubuntu-slim
     steps:
       - id: metadata
+        name: "Fetch Dependabot metadata"
         uses: dependabot/fetch-metadata@v3
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -20,7 +22,27 @@ jobs:
           !contains(steps.metadata.outputs.dependency-names, 'tsdown') &&
           !contains(format(', {0},', steps.metadata.outputs.dependency-names), ', vite,') &&
           !contains(format(', {0},', steps.metadata.outputs.dependency-names), ', vitest,')
+        name: "Enable auto-merge"
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  changeset:
+    if: >-
+      github.event.pull_request.user.login == 'kwitsch-release-bot[bot]' &&
+      github.event.pull_request.title == 'Version Packages'
+    name: "Auto-merge changeset PRs"
+    runs-on: ubuntu-slim
+    steps:
+      - name: "Create GitHub App token"
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - name: "Enable auto-merge"
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
