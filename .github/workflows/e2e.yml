@@ -13,7 +13,6 @@ jobs:
   e2e:
     name: "End-to-end tests"
     runs-on: ubuntu-slim
-    timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
       failed: ${{ steps.failed.outputs.failed }}
