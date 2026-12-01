@@ -11,7 +11,7 @@ permissions:
 jobs:
   build-lint-check:
     name: "Build, lint, typecheck and test"
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     steps:
       - name: "Repo checkout"
         uses: actions/checkout@v7
