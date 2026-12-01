@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   e2e:
+    name: "End-to-end tests"
     runs-on: ubuntu-slim
     timeout-minutes: 30
     outputs:
@@ -56,6 +57,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   drift:
+    name: "Open issue for nightly e2e failures"
     needs: e2e
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-slim
