@@ -28,15 +28,7 @@ export function checkMod(code: string, file: string): ModCheckResult {
     messages.add("a mod must not start with a shebang");
   }
 
-  let parserResult;
-  try {
-    parserResult = parseSync(file, code, { sourceType: "module" });
-  } catch (error) {
-    messages.add(
-      `cannot be read as an ES module: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return result();
-  }
+  const parserResult = parseSync(file, code, { sourceType: "module" });
 
   if (parserResult.errors.length > 0) {
     messages.add(
@@ -49,45 +41,43 @@ export function checkMod(code: string, file: string): ModCheckResult {
     return result();
   }
 
-  const specifiers = [
+  [
     ...parserResult.module.staticImports.map(
       (specifier) => specifier.moduleRequest.value,
     ),
     ...parserResult.module.staticExports.flatMap((exportDeclaration) =>
       exportDeclaration.entries.flatMap((entry) => entry.moduleRequest ? [entry.moduleRequest.value] : [])
     ),
-  ];
-
-  for (const specifier of specifiers) {
-    if (
-      specifier !== "claude-code"
-      && !isRelativeSpecifier(specifier)
-    ) {
+  ].filter(specifier => specifier !== "claude-code" && !isRelativeSpecifier(specifier))
+    .forEach(specifier => {
       messages.add(`import "${specifier}" is not allowed; ${ALLOWED}`);
-    }
-  }
+    });
+  parserResult.module.dynamicImports
+    .map((dynamicImport) => {
+      return code.slice(
+        dynamicImport.moduleRequest.start,
+        dynamicImport.moduleRequest.end,
+      );
+    })
+    .filter((argument) => argument.startsWith("'") || argument.startsWith("\""))
+    .map((argument) => {
+      return argument.slice(1, -1);
+    })
+    .filter((argument) => argument !== "claude-code" && !isRelativeSpecifier(argument))
+    .forEach((specifier) => {
+      messages.add(`import "${specifier}" is not allowed; ${ALLOWED}`);
+    });
 
-  for (const dynamicImport of parserResult.module.dynamicImports) {
-    const argument = code.slice(
-      dynamicImport.moduleRequest.start,
-      dynamicImport.moduleRequest.end,
-    );
-
-    if (
-      argument.startsWith("\"")
-      || argument.startsWith("'")
-    ) {
-      const specifier = JSON.parse(argument);
-
-      if (
-        specifier !== "claude-code"
-        && !isRelativeSpecifier(specifier)
-      ) {
-        messages.add(`import "${specifier}" is not allowed; ${ALLOWED}`);
-      }
-    } else {
-      messages.add(`dynamic import with a computed specifier; ${ALLOWED}`);
-    }
+  if (
+    parserResult.module.dynamicImports
+      .map((dynamicImport) => {
+        return code.slice(
+          dynamicImport.moduleRequest.start,
+          dynamicImport.moduleRequest.end,
+        );
+      }).some((argument) => !argument.startsWith("'") && !argument.startsWith("\""))
+  ) {
+    messages.add(`dynamic import with a computed specifier; ${ALLOWED}`);
   }
 
   const reExportsAll = parserResult.module.staticExports.some((exportDeclaration) =>
