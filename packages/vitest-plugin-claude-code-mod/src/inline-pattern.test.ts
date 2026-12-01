@@ -29,6 +29,21 @@ describe("inlinePattern", () => {
     );
   });
 
+  describe("with a Windows UNC path", () => {
+    const pattern = inlinePattern(String.raw`\\server\share\dist`);
+
+    it.each(["//server/share/dist/x.mjs", "//SERVER/Share/Dist/x.mjs"])("matches %s", (id) => {
+      expect(pattern.test(id)).toBe(true);
+    });
+  });
+
+  it("keeps a backslash in a POSIX directory name", () => {
+    const pattern = inlinePattern(String.raw`/home/u/we\ird/dist`);
+
+    expect(pattern.test(String.raw`/home/u/we\ird/dist/x.mjs`)).toBe(true);
+    expect(pattern.test("/home/u/we/ird/dist/x.mjs")).toBe(false);
+  });
+
   it("escapes regex metacharacters in the directory", () => {
     const pattern = inlinePattern("/a/b.c+d/dist");
 
