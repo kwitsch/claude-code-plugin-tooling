@@ -1,0 +1,43 @@
+name: Feature request
+description: New behavior, an improvement or follow-up work
+title: ""
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is missing or wrong today, with evidence (file paths, commands, output). For follow-up work, what the originating task left open and why it was not done there.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should change, with a short example when an option or API changes. Name every decision the implementer has to take, each with a recommendation.
+    validations:
+      required: true
+  - type: textarea
+    id: design-points
+    attributes:
+      label: Design points
+      description: Constraints, edge cases, alternatives considered, and anything deliberately left out.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Package or area (core, cli, rolldown-plugin, tsdown-preset, vitest-plugin-claude-code-mod, fixtures, CI, .claude), files or symbols to change, and the changeset (none, patch, minor or major, for which packages).
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: One checkable criterion per line, as a list - a test that passes, a command and its output, a file that exists.
+    validations:
+      required: true
+  - type: textarea
+    id: relations
+    attributes:
+      label: Relations
+      description: "Lines read by /issue-loop: `- Originating PR: #N` (or `- Originating branch: <branch>` while the branch has no PR) and `- Depends on: #A, #B`. Leave empty when there are none."
