@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { ConfigEnv, Plugin, UserConfig } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import claudeCodeModDefault, { claudeCodeMod } from "./index.js";
+import { inlinePattern } from "./inline-pattern.js";
 
 const TESTING = fileURLToPath(new URL("./testing/index.ts", import.meta.url));
 let root = "";
@@ -57,6 +58,9 @@ describe("claudeCodeMod", () => {
       test: {
         provide: {
           claudeCodeMod: { plugin: "my-mod", mods: [join(root, "hooks/register.js")], userConfig: { greeting: "hi" } },
+        },
+        server: {
+          deps: { inline: [expect.objectContaining({ source: inlinePattern(dirname(TESTING)).source })] },
         },
       },
     });
