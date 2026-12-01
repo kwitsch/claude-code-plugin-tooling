@@ -5,9 +5,10 @@ import { messageOf } from "./hook-types.js";
 
 const USAGE = "usage: claude-code-check-mod <path>";
 
-function parse(): string | undefined {
+function parse() {
   try {
     const { positionals } = parseArgs({ options: {}, allowPositionals: true });
+
     return positionals.length === 1 ? positionals[0] : undefined;
   } catch {
     return undefined;
@@ -15,19 +16,23 @@ function parse(): string | undefined {
 }
 
 const path = parse();
+
 if (path === undefined) {
-  console.error(USAGE);
+  process.stderr.write(`${USAGE}\n`);
+
   process.exitCode = 1;
 } else {
   try {
     const result = await checkModPath(path);
+
     for (const line of result.lines) {
-      if (result.code === 0) console.log(line);
-      else console.error(line);
+      (result.code === 0 ? process.stdout : process.stderr).write(`${line}\n`);
     }
+
     process.exitCode = result.code;
   } catch (error) {
-    console.error(`error: ${messageOf(error)}`);
+    process.stderr.write(`error: ${messageOf(error)}\n`);
+
     process.exitCode = 1;
   }
 }

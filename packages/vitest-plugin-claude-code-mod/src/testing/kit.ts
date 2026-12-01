@@ -1,3 +1,6 @@
+/* oxlint-disable landmines/max-file-lines, landmines/max-exports-per-module -- the engine is one stateful unit (Engine, Meter and the mocks share module state) whose exports are the kit's public types; splitting it is a separate refactor */
+/* oxlint-disable quality/no-unknown-returns, quality/no-unsafe-dictionary-type, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
+import { types } from "node:util";
 import { test as vitestTest, vi } from "vitest";
 
 /** Who fires an event: a plugin (or `engine`/`test`) and its tier. */
@@ -79,7 +82,7 @@ export interface On {
 }
 
 /** A mods API call or a fired event: resolves to its result. */
-type Call = (...args: unknown[]) => Promise<unknown>;
+type Call = (...args: Array<unknown>) => Promise<unknown>;
 
 /** The `$` a hook gets; each namespace with own members also takes every other name as a `Call`. */
 export type HookApi = {
@@ -88,7 +91,7 @@ export type HookApi = {
     /** The element factories of a render site. */
     resolve: (e?: unknown) => Record<string, (props?: Data) => UiElement>;
     /** Queues a redraw of the sites of an event. */
-    invalidate: (...args: unknown[]) => void;
+    invalidate: (...args: Array<unknown>) => void;
   } & Record<string, Call>;
   /** Timers. */
   clock: {
@@ -144,7 +147,7 @@ export interface FoundElement {
   /** Its shown text. */
   text: string;
   /** Its children as drawn. */
-  children: unknown[];
+  children: Array<unknown>;
 }
 
 /** The handle `$.ui.mount` returns. */
@@ -156,7 +159,7 @@ export interface Mounted {
   /** The first drawn element matching `q`. */
   find(q: Query): Promise<FoundElement | undefined>;
   /** Every drawn element matching `q`. */
-  findAll(q: Query): Promise<FoundElement[]>;
+  findAll(q: Query): Promise<Array<FoundElement>>;
   /** Presses the drawn Button `key`. */
   press(t: { key: string }): Promise<unknown>;
   /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit). */
@@ -172,7 +175,7 @@ export interface TestOptions {
   /** The plugin under test's `userConfig` values, merged over the kit's `options`. */
   options?: Data;
   /** Inline plugins loaded with the mod. */
-  plugins?: readonly Plugin[];
+  plugins?: ReadonlyArray<Plugin>;
   /** The test's timeout (5000 when not given). */
   timeoutMs?: number;
 }
@@ -209,14 +212,14 @@ export interface Mock {
   /** Answers `$.env.get` from a set of variables; one not listed is unset. */
   env(on: On, variables: Readonly<Record<string, string>>): void;
   /** Records the rows the mods append with `$.session.append`. */
-  session(on: On): { appended(): readonly unknown[] };
+  session(on: On): { appended(): ReadonlyArray<unknown> };
 }
 
 interface Caller {
   plugin: string;
   idx: number;
   hook: Hook;
-  path: readonly Hook[];
+  path: ReadonlyArray<Hook>;
   active: () => boolean;
 }
 
@@ -244,7 +247,7 @@ interface UiElement {
   /** Its props. */
   props: Record<string, unknown>;
   /** Its children. */
-  children: unknown[];
+  children: Array<unknown>;
 }
 
 interface Hook {
@@ -268,7 +271,7 @@ interface Site {
 /** What `createKit` and a test hand an engine. */
 export interface EngineConfig {
   /** The mod's modules, registered in order as the plugin under test. */
-  modules: readonly URL[];
+  modules: ReadonlyArray<URL>;
   /** The plugin's name. */
   plugin: string;
   /** The tier it loads in (`user` when not given). */
@@ -276,7 +279,7 @@ export interface EngineConfig {
   /** The `options` its `register(on, options)` gets. */
   options?: Data;
   /** Inline plugins loaded with it. */
-  plugins?: readonly Plugin[];
+  plugins?: ReadonlyArray<Plugin>;
   /** What stands for vitest's `test` (the kit's own tests). */
   runner?: (name: string, opts: { timeout: number }, fn: () => Promise<void>) => void;
 }
@@ -284,13 +287,16 @@ export interface EngineConfig {
 const ENGINE: Origin = Object.freeze({ plugin: "engine", tier: "core" });
 const TIERS = ["prepend", "user", "append", "builtin"];
 const RANKS = [...TIERS, "core"];
-const SKIPS: Record<string, readonly string[] | undefined> = {
+
+const SKIPS: Record<string, ReadonlyArray<string> | undefined> = {
   prepend: ["user", "append", "builtin", "core"],
   append: ["core"],
 };
+
 const SURFACES = ["terminal", "desktop", "vscode", "mobile"];
 const STREAMING = new Set(["turn.step", "process.spawn"]);
-const POSITIONAL: Record<string, string[] | undefined> = {
+
+const POSITIONAL: Record<string, Array<string> | undefined> = {
   "mcp.connect": ["server"],
   "mcp.call": ["server", "tool", "args"],
   "model.classify": ["text", "labels", "options"],
@@ -316,6 +322,7 @@ const POSITIONAL: Record<string, string[] | undefined> = {
   "env.get": ["name"],
   "env.set": ["name", "value"],
 };
+
 const OPS = new Set([
   ...Object.keys(POSITIONAL),
   "ui.open",
@@ -335,53 +342,89 @@ const OPS = new Set([
 
 const isData = (v: unknown): v is Data => typeof v === "object" && v !== null;
 
-const isCallable = (v: unknown): v is (...args: unknown[]) => unknown => typeof v === "function";
+const isCallable = (v: unknown): v is (...args: Array<unknown>) => unknown => typeof v === "function";
 
 const freeze = (o: unknown): void => {
   if (isData(o) && !Object.isFrozen(o)) {
     Object.freeze(o);
-    for (const k of Object.keys(o)) freeze(o[k]);
+
+    for (const k of Object.keys(o)) {
+      freeze(o[k]);
+    }
   }
 };
 
-const frozen = <T>(v: T): T => {
-  let c = v;
+const cloned = <T>(v: T) => {
   try {
-    c = structuredClone(v);
+    return structuredClone(v);
   } catch {
+    return v;
   }
+};
+
+const frozen = <T>(v: T) => {
+  const c = cloned(v);
+
   freeze(c);
+
   return c;
 };
 
-const reTest = (re: RegExp, s: string): boolean => {
+const reTest = (re: RegExp, s: string) => {
   re.lastIndex = 0;
+
   return re.test(s);
 };
+
+const reTestable = (re: RegExp, v: unknown) =>
+  (typeof v === "string" || typeof v === "number" || typeof v === "boolean" || typeof v === "bigint" || v === null)
+  && reTest(re, String(v));
 
 const fits = (matcher: Data | undefined, e: unknown): boolean =>
   matcher === undefined || Object.entries(matcher).every(([k, m]) => {
     const v = isData(e) ? e[k] : undefined;
-    if (m instanceof RegExp) return v !== undefined && reTest(m, String(v));
-    if (Array.isArray(m)) return m.includes(v);
+
+    if (types.isRegExp(m)) {
+      return v !== undefined && reTestable(m, v);
+    }
+
+    if (Array.isArray(m)) {
+      return m.includes(v);
+    }
+
     return isData(m) ? isData(v) && fits(m, v) : v === m;
   });
 
-const selects = (pattern: string, event: string): boolean =>
+const selects = (pattern: string, event: string) =>
   pattern === event || pattern === "*" || (pattern.endsWith(".*") && event.startsWith(pattern.slice(0, -1)));
 
-const parseOn = (event: string, a: HookFn | Data, b?: HookFn): { fn: HookFn; matcher: Data | undefined } => {
+const parseOn = (event: string, a: HookFn | Data, b?: HookFn) => {
   const fn = b ?? a;
-  if (typeof fn !== "function") throw new TypeError(`on("${event}"): no hook function`);
+
+  if (typeof fn !== "function") {
+    throw new TypeError(`on("${event}"): no hook function`);
+  }
+
   return { fn, matcher: b === undefined || typeof a === "function" ? undefined : a };
 };
 
-const isAssertion = (err: unknown): boolean =>
-  isData(err) && (err.name === "AssertionError" || err.matcherResult !== undefined);
+const isAssertion = (err: unknown) => isData(err) && (err.name === "AssertionError" || err.matcherResult !== undefined);
 
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-class Timeout extends Error {}
+const timeouts = new WeakSet<object>();
+
+class Timeout extends Error {
+  constructor(text: string) {
+    super(text);
+
+    timeouts.add(this);
+  }
+
+  static is(error: unknown): error is Timeout {
+    return isData(error) && timeouts.has(error);
+  }
+}
 
 class Meter {
   readonly ms: number;
@@ -397,77 +440,97 @@ class Meter {
     this.left = ms === 0 ? Infinity : ms;
   }
 
-  get remainingMs(): number {
+  get remainingMs() {
     return Math.max(0, this.live && this.holds === 0 ? this.left - (performance.now() - this.since) : this.left);
   }
 
-  start(expire: () => void): void {
-    if (this.ms === 0) return;
+  start(expire: () => void) {
+    if (this.ms === 0) {
+      return;
+    }
+
     this.expire = expire;
     this.live = true;
+
     this.run();
   }
 
-  run(): void {
+  run() {
     this.since = performance.now();
+
     this.timer = setTimeout(() => {
       this.left = 0;
+
       this.stop();
+
       this.expire();
     }, this.left);
   }
 
-  stop(): void {
+  stop() {
     this.live = false;
+
     clearTimeout(this.timer);
   }
 
-  held<T>(p: Promise<T>): Promise<T> {
+  held<T>(p: Promise<T>) {
     if (this.holds++ === 0 && this.live) {
       this.left -= performance.now() - this.since;
+
       clearTimeout(this.timer);
     }
+
     return p.finally(() => {
-      if (--this.holds === 0 && this.live) this.run();
+      if (--this.holds === 0 && this.live) {
+        this.run();
+      }
     });
   }
 }
 
 const BUDGET = 10_000;
 const EDIT_BUDGET = 50;
-const CATCH_BUDGET = 1_000;
+const CATCH_BUDGET = 1000;
 
-const within = (meter: Meter, expire: () => void, run: () => unknown): Promise<unknown> => {
-  const expired = new Promise<never>((_, reject) =>
+const within = (meter: Meter, expire: () => void, run: () => unknown) => {
+  const expired = new Promise<never>((_, reject) => {
     meter.start(() => {
       expire();
+
       reject(new Timeout(`exceeded its ${meter.ms} ms budget`));
-    })
-  );
-  const over = (): boolean => meter.live && meter.ms !== 0 && meter.remainingMs === 0;
+    });
+  });
+
+  const over = () => meter.live && meter.ms !== 0 && meter.remainingMs === 0;
+
   const timeout = (): never => {
     expire();
+
     throw new Timeout(`exceeded its ${meter.ms} ms budget`);
   };
-  const ran = new Promise<unknown>((resolve) => resolve(run())).then(
+
+  const ran = new Promise<unknown>((resolve) => {
+    resolve(run());
+  }).then(
     (v) => (over() ? timeout() : v),
-    (err) => (over() ? timeout() : Promise.reject(err)),
+    (error: unknown) => (over() ? timeout() : Promise.reject(error)),
   );
+
   return Promise.race([ran, expired]).finally(() => meter.stop());
 };
 
 const answers = (k: string | symbol): k is string => typeof k === "string" && k !== "then";
 
-const withBudget = <F extends object>(f: F, meter: Meter): F =>
+const withBudget = <F extends object>(f: F, meter: Meter) =>
   Object.defineProperty(f, "budget", {
-    get: (): NextBudget => ({ ms: meter.ms, remainingMs: meter.remainingMs }),
+    get: () => ({ ms: meter.ms, remainingMs: meter.remainingMs }),
     enumerable: true,
     configurable: true,
   });
 
-const hookError = (err: unknown, budget: number): HookError =>
+const hookError = (err: unknown, budget: number) =>
   Object.freeze(
-    err instanceof Timeout ? { kind: "timeout", budget } : { kind: "throw", message: message(err), budget },
+    Timeout.is(err) ? { kind: "timeout", budget } : { kind: "throw", message: message(err), budget },
   );
 
 const hasEscape = (n: unknown): boolean =>
@@ -482,28 +545,33 @@ const hasEscape = (n: unknown): boolean =>
 const STORE_LIMIT = 4 * 1024 * 1024;
 
 const textOf = (n: unknown): string => {
-  const children: unknown[] = isData(n) && Array.isArray(n.children) ? n.children : [];
+  const children: Array<unknown> = isData(n) && Array.isArray(n.children) ? n.children : [];
+
   return children.map((c) => (typeof c === "string" || typeof c === "number" ? String(c) : isData(c) ? textOf(c) : ""))
     .join("");
 };
 
 const isElement = (n: unknown): n is UiElement => isData(n) && typeof n.type === "string";
 
-const nodes = (n: unknown, out: UiElement[] = []): UiElement[] => {
+const nodes = (n: unknown, out: Array<UiElement> = []): Array<UiElement> => {
   if (Array.isArray(n)) {
-    for (const c of n) nodes(c, out);
+    for (const c of n) {
+      nodes(c, out);
+    }
   } else if (isElement(n)) {
     out.push(n);
+
     nodes(n.children ?? [], out);
   }
+
   return out;
 };
 
-const matches = (n: UiElement, q: Query): boolean =>
+const matches = (n: UiElement, q: Query) =>
   (q.type === undefined || n.type === q.type) && (q.key === undefined || n.props?.key === q.key)
-  && (q.text === undefined || (q.text instanceof RegExp ? reTest(q.text, textOf(n)) : textOf(n).includes(q.text)));
+  && (q.text === undefined || (types.isRegExp(q.text) ? reTest(q.text, textOf(n)) : textOf(n).includes(q.text)));
 
-const found = (n: UiElement): FoundElement => ({
+const found = (n: UiElement) => ({
   type: n.type,
   key: typeof n.props?.key === "string" ? n.props.key : undefined,
   props: Object.fromEntries(Object.entries(n.props ?? {}).filter(([, v]) => !isCallable(v))),
@@ -511,8 +579,9 @@ const found = (n: UiElement): FoundElement => ({
   children: n.children,
 });
 
-const handle = (n: UiElement, name: string, ...args: unknown[]): unknown => {
+const handle = (n: UiElement, name: string, ...args: Array<unknown>) => {
   const f = n.props[name];
+
   return isCallable(f) ? f(...args) : undefined;
 };
 
@@ -521,24 +590,48 @@ const elements = new Proxy(
   {
     get: (_, type) =>
       answers(type)
-        ? (props: Data = {}): UiElement => {
+        ? (props: Data = {}) => {
           const { children, ...rest } = props;
-          return { type, props: rest, children: children === undefined ? [] : [children].flat(Infinity) as unknown[] };
+
+          return {
+            type,
+            props: rest,
+            children: children === undefined ? [] : [children].flat(Infinity) as Array<unknown>,
+          };
         }
         : undefined,
   },
 ) as Record<string, (props?: Data) => UiElement>;
 
+const inputOf = (event: string, args: Array<unknown>) => {
+  const names = POSITIONAL[event];
+
+  if (!names) {
+    const first = args[0] ?? {};
+
+    return isData(first) ? first : {};
+  }
+
+  const out: Data = {};
+
+  names.forEach((
+    n,
+    i,
+  ) => (n === "..." ? Object.assign(out, args[i]) : args[i] !== undefined && (out[n] = args[i])));
+
+  return out;
+};
+
 let loads = 0;
 
 class Engine {
   cfg: EngineConfig;
-  hooks: Hook[] = [];
-  stubs: Hook[] = [];
+  hooks: Array<Hook> = [];
+  stubs: Array<Hook> = [];
   started = false;
   loading: Promise<void> | undefined = undefined;
-  reported: string[] = [];
-  fatal: unknown[] = [];
+  reported: Array<string> = [];
+  fatal: Array<unknown> = [];
   mounts = new Set<Site>();
   activity = 0;
   seq = 0;
@@ -548,104 +641,172 @@ class Engine {
     this.cfg = cfg;
   }
 
-  stubOn = (event: string, a: HookFn | Data, b?: HookFn): Registration => {
-    if (this.started) throw new Error(`on("${event}") after the test first called $`);
+  stubOn = (event: string, a: HookFn | Data, b?: HookFn) => {
+    if (this.started) {
+      throw new Error(`on("${event}") after the test first called $`);
+    }
+
     const { fn, matcher } = parseOn(event, a, b);
     const hook: Hook = { plugin: "test", tier: "core", idx: Infinity, event, matcher, fn };
+
     this.stubs.push(hook);
-    return { catch: (handler) => void (hook.catcher = handler) };
+
+    return { catch: (handler: HookFn) => void (hook.catcher = handler) };
   };
 
-  load(): Promise<void> {
+  load() {
     this.started = true;
+
     this.loading ??= (async () => {
-      const registers: Plugin["register"][] = [];
+      const registers: Array<Plugin["register"]> = [];
+
       vi.resetModules();
+
       for (const url of this.cfg.modules) {
         const mod: unknown = await import(`${url.href}${url.search ? "&" : "?"}claude-code-mod=${loads++}`);
+
         const register = isData(mod) ? mod.register : undefined;
-        if (!isCallable(register)) throw new Error(`${url.href}: exports no register function`);
+
+        if (!isCallable(register)) {
+          throw new Error(`${url.href}: exports no register function`);
+        }
+
         registers.push(register);
       }
+
       const tier = this.cfg.tier ?? "user";
-      const list: { name: string; tier: string; register: Plugin["register"]; options: unknown }[] = [
+
+      const list: Array<{ name: string; tier: string; register: Plugin["register"]; options: unknown }> = [
         {
           name: this.cfg.plugin,
           tier,
-          register: ((on, o) => registers.forEach((r) => r(on, o))) as Plugin["register"],
+          register: (on, o) => registers.forEach((r) => r(on, o)),
           options: this.cfg.options,
         },
         ...(this.cfg.plugins ?? []).map((p) => ({ ...p, tier: p.tier ?? "user", options: {} })),
       ];
+
       list.sort((x, y) => TIERS.indexOf(x.tier) - TIERS.indexOf(y.tier));
+
       list.forEach((p, idx) => {
         const bare = new Set<string>();
-        p.register((event: string, a: HookFn | Data, b?: HookFn): Registration => {
+
+        p.register((event: string, a: HookFn | Data, b?: HookFn) => {
           const { fn, matcher } = parseOn(event, a, b);
+
           if (matcher === undefined) {
-            if (bare.has(event)) throw new Error(`${p.name}: ${event} registered twice without a matcher`);
+            if (bare.has(event)) {
+              throw new Error(`${p.name}: ${event} registered twice without a matcher`);
+            }
+
             bare.add(event);
           }
+
           const hook: Hook = { plugin: p.name, tier: p.tier, idx, event, matcher, fn };
+
           this.hooks.push(hook);
+
           return { catch: (handler) => void (hook.catcher = handler) };
         }, p.options ?? {});
       });
     })();
+
     return this.loading;
   }
 
-  report(hook: Hook, err: unknown): void {
+  report(hook: Hook, err: unknown) {
     const where = hook.plugin === "test" ? `the test's ${hook.event} hook` : `${hook.plugin}'s ${hook.event} hook`;
+
     this.reported.push(`in ${where}: ${message(err)}`);
-    if (isAssertion(err)) this.fatal.push(err);
+
+    if (isAssertion(err)) {
+      this.fatal.push(err);
+    }
   }
 
-  chain(event: string, e: Data, caller?: Caller): Hook[] {
+  chain(event: string, e: Data, caller?: Caller) {
     const plugins = this.hooks.filter((h) => {
-      if (!selects(h.event, event) || !fits(h.matcher, e)) return false;
-      if (!caller) return true;
-      if (h.idx > caller.idx) return false;
+      if (!selects(h.event, event) || !fits(h.matcher, e)) {
+        return false;
+      }
+
+      if (!caller) {
+        return true;
+      }
+
+      if (h.idx > caller.idx) {
+        return false;
+      }
+
       return h.plugin !== caller.plugin || (caller.hook !== undefined && caller.hook !== h && caller.active());
     });
+
     return [...plugins, ...this.stubs.filter((h) => selects(h.event, event) && fits(h.matcher, e))];
   }
 
-  bottom(event: string, e: Data): unknown {
+  bottom(event: string, e: Data) {
     if (event === "ui.invalidate") {
-      for (const m of this.mounts) if (e.event === "ui.render") m.redraw();
+      for (const m of this.mounts) {
+        if (e.event === "ui.render") {
+          m.redraw();
+        }
+      }
+
       return { value: undefined };
     }
-    if (event === "session.append") return { value: { message: e.message, uuid: e.uuid } };
+
+    if (event === "session.append") {
+      return { value: { message: e.message, uuid: e.uuid } };
+    }
+
     if (event === "state.get" || event === "state.set") {
       const key = JSON.stringify([e.plugin, e.key, e.id ?? null]);
       const now = this.state.get(key) ?? { value: undefined, version: 0 };
-      if (event === "state.get") return { value: { ...now } };
+
+      if (event === "state.get") {
+        return { value: { ...now } };
+      }
+
       if (e.ifVersion !== undefined && e.ifVersion !== now.version) {
         return { value: { isSet: false, version: now.version } };
       }
+
       this.state.set(key, { value: e.value, version: now.version + 1 });
-      for (const m of this.mounts) m.redraw();
+
+      for (const m of this.mounts) {
+        m.redraw();
+      }
+
       return { value: { isSet: true, version: now.version + 1 } };
     }
+
     throw new Error(`no implementation for ${event}`);
   }
 
-  dispatch(event: string, input: Data, ctx: Ctx): Promise<unknown> | AsyncGenerator<unknown, unknown> {
+  dispatch(event: string, input: Data, ctx: Ctx) {
     const hooks = this.chain(event, input, ctx.caller);
     const caller = ctx.caller;
+
     if (caller?.active() && hooks.some((h) => caller.path.includes(h))) {
       return Promise.reject(new Error(`${event}: re-entry`));
     }
+
     const signal = ctx.signal ?? new AbortController().signal;
     const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
     const path = caller?.path ?? [];
-    const skip = (i: number, tier: TargetTier): number => {
+
+    const skip = (i: number, tier: TargetTier) => {
       const from = hooks[i].tier;
-      if (!SKIPS[from]?.includes(tier)) throw new Error(`next.to: a ${from} hook cannot skip to ${tier}`);
+
+      if (!SKIPS[from]?.includes(tier)) {
+        throw new Error(`next.to: a ${from} hook cannot skip to ${tier}`);
+      }
+
       const j = hooks.findIndex((h, k) => k > i && RANKS.indexOf(h.tier) >= RANKS.indexOf(tier));
+
       return j < 0 ? hooks.length : j;
     };
+
     const stream = async function*(
       this: Engine,
       i: number,
@@ -653,11 +814,16 @@ class Engine {
       _sig?: AbortSignal,
     ): AsyncGenerator<unknown, unknown> {
       this.activity++;
-      if (i === hooks.length) return await bottom(e);
+
+      if (i === hooks.length) {
+        return await bottom(e);
+      }
+
       const h = hooks[i];
       const called = { value: false };
       const unmetered = new Meter(0);
-      const nextOf = (extra: object = {}): Next =>
+
+      const nextOf = (extra: Pick<Next, "error" | "called"> = {}) =>
         withBudget(
           Object.assign((e2: Data) => (called.value = true, step(i + 1, e2)), {
             origin: ctx.origin,
@@ -665,124 +831,187 @@ class Engine {
             signal,
             to: (e2: Data, tier: TargetTier) => {
               const j = skip(i, tier);
+
               called.value = true;
+
               return step(j, e2);
             },
           }, extra),
           unmetered,
         ) as Next;
+
       const { $, end } = this.api(h, [...path, h], () => unmetered);
+
       try {
         return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
-      } catch (err) {
+      } catch (error) {
         if (h.catcher) {
           try {
             const r = yield* h.catcher(
               $,
               frozen(e),
-              nextOf({ error: hookError(err, CATCH_BUDGET), called: called.value }),
+              nextOf({ error: hookError(error, CATCH_BUDGET), called: called.value }),
             ) as AsyncGenerator<unknown, unknown>;
-            if (isAssertion(err)) this.fatal.push(err);
+
+            if (isAssertion(error)) {
+              this.fatal.push(error);
+            }
+
             return r;
-          } catch (caught) {
-            if (isAssertion(caught)) this.report(h, caught);
+          } catch (error_) {
+            if (isAssertion(error_)) {
+              this.report(h, error_);
+            }
           }
         }
-        this.report(h, err);
-        if (called.value) throw err;
+
+        this.report(h, error);
+
+        if (called.value) {
+          throw error;
+        }
+
         return yield* stream.call(this, i + 1, e);
       } finally {
         end();
       }
     };
-    const step = STREAMING.has(event)
-      ? stream.bind(this)
-      : async (i: number, e: Data, sig = signal): Promise<unknown> => {
-        this.activity++;
-        if (i === hooks.length) return bottom(e);
-        const h = hooks[i];
-        const called = { value: false };
-        let pending: unknown;
-        let settled = false;
-        const own = new AbortController();
-        const phase = (m: Meter) => {
-          const mine = new AbortController();
-          const signal = AbortSignal.any([sig, mine.signal]);
-          return { m, mine, signal, below: AbortSignal.any([signal, own.signal]), out: false };
-        };
-        const stub = h.plugin === "test";
-        const meter = { now: new Meter(stub ? 0 : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
-        const track = (m: Meter, p: unknown): Promise<unknown> => {
-          const held = m.held(Promise.resolve(p));
-          pending = held;
-          void held.then(() => (settled = true), () => (settled = true));
-          return held;
-        };
-        const nextOf = (ph: ReturnType<typeof phase>, extra: object = {}): Next => {
-          const live = () => {
-            if (ph.out) throw new Error("next called after the hook timed out");
-          };
-          return withBudget(
-            Object.assign((e2: Data) => (live(), called.value = true, track(ph.m, step(i + 1, e2, ph.below))), {
-              origin: ctx.origin,
-              event,
-              signal: ph.signal,
-              to: (e2: Data, tier: TargetTier) => {
-                live();
-                const j = skip(i, tier);
-                called.value = true;
-                return track(ph.m, step(j, e2, ph.below));
-              },
-            }, extra),
-            ph.m,
-          ) as Next;
-        };
-        const attempt = async (ph: ReturnType<typeof phase>, fn: () => unknown): Promise<unknown> => {
-          const r = await within(ph.m, () => (ph.out = true, ph.mine.abort()), fn);
-          if (pending && !settled) own.abort();
-          return r;
-        };
-        const { $, end } = this.api(h, [...path, h], () => meter.now);
-        try {
-          const ph = phase(meter.now);
-          return await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
-        } catch (err) {
-          const catcher = h.catcher;
-          if (catcher) {
-            meter.now = new Meter(stub ? 0 : CATCH_BUDGET);
-            const ph = phase(meter.now);
-            try {
-              const r = await attempt(
-                ph,
-                () => catcher($, frozen(e), nextOf(ph, { error: hookError(err, CATCH_BUDGET), called: called.value })),
-              );
-              if (isAssertion(err)) this.fatal.push(err);
-              return r;
-            } catch (caught) {
-              if (isAssertion(caught)) this.report(h, caught);
-            }
-          }
-          this.report(h, err);
-          if (pending) return pending;
-          return step(i + 1, e, sig);
-        } finally {
-          end();
+
+    const step: (i: number, e: Data, sig?: AbortSignal) => Promise<unknown> | AsyncGenerator<unknown, unknown> =
+      STREAMING.has(event)
+        ? stream.bind(this)
+        : async (i: number, e: Data, sig = signal) => {
           this.activity++;
-        }
-      };
+
+          if (i === hooks.length) {
+            return bottom(e);
+          }
+
+          const h = hooks[i];
+          const called = { value: false };
+          let pending: unknown;
+          let settled = false;
+          const own = new AbortController();
+
+          const phase = (m: Meter) => {
+            const mine = new AbortController();
+            const signal = AbortSignal.any([sig, mine.signal]);
+
+            return { m, mine, signal, below: AbortSignal.any([signal, own.signal]), out: false };
+          };
+
+          const stub = h.plugin === "test";
+          const meter = { now: new Meter(stub ? 0 : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
+
+          const track = (m: Meter, p: unknown) => {
+            const held = m.held(Promise.resolve(p));
+
+            pending = held;
+
+            void held.then(() => (settled = true), () => (settled = true));
+
+            return held;
+          };
+
+          const nextOf = (ph: ReturnType<typeof phase>, extra: Pick<Next, "error" | "called"> = {}) => {
+            const live = () => {
+              if (ph.out) {
+                throw new Error("next called after the hook timed out");
+              }
+            };
+
+            return withBudget(
+              Object.assign((e2: Data) => (live(), called.value = true, track(ph.m, step(i + 1, e2, ph.below))), {
+                origin: ctx.origin,
+                event,
+                signal: ph.signal,
+                to: (e2: Data, tier: TargetTier) => {
+                  live();
+
+                  const j = skip(i, tier);
+
+                  called.value = true;
+
+                  return track(ph.m, step(j, e2, ph.below));
+                },
+              }, extra),
+              ph.m,
+            ) as Next;
+          };
+
+          const attempt = async (ph: ReturnType<typeof phase>, fn: () => unknown) => {
+            const r = await within(ph.m, () => (ph.out = true, ph.mine.abort()), fn);
+
+            if (pending && !settled) {
+              own.abort();
+            }
+
+            return r;
+          };
+
+          const { $, end } = this.api(h, [...path, h], () => meter.now);
+
+          try {
+            const ph = phase(meter.now);
+
+            return await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
+          } catch (error) {
+            const catcher = h.catcher;
+
+            if (catcher) {
+              meter.now = new Meter(stub ? 0 : CATCH_BUDGET);
+
+              const ph = phase(meter.now);
+
+              try {
+                const r = await attempt(
+                  ph,
+                  () =>
+                    catcher($, frozen(e), nextOf(ph, { error: hookError(error, CATCH_BUDGET), called: called.value })),
+                );
+
+                if (isAssertion(error)) {
+                  this.fatal.push(error);
+                }
+
+                return r;
+              } catch (error_) {
+                if (isAssertion(error_)) {
+                  this.report(h, error_);
+                }
+              }
+            }
+
+            this.report(h, error);
+
+            if (pending) {
+              return pending;
+            }
+
+            return await step(i + 1, e, sig);
+          } finally {
+            end();
+
+            this.activity++;
+          }
+        };
+
     return step(0, input);
   }
 
-  engine(): TestApi {
-    const fire = (event: string, input: Data): Promise<unknown> | AsyncGenerator<unknown, unknown> => {
+  engine() {
+    const fire = (event: string, input: Data) => {
       if (STREAMING.has(event)) {
         return async function*(this: Engine) {
           await this.load();
+
           return yield* this.dispatch(event, input, { origin: ENGINE }) as AsyncGenerator<unknown, unknown>;
         }.call(this);
       }
+
       return this.load().then(() => this.dispatch(event, input, { origin: ENGINE }));
     };
+
     return new Proxy(
       {},
       {
@@ -791,14 +1020,25 @@ class Engine {
             {},
             {
               get: (_2, v) => {
-                if (!answers(v)) return undefined;
-                if (ns === "ui" && v === "mount") return (e: Data) => this.load().then(() => this.mount(e));
+                if (!answers(v)) {
+                  return undefined;
+                }
+
+                if (ns === "ui" && v === "mount") {
+                  return (e: Data) => this.load().then(() => this.mount(e));
+                }
+
                 if (ns === "ui" && v === "press") {
                   return (t: { plugin: string; requestId?: string; key: string }) =>
                     this.load().then(() => this.control("ui.press", t, "Button", (b) => handle(b, "onPress")));
                 }
+
                 const event = `${String(ns)}.${String(v)}`;
-                if (OPS.has(event)) return undefined;
+
+                if (OPS.has(event)) {
+                  return undefined;
+                }
+
                 return (input: Data = {}) => fire(event, input);
               },
             },
@@ -807,55 +1047,73 @@ class Engine {
     ) as TestApi;
   }
 
-  api(hook: Hook, path: readonly Hook[], meter: () => Meter): { $: HookApi; end: () => boolean } {
+  api(hook: Hook, path: ReadonlyArray<Hook>, meter: () => Meter) {
     let running = true;
     const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running };
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
-    const call = async (event: string, input: Data, signal?: AbortSignal): Promise<unknown> => {
+
+    const call = async (event: string, input: Data, signal?: AbortSignal) => {
       await this.load();
+
       const refuse = (reason: unknown) => new Error(`${hook.plugin}: $.${event}: ${message(reason)}`);
+
       if (event === "store.set") {
         const size = (JSON.stringify(input.value) ?? "").length;
-        if (size > STORE_LIMIT) throw refuse(`the value is ${size} characters, over the ${STORE_LIMIT} limit`);
+
+        if (size > STORE_LIMIT) {
+          throw refuse(`the value is ${size} characters, over the ${STORE_LIMIT} limit`);
+        }
       }
+
       const sent = this.dispatch(event, input, { origin, caller, signal });
-      if (STREAMING.has(event)) return sent;
+
+      if (STREAMING.has(event)) {
+        return sent;
+      }
+
       const r: unknown = await sent;
-      if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) throw refuse(r.deny);
-      if (r && typeof r === "object" && "value" in r) return r.value;
+
+      if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) {
+        throw refuse(r.deny);
+      }
+
+      if (r && typeof r === "object" && "value" in r) {
+        return r.value;
+      }
+
       const err = new Error(`${event}: returned neither { value } nor { deny }`);
+
       this.fatal.push(err);
+
       throw err;
     };
-    const input = (event: string, args: unknown[]): Data => {
-      const names = POSITIONAL[event];
-      if (!names) {
-        const first = args[0] ?? {};
-        return isData(first) ? first : {};
-      }
-      const out: Data = {};
-      names.forEach((
-        n,
-        i,
-      ) => (n === "..." ? Object.assign(out, args[i]) : args[i] !== undefined && (out[n] = args[i])));
-      return out;
-    };
-    const timer = (event: string, ms: number, fn: () => unknown, repeat: boolean): Timer => {
+
+    const timer = (event: string, ms: number, fn: () => unknown, repeat: boolean) => {
       const ctl = new AbortController();
+
       (async () => {
         do {
           await call(event, { ms }, ctl.signal);
-          if (ctl.signal.aborted) return;
+
+          if (ctl.signal.aborted) {
+            return;
+          }
+
           try {
             await fn();
-          } catch (err) {
-            if (ctl.signal.aborted) return;
-            this.report(hook, err);
+          } catch (error) {
+            if (ctl.signal.aborted) {
+              return;
+            }
+
+            this.report(hook, error);
           }
         } while (repeat);
-      })().catch((err) => ctl.signal.aborted || this.report(hook, err));
+      })().catch((error: unknown) => ctl.signal.aborted || this.report(hook, error));
+
       return { cancel: () => ctl.abort() };
     };
+
     const $ = new Proxy(
       {},
       {
@@ -864,33 +1122,49 @@ class Engine {
             {},
             {
               get: (_2, v) => {
-                if (!answers(v)) return undefined;
+                if (!answers(v)) {
+                  return undefined;
+                }
+
                 const event = `${String(ns)}.${String(v)}`;
-                if (event === "ui.resolve") return () => elements;
-                if (event === "clock.every") return (ms: number, fn: () => unknown) => timer(event, ms, fn, true);
+
+                if (event === "ui.resolve") {
+                  return () => elements;
+                }
+
+                if (event === "clock.every") {
+                  return (ms: number, fn: () => unknown) => timer(event, ms, fn, true);
+                }
+
                 if (event === "clock.after") {
                   return (ms: number, fn: () => unknown) => timer(event, ms, fn, false);
                 }
+
                 if (event === "ui.invalidate" || event === "ui.log") {
-                  return (...args: unknown[]) =>
-                    void call(event, input(event, args)).catch((err) => this.report(hook, err));
+                  return (...args: Array<unknown>) =>
+                    void call(event, inputOf(event, args)).catch((error: unknown) => this.report(hook, error));
                 }
+
                 if (STREAMING.has(event)) {
-                  return (...args: unknown[]) =>
+                  return (...args: Array<unknown>) =>
                     async function*(this: Engine) {
                       await this.load();
-                      return yield* this.dispatch(event, input(event, args), { origin, caller }) as AsyncGenerator<
+
+                      return yield* this.dispatch(event, inputOf(event, args), { origin, caller }) as AsyncGenerator<
                         unknown,
                         unknown
                       >;
                     }.call(this);
                 }
-                return (...args: unknown[]) => {
-                  const sent = call(event, input(event, args));
+
+                return (...args: Array<unknown>) => {
+                  const sent = call(event, inputOf(event, args));
                   const p = event === "clock.sleep" ? sent : meter().held(sent);
-                  p.catch((err) =>
-                    this.reported.push(`in ${hook.plugin}'s ${hook.event} hook: $.${event} rejected: ${message(err)}`)
+
+                  p.catch((error: unknown) =>
+                    this.reported.push(`in ${hook.plugin}'s ${hook.event} hook: $.${event} rejected: ${message(error)}`)
                   );
+
                   return p;
                 };
               },
@@ -898,68 +1172,95 @@ class Engine {
           ),
       },
     ) as HookApi;
+
     return { $, end: () => (running = false) };
   }
 
-  async mount(e: Data): Promise<Mounted> {
+  async mount(e: Data) {
     if (typeof e.surface !== "string" || !SURFACES.includes(e.surface)) {
       throw new Error(`$.ui.mount: surface must be one of ${SURFACES.join(", ")}`);
     }
+
     const surface = e.surface;
     const site: Site = { e, tree: undefined, drawing: Promise.resolve(), mounted: true, redraw: () => undefined };
+
     const render = async () => {
-      if (!site.mounted) return;
-      this.activity++;
-      const tree = await this.dispatch("ui.render", e, { origin: ENGINE });
-      if (hasEscape(tree)) {
-        throw new Error(`${String(e.plugin ?? this.cfg.plugin)}'s ui.render hook drew an escape sequence`);
+      if (!site.mounted) {
+        return;
       }
+
+      this.activity++;
+
+      const tree = await this.dispatch("ui.render", e, { origin: ENGINE });
+
+      if (hasEscape(tree)) {
+        throw new Error(
+          `${typeof e.plugin === "string" ? e.plugin : this.cfg.plugin}'s ui.render hook drew an escape sequence`,
+        );
+      }
+
       site.tree = tree;
+
       this.activity++;
     };
-    site.redraw = () => (site.drawing = site.drawing.then(render).catch((err) => {
-      this.reported.push(`ui.render: ${message(err)}`);
-      this.fatal.push(err);
+
+    site.redraw = () => (site.drawing = site.drawing.then(render).catch((error: unknown) => {
+      this.reported.push(`ui.render: ${message(error)}`);
+
+      this.fatal.push(error);
     }));
+
     this.mounts.add(site);
+
     const first = render();
+
     site.drawing = first.catch(() => undefined);
+
     try {
       await first;
-    } catch (err) {
+    } catch (error) {
       site.mounted = false;
+
       this.mounts.delete(site);
-      throw err;
+
+      throw error;
     }
+
     const drawn = async () => {
       await site.drawing;
+
       return nodes(site.tree);
     };
-    const use = (event: string, type: string, key: string, act: (n: UiElement) => unknown) =>
+
+    const drive = (event: string, type: string, key: string, act: (n: UiElement) => unknown) =>
       this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site);
+
     return {
       surface,
       drawn: async () => (await site.drawing, site.tree),
-      find: async (q = {}) => {
+      find: async (q) => {
         const n = (await drawn()).find((x) => matches(x, q));
+
         return n && found(n);
       },
-      findAll: async (q = {}) => (await drawn()).filter((n) => matches(n, q)).map(found),
-      press: ({ key }) => use("ui.press", "Button", key, (b) => handle(b, "onPress")),
+      findAll: async (q) => (await drawn()).filter((n) => matches(n, q)).map(found),
+      press: ({ key }) => drive("ui.press", "Button", key, (b) => handle(b, "onPress")),
       input: ({ key, text, kind }) =>
-        use(
+        drive(
           "ui.input",
           "Input",
           key,
           (n) => (kind === "change" ? handle(n, "onInput", text) : handle(n, "onSubmit", text)),
         ),
-      select: ({ key, value }) => use("ui.select", "Select", key, (n) => handle(n, "onSelect", value)),
+      select: ({ key, value }) => drive("ui.select", "Select", key, (n) => handle(n, "onSelect", value)),
       unmount: async () => {
         await site.drawing;
+
         site.mounted = false;
+
         this.mounts.delete(site);
       },
-    };
+    } satisfies Mounted;
   }
 
   async control(
@@ -968,82 +1269,131 @@ class Engine {
     type: string,
     act: (n: UiElement) => unknown,
     site?: Site,
-  ): Promise<unknown> {
+  ) {
     const sites = site
       ? [site]
       : [...this.mounts].filter((s) =>
         s.e.plugin === target.plugin && (target.requestId === undefined || s.e.requestId === target.requestId)
       );
+
     await Promise.all(sites.map((s) => s.drawing));
+
     const found = sites.flatMap((s) =>
       nodes(s.tree).filter((n) => n.type === type && n.props?.key === target.key).map((n) => ({ n, s }))
     );
+
     if (found.length !== 1) {
       const where = site ? ` in this ${String(site.e.component)} on the ${String(site.e.surface)} surface` : "";
+
       throw new Error(
         `${event.slice(3)}: ${found.length ? "several" : "no"} ${type} of ${
           String(target.plugin)
         } keyed "${target.key}" is drawn${where}`,
       );
     }
+
     const e = { plugin: target.plugin, requestId: target.requestId ?? found[0].s.e.requestId, key: target.key };
+
     const r = await this.dispatch(event, e, { origin: ENGINE, bottom: () => act(found[0].n) });
+
     await Promise.all(sites.map((s) => s.drawing));
+
     return r;
   }
 
-  async settle(): Promise<void> {
+  async settle() {
     for (let n = 0;; n++) {
-      if (n > 10_000) throw new Error("settle: work never stops (a zero-period timer?)");
+      if (n > 10_000) {
+        throw new Error("settle: work never stops (a zero-period timer?)");
+      }
+
       const before = this.activity;
-      await new Promise((r) => setImmediate(r));
-      if (this.activity === before) return;
+
+      await new Promise((r) => {
+        setImmediate(r);
+      });
+
+      if (this.activity === before) {
+        return;
+      }
     }
   }
 }
 
 const engines = new WeakMap<On, Engine>();
 
-const engineOf = (on: On): Engine => {
+const engineOf = (on: On) => {
   const e = engines.get(on);
-  if (!e) throw new Error("mock: pass the test's own on");
+
+  if (!e) {
+    throw new Error("mock: pass the test's own on");
+  }
+
   return e;
 };
+
+/** What `createKit` returns. */
+export interface Kit {
+  /** The kit's `test`. */
+  readonly test: TestFn;
+}
 
 /** The kit's mocks: each answers part of the mods API through stubs on the test's own `on`. */
 export const mock: Mock = {
   clock(on, options = {}) {
     const engine = engineOf(on);
     let now = options.now ?? 0;
-    const waits: { due: number; seq: number; resolve: () => void }[] = [];
+    const waits: Array<{ due: number; seq: number; resolve: () => void }> = [];
+
     const wait = (ms: number, signal?: AbortSignal) =>
       new Promise<void>((resolve) => {
         const w = { due: now + ms, seq: engine.seq++, resolve };
+
         waits.push(w);
+
         signal?.addEventListener("abort", () => {
           const i = waits.indexOf(w);
-          if (i >= 0) waits.splice(i, 1);
+
+          if (i >= 0) {
+            waits.splice(i, 1);
+          }
         }, { once: true });
       });
+
     on("clock.now", () => ({ value: now }));
+
     for (const ev of ["clock.sleep", "clock.after", "clock.every"]) {
       on(ev, async (_$, e, next) => (await wait(Number(e.ms), next.signal), { value: undefined }));
     }
+
     const advance = async (ms: number) => {
       const end = now + ms;
+
       await engine.settle();
+
       for (;;) {
         const due = waits.filter((w) => w.due <= end).sort((a, b) => a.due - b.due || a.seq - b.seq)[0];
-        if (!due) break;
+
+        if (!due) {
+          break;
+        }
+
         waits.splice(waits.indexOf(due), 1);
+
         now = due.due;
+
         due.resolve();
+
         engine.activity++;
+
         await engine.settle();
       }
+
       now = end;
+
       await engine.settle();
     };
+
     return {
       now: () => now,
       advance,
@@ -1054,9 +1404,13 @@ export const mock: Mock = {
   },
   store(on, entries = {}) {
     const m = new Map<string, unknown>(Object.entries(entries));
+
     on("store.get", (_$, e) => ({ value: m.get(String(e.key)) }));
+
     on("store.set", (_$, e) => (m.set(String(e.key), e.value), { value: undefined }));
+
     on("store.delete", (_$, e) => (m.delete(String(e.key)), { value: undefined }));
+
     on("store.keys", () => ({ value: [...m.keys()] }));
   },
   env(on, variables) {
@@ -1065,11 +1419,16 @@ export const mock: Mock = {
     }));
   },
   session(on) {
-    const rows: unknown[] = [];
+    const rows: Array<unknown> = [];
+
     on("session.append", (_$, e, next) => {
-      if (next.origin.plugin !== "engine") rows.push(e);
+      if (next.origin.plugin !== "engine") {
+        rows.push(e);
+      }
+
       return next(e);
     });
+
     return { appended: () => [...rows] };
   },
 };
@@ -1080,31 +1439,44 @@ export const mock: Mock = {
  * @param cfg - The mod's modules and the plugin every test loads; a test's own `options` are merged over `cfg.options`.
  * @returns The kit's `test`.
  */
-export function createKit(cfg: EngineConfig): { readonly test: TestFn } {
-  const run = cfg.runner ?? ((n: string, o: { timeout: number }, f: () => Promise<void>) => vitestTest(n, o, f));
+export const createKit: (cfg: EngineConfig) => Kit = (cfg) => {
+  const run = cfg.runner ?? ((n: string, o: { timeout: number }, f: () => Promise<void>) => {
+    // oxlint-disable-next-line vitest/expect-expect, vitest/valid-title -- forwards the caller's own title and body to vitest
+    vitestTest(n, o, f);
+  });
 
   function test(name: string, body: Body): void;
   function test(name: string, opts: TestOptions, body: Body): void;
-  function test(name: string, a: TestOptions | Body, b?: Body): void {
+  function test(name: string, a: TestOptions | Body, b?: Body) {
     const opts = typeof a === "function" ? {} : a;
     const body = typeof a === "function" ? a : b;
+
     run(name, { timeout: opts.timeoutMs ?? 5000 }, async () => {
       const engine = new Engine({ ...cfg, options: { ...cfg.options, ...opts.options }, plugins: opts.plugins });
+
       engines.set(engine.stubOn, engine);
+
       try {
-        if (!body) throw new TypeError("body is not a function");
+        if (!body) {
+          throw new TypeError("body is not a function");
+        }
+
         await body(engine.engine(), engine.stubOn);
-        if (engine.fatal.length) throw engine.fatal[0];
-      } catch (err) {
-        if (engine.reported.length && err && typeof err === "object") {
-          (err as Error).message = `${(err as Error).message}\n\nthe engine reported:\n${
+
+        if (engine.fatal.length) {
+          throw engine.fatal[0];
+        }
+      } catch (error) {
+        if (engine.reported.length && error instanceof Error) {
+          error.message = `${error.message}\n\nthe engine reported:\n${
             engine.reported.map((l) => `  ${l}`).join("\n")
           }`;
         }
-        throw err;
+
+        throw error;
       }
     });
   }
 
   return { test };
-}
+};

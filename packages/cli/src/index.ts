@@ -4,13 +4,17 @@ import { hookTypes, messageOf } from "./hook-types.js";
 
 const USAGE = "usage: claude-code-hook-types [--check] [--strict] [template]";
 
-function parse(): { readonly check: boolean; readonly strict: boolean; readonly template: string } | undefined {
+function parse() {
   try {
     const { values, positionals } = parseArgs({
       options: { check: { type: "boolean" }, strict: { type: "boolean" } },
       allowPositionals: true,
     });
-    if (positionals.length > 1) return undefined;
+
+    if (positionals.length > 1) {
+      return undefined;
+    }
+
     return {
       check: values.check === true,
       strict: values.strict === true,
@@ -22,19 +26,23 @@ function parse(): { readonly check: boolean; readonly strict: boolean; readonly 
 }
 
 const args = parse();
+
 if (args === undefined) {
-  console.error(USAGE);
+  process.stderr.write(`${USAGE}\n`);
+
   process.exitCode = 1;
 } else {
   try {
     const result = await hookTypes(args.template, args.check, args.strict);
+
     for (const line of result.lines) {
-      if (result.code === 0) console.log(line);
-      else console.error(line);
+      (result.code === 0 ? process.stdout : process.stderr).write(`${line}\n`);
     }
+
     process.exitCode = result.code;
   } catch (error) {
-    console.error(`error: ${messageOf(error)}`);
+    process.stderr.write(`error: ${messageOf(error)}\n`);
+
     process.exitCode = 1;
   }
 }

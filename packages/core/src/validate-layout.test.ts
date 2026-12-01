@@ -6,15 +6,16 @@ import type { BuildEntry, Issue, IssueCode, PluginManifest } from "./index.js";
 import { validateLayout } from "./index.js";
 
 import type { IssuePath } from "./validate-manifest.js";
+
 type ManifestFields = Omit<PluginManifest, "name">;
 
-const issue = (code: IssueCode, message: string, file: string, path?: IssuePath): Issue => ({
+const issue = (code: IssueCode, message: string, file: string, path?: IssuePath) => ({
   severity: "error",
   code,
   message,
   path,
   file,
-});
+} satisfies Issue);
 
 const PLUGIN_JSON = ".claude-plugin/plugin.json";
 const HOOKS_JSON = "hooks/hooks.json";
@@ -31,16 +32,17 @@ const pluginJsonMissing: Issue = issue(
   `".claude-plugin/plugin.json" is missing or not a file`,
   PLUGIN_JSON,
 );
+
 const hooksJsonMissing: Issue = issue("path-missing", `"hooks/hooks.json" is missing or not a file`, HOOKS_JSON);
 
-const entryMissing = (entry: BuildEntry): Issue =>
+const entryMissing = (entry: BuildEntry) =>
   issue(
     "path-missing",
     `${JSON.stringify(entry.output)} built from ${JSON.stringify(entry.source)} is missing or not a file`,
     entry.output,
   );
 
-const missing = (label: string, path: IssuePath, value: string, file: string): Issue =>
+const missing = (label: string, path: IssuePath, value: string, file: string) =>
   issue("path-missing", `${label} ${JSON.stringify(value)} does not exist`, file, path);
 
 const wrongKind = (
@@ -50,8 +52,7 @@ const wrongKind = (
   file: string,
   expected: string,
   found: string,
-): Issue =>
-  issue("path-invalid", `${label} ${JSON.stringify(value)} must be a ${expected}, found a ${found}`, file, path);
+) => issue("path-invalid", `${label} ${JSON.stringify(value)} must be a ${expected}, found a ${found}`, file, path);
 
 let dir = "";
 
@@ -63,40 +64,48 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const build = async (files: readonly string[]): Promise<void> => {
+const build = async (files: ReadonlyArray<string>) => {
   for (const file of files) {
     if (file.endsWith("/")) {
       await mkdir(join(dir, file), { recursive: true });
     } else {
       await mkdir(dirname(join(dir, file)), { recursive: true });
+
       await writeFile(join(dir, file), "");
     }
   }
 };
 
-const check = (manifest: ManifestFields, entries?: readonly BuildEntry[]): Promise<readonly Issue[]> =>
+const check = (manifest: ManifestFields, entries?: ReadonlyArray<BuildEntry>) =>
   validateLayout({ outDir: dir, manifest: { name: "demo", ...manifest }, entries });
 
 it("accepts a minimal layout with only plugin.json", async () => {
   await build([PLUGIN_JSON]);
+
   expect(await check({})).toEqual([]);
 });
 
 it("accepts a full layout with hooks.json, mod and script outputs", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, MOD.output, SCRIPT.output]);
+
   expect(await check({}, [MOD, SCRIPT])).toEqual([]);
 });
 
 it("reports a missing outDir once and stops", async () => {
   const outDir = join(dir, "nope");
+
   const result = await validateLayout({ outDir, manifest: { name: "demo", agents: "./agents/x.md" }, entries: [MOD] });
+
   expect(result).toEqual([issue("path-missing", `outDir ${JSON.stringify(outDir)} does not exist`, outDir)]);
 });
 
 it("reports an outDir that is a file once and stops", async () => {
   await build(["plain"]);
+
   const outDir = join(dir, "plain");
+
   const result = await validateLayout({ outDir, manifest: { name: "demo", agents: "./agents/x.md" }, entries: [MOD] });
+
   expect(result).toEqual([
     issue("path-invalid", `outDir ${JSON.stringify(outDir)} must be a directory, found a file`, outDir),
   ]);
@@ -108,37 +117,45 @@ it("reports a missing plugin.json", async () => {
 
 it("reports a plugin.json that is a directory as missing", async () => {
   await build([`${PLUGIN_JSON}/`]);
+
   expect(await check({})).toEqual([pluginJsonMissing]);
 });
 
 it("reports a missing hooks.json when entries exist", async () => {
   await build([PLUGIN_JSON, MOD.output, SCRIPT.output]);
+
   expect(await check({}, [MOD, SCRIPT])).toEqual([hooksJsonMissing]);
 });
 
 it("does not require hooks.json without entries", async () => {
   await build([PLUGIN_JSON]);
+
   expect(await check({})).toEqual([]);
+
   expect(await check({}, [])).toEqual([]);
 });
 
 it("does not require .mcp.json for hook entries only", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, MOD.output, SCRIPT.output]);
+
   expect(await check({}, [MOD, SCRIPT])).toEqual([]);
 });
 
 it("reports a missing .mcp.json for an MCP entry", async () => {
   await build([PLUGIN_JSON, MCP.output]);
+
   expect(await check({}, [MCP])).toEqual([mcpJsonMissing]);
 });
 
 it("does not require hooks.json for MCP entries only", async () => {
   await build([PLUGIN_JSON, MCP_JSON, MCP.output]);
+
   expect(await check({}, [MCP])).toEqual([]);
 });
 
 it("reports hooks.json before .mcp.json", async () => {
   await build([PLUGIN_JSON, SCRIPT.output, MCP.output]);
+
   expect(await check({}, [SCRIPT, MCP])).toEqual([hooksJsonMissing, mcpJsonMissing]);
 });
 
@@ -152,7 +169,7 @@ interface PathCase {
   readonly file: string;
 }
 
-const PATH_CASES: readonly PathCase[] = [
+const PATH_CASES: ReadonlyArray<PathCase> = [
   {
     name: "types",
     manifest: { types: "./types/index.d.ts" },
@@ -239,11 +256,13 @@ const PATH_CASES: readonly PathCase[] = [
 for (const pathCase of PATH_CASES) {
   it(`accepts a present ${pathCase.name} path`, async () => {
     await build([PLUGIN_JSON, pathCase.present]);
+
     expect(await check(pathCase.manifest)).toEqual([]);
   });
 
   it(`reports a missing ${pathCase.name} path`, async () => {
     await build([PLUGIN_JSON]);
+
     expect(await check(pathCase.manifest)).toEqual([
       missing(pathCase.label, pathCase.path, pathCase.value, pathCase.file),
     ]);
@@ -252,6 +271,7 @@ for (const pathCase of PATH_CASES) {
 
 it("reports skills pointing to a file", async () => {
   await build([PLUGIN_JSON, "extra-skills"]);
+
   expect(await check({ skills: "./extra-skills/" })).toEqual([
     wrongKind("skills", ["skills"], "./extra-skills/", "extra-skills", "directory", "file"),
   ]);
@@ -259,6 +279,7 @@ it("reports skills pointing to a file", async () => {
 
 it("reports agents pointing to a directory", async () => {
   await build([PLUGIN_JSON, "agents/reviewer.md/"]);
+
   expect(await check({ agents: "./agents/reviewer.md" })).toEqual([
     wrongKind("agents", ["agents"], "./agents/reviewer.md", "agents/reviewer.md", "file", "directory"),
   ]);
@@ -266,16 +287,19 @@ it("reports agents pointing to a directory", async () => {
 
 it("accepts commands as a file or a directory", async () => {
   await build([PLUGIN_JSON, "commands/deploy.md", "more-commands/"]);
+
   expect(await check({ commands: ["./commands/deploy.md", "./more-commands"] })).toEqual([]);
 });
 
 it("accepts outputStyles as a file or a directory", async () => {
   await build([PLUGIN_JSON, "styles/terse.md", "more-styles/"]);
+
   expect(await check({ outputStyles: ["./styles/terse.md", "./more-styles"] })).toEqual([]);
 });
 
 it("reports a path below a file as missing", async () => {
   await build([PLUGIN_JSON, "agents"]);
+
   expect(await check({ agents: "./agents/x.md" })).toEqual([
     missing("agents", ["agents"], "./agents/x.md", "agents/x.md"),
   ]);
@@ -283,26 +307,31 @@ it("reports a path below a file as missing", async () => {
 
 it("accepts skills \".\" as outDir itself", async () => {
   await build([PLUGIN_JSON]);
+
   expect(await check({ skills: "." })).toEqual([]);
 });
 
 it("skips https URLs in mcpServers", async () => {
   await build([PLUGIN_JSON]);
+
   expect(await check({ mcpServers: "https://example.com/mcp" })).toEqual([]);
 });
 
 it("skips inline objects in hooks", async () => {
   await build([PLUGIN_JSON]);
+
   expect(await check({ hooks: { PreToolUse: [] } })).toEqual([]);
 });
 
 it("skips paths with a .. segment", async () => {
   await build([PLUGIN_JSON]);
+
   expect(await check({ agents: ["../outside.md"] })).toEqual([]);
 });
 
 it("reports the index of a missing array entry", async () => {
   await build([PLUGIN_JSON, "agents/a.md"]);
+
   expect(await check({ agents: ["./agents/a.md", "./agents/b.md"] })).toEqual([
     missing("agents[1]", ["agents", 1], "./agents/b.md", "agents/b.md"),
   ]);
@@ -310,28 +339,34 @@ it("reports the index of a missing array entry", async () => {
 
 it("reports a missing mod output", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, SCRIPT.output]);
+
   expect(await check({}, [MOD, SCRIPT])).toEqual([entryMissing(MOD)]);
 });
 
 it("reports a missing script output and names its source", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, MOD.output]);
+
   const result = await check({}, [MOD, SCRIPT]);
+
   expect(result).toEqual([entryMissing(SCRIPT)]);
   expect(result[0]?.message).toContain(`"pre-tool.ts"`);
 });
 
 it("accepts present mod and script outputs", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, MOD.output, SCRIPT.output]);
+
   expect(await check({}, [MOD, SCRIPT])).toEqual([]);
 });
 
 it("does not require .mcp.json or hooks.json for bundles under mcp/ and hooks/", async () => {
   await build([PLUGIN_JSON, MCP_BUNDLE.output, HOOKS_BUNDLE.output]);
+
   expect(await check({}, [MCP_BUNDLE, HOOKS_BUNDLE])).toEqual([]);
 });
 
 it("reports a missing bundle entry", async () => {
   await build([PLUGIN_JSON]);
+
   expect(await check({}, [MCP_BUNDLE])).toEqual([entryMissing(MCP_BUNDLE)]);
 });
 
@@ -346,23 +381,32 @@ it("reports plugin.json, manifest paths, hooks.json and entries in that order", 
 
 it("reports file relative to outDir with / and without ./", async () => {
   await build([PLUGIN_JSON]);
+
   const [found] = await check({ agents: "./agents/x.md" });
+
   expect(found?.file).toBe("agents/x.md");
 });
 
+const snapshot = async () => {
+  const names = (await readdir(dir, { recursive: true })).toSorted();
+
+  return Promise.all(
+    names.map(async (name) => {
+      const info = await stat(join(dir, name));
+
+      return `${name} ${info.mtimeMs} ${info.size}`;
+    }),
+  );
+};
+
 it("leaves the output directory unchanged", async () => {
   await build([PLUGIN_JSON, "agents/", "extra-skills"]);
-  const snapshot = async (): Promise<string[]> => {
-    const names = (await readdir(dir, { recursive: true })).toSorted();
-    return Promise.all(
-      names.map(async (name) => {
-        const info = await stat(join(dir, name));
-        return `${name} ${info.mtimeMs} ${info.size}`;
-      }),
-    );
-  };
+
   const before = await snapshot();
+
   const result = await check({ skills: "./extra-skills/", agents: "./agents/x.md" }, [MOD]);
+
   expect(result.length).toBeGreaterThan(0);
+
   expect(await snapshot()).toEqual(before);
 });

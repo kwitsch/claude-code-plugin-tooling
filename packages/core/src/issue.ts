@@ -26,6 +26,6 @@ export interface Issue {
   readonly severity: IssueSeverity;
   readonly code: IssueCode;
   readonly message: string;
-  readonly path?: readonly (string | number)[];
+  readonly path?: ReadonlyArray<string | number>;
   readonly file?: string;
 }

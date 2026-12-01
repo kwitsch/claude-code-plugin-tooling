@@ -5,6 +5,7 @@ it.each(["mod-only", "script-only", "mod-and-script", "mcp-server", "bin-and-ski
   "%s passes validate --strict",
   (name) => {
     const { status, report } = validatePlugin(fixturePlugin(name));
-    expect(status, JSON.stringify(report.manifest, null, 2)).toBe(0);
+
+    expect({ status, manifest: report.manifest }).toMatchObject({ status: 0 });
   },
 );

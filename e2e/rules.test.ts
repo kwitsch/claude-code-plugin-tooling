@@ -20,7 +20,7 @@ interface Case {
   readonly expected: Level;
 }
 
-const cases: readonly Case[] = [
+const cases: ReadonlyArray<Case> = [
   { name: "valid minimal manifest", manifest: base, expected: "none" },
   { name: "reserved name claude-tools", manifest: { ...base, name: "claude-tools" }, expected: "error" },
   { name: "reserved word mcp-for-claude", manifest: { ...base, name: "mcp-for-claude" }, expected: "warning" },
@@ -30,13 +30,19 @@ const cases: readonly Case[] = [
   { name: "skills path with ..", manifest: { ...base, skills: "./../shared-skills/" }, expected: "error" },
 ];
 
-function coreLevel(issues: readonly Issue[]): Level {
-  if (issues.some((issue) => issue.severity === "error")) return "error";
+function coreLevel(issues: ReadonlyArray<Issue>) {
+  if (issues.some((issue) => issue.severity === "error")) {
+    return "error";
+  }
+
   return issues.length > 0 ? "warning" : "none";
 }
 
-function cliLevel(report: ValidateReport): Level {
-  if (report.manifest.errors.length > 0) return "error";
+function cliLevel(report: ValidateReport) {
+  if (report.manifest.errors.length > 0) {
+    return "error";
+  }
+
   return report.manifest.warnings.length > 0 ? "warning" : "none";
 }
 
@@ -52,9 +58,13 @@ afterAll(() => {
 
 it.each(cases.map((testCase, index) => ({ ...testCase, index })))("$name", ({ name, manifest, expected, index }) => {
   const dir = join(root, String(index));
+
   mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
+
   writeFileSync(join(dir, ".claude-plugin", "plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+
   const core = coreLevel(validateManifest(manifest));
   const cli = cliLevel(validatePlugin(dir).report);
+
   expect({ case: name, core, cli }).toEqual({ case: name, core: expected, cli: expected });
 });

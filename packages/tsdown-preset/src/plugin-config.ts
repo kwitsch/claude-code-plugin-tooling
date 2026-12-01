@@ -20,9 +20,11 @@ export interface PresetOptions extends PluginConfig {
 
 const SHEBANG = "#!/usr/bin/env node";
 
-export async function pluginConfig(options: PresetOptions = {}): Promise<UserConfig[]> {
+export async function pluginConfig(options: PresetOptions = {}): Promise<Array<UserConfig>> {
   const { outDir = "plugin", strict = true, validate = "auto", overrides = {}, ...projectOptions } = options;
+
   const project = await loadProject(projectOptions);
+
   if (project.entries.length === 0) {
     throw new Error(
       formatProblems([
@@ -32,39 +34,51 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<UserCon
   }
 
   const out = resolve(project.root, outDir);
+
   const protectedPaths = [
     project.root,
     ...project.entries.map((entry) => entry.sourcePath),
     ...project.files.map((file) => file.source),
   ];
-  const contains = (path: string): boolean => {
+
+  const contains = (path: string) => {
     const rel = relative(out, path);
+
     return !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel));
   };
+
   if (protectedPaths.some(contains)) {
     throw new Error(formatProblems([`error  outDir "${outDir}" must not contain the project root or its sources`]));
   }
+
   await rm(out, { recursive: true, force: true });
 
   const banners = await Promise.all(project.entries.map(async (entry) => {
-    if (entry.kind !== "script") return undefined;
+    if (entry.kind !== "script") {
+      return undefined;
+    }
+
     const source = await readFile(entry.sourcePath, "utf8").catch(() => "");
+
     return source.startsWith("#!") ? undefined : SHEBANG;
   }));
 
   let done = 0;
+
   const hooks: Partial<TsdownHooks> = {
     "build:done": async ({ options: resolved }) => {
       done += 1;
+
       if (done === project.entries.length) {
         await finalCheck(project, { outDir: out, strict, validate }, resolved.logger);
       }
     },
   };
 
-  return project.entries.map((entry, i): UserConfig => {
+  return project.entries.map((entry, i) => {
     const mod = entry.kind === "mod";
-    return {
+
+    const config: UserConfig = {
       nodeProtocol: true,
       ...overrides,
       entry: { [entry.output.slice(0, -extname(entry.output).length)]: entry.sourcePath },
@@ -84,17 +98,22 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<UserCon
       dts: false,
       sourcemap: false,
       hooks,
-      ...(entry.kind === "bundle"
-        ? {
-          outputOptions: ((options, format, context) => ({
-            ...(typeof overrides.outputOptions === "function"
-              ? overrides.outputOptions(options, format, context)
-              : { ...options, ...overrides.outputOptions }),
-            chunkFileNames: `${posix.dirname(entry.output)}/[name]-[hash].mjs`,
-            comments: false,
-          })) satisfies Extract<UserConfig["outputOptions"], Function>,
-        }
-        : {}),
     };
+
+    if (entry.kind === "bundle") {
+      config.outputOptions = async (options, format, context) => {
+        const user = typeof overrides.outputOptions === "function"
+          ? await overrides.outputOptions(options, format, context)
+          : { ...options, ...overrides.outputOptions };
+
+        return {
+          ...user,
+          chunkFileNames: `${posix.dirname(entry.output)}/[name]-[hash].mjs`,
+          comments: false,
+        };
+      };
+    }
+
+    return config;
   });
 }

@@ -18,6 +18,7 @@ it("claudeCode uses only buildStart, resolveId, generateBundle and writeBundle",
 
 it("exports the collected issue format", () => {
   expect(formatProblems(["error  a", "error  b"])).toBe("[claude-code] 2 problems\n  error  a\n  error  b");
+
   expect(issueLine({ severity: "error", code: "path-missing", message: "m", file: "f" }, 12)).toBe(
     "error    path-missing  f: m",
   );

@@ -1,17 +1,17 @@
 import { expect, it } from "vitest";
-import type { Issue, IssueCode } from "./index.js";
+import type { IssueCode } from "./index.js";
 import { scriptEntries } from "./index.js";
 
 import type { IssuePath } from "./validate-manifest.js";
 
-const issue = (code: IssueCode, message: string, path: IssuePath): Issue => ({
+const issue = (code: IssueCode, message: string, path: IssuePath) => ({
   severity: "error",
   code,
   message,
   path,
 });
 
-const script = (source: string, output: string): object => ({ kind: "script", source, output });
+const script = (source: string, output: string) => ({ kind: "script", source, output });
 
 const PATH_REASON = "must be a relative path to a .ts or .mts file";
 
@@ -60,7 +60,7 @@ it.each([
   ["a.js", "\"a.js\""],
   [".ts", "\".ts\""],
   ["src/.ts", "\"src/.ts\""],
-  ["src\\.ts", "\"src\\\\.ts\""],
+  [String.raw`src\.ts`, String.raw`"src\\.ts"`],
 ])("rejects bin item %j as path-invalid", (item, shown) => {
   expect(scriptEntries({ scripts: { bin: [item] } })).toEqual({
     entries: [],
@@ -68,12 +68,15 @@ it.each([
   });
 });
 
-it.each(["", ".", "..", "a/b", "a\\b"])("rejects skill name %j as path-invalid", (name) => {
+it.each(["", ".", "..", "a/b", String.raw`a\b`])("rejects skill name %j as path-invalid", (name) => {
   const result = scriptEntries({ scripts: { skills: { [name]: ["src/a.ts"] } } });
+
   expect(result.entries).toEqual([]);
+
   expect(result.issues).toEqual([
     expect.objectContaining({ severity: "error", code: "path-invalid", path: ["scripts", "skills", name] }),
   ]);
+
   expect(result.issues[0]?.message).toMatch(/: skill name must not be empty, "\." or "\.\." or contain \/ or \\$/);
 });
 
@@ -82,6 +85,7 @@ it("reports a non-object scripts as field-type and stops", () => {
     entries: [],
     issues: [issue("field-type", "scripts []: must be an object", ["scripts"])],
   });
+
   expect(scriptEntries({ scripts: null })).toEqual({
     entries: [],
     issues: [issue("field-type", "scripts null: must be an object", ["scripts"])],
@@ -93,14 +97,17 @@ it("reports a wrong container type as field-type", () => {
     entries: [],
     issues: [issue("field-type", "scripts.bin \"x.ts\": must be an array", ["scripts", "bin"])],
   });
+
   expect(scriptEntries({ scripts: { skills: [] } })).toEqual({
     entries: [],
     issues: [issue("field-type", "scripts.skills []: must be an object", ["scripts", "skills"])],
   });
+
   expect(scriptEntries({ scripts: { skills: { s: "x.ts" } } })).toEqual({
     entries: [],
     issues: [issue("field-type", "scripts.skills.s \"x.ts\": must be an array", ["scripts", "skills", "s"])],
   });
+
   expect(scriptEntries({ scripts: { skills: { dprint: "x.ts" } } }).issues.map((i) => i.path)).toEqual([
     ["scripts", "skills", "dprint"],
   ]);
@@ -168,7 +175,9 @@ it("orders bin before skills, skills in key order, items in list order", () => {
       bin: ["src/b2.ts", "src/b1.ts"],
     },
   });
+
   expect(result.issues).toEqual([]);
+
   expect(result.entries.map((entry) => entry.output)).toEqual([
     "bin/b2.mjs",
     "bin/b1.mjs",
@@ -185,15 +194,23 @@ it("treats ./a.ts and a.ts as the same source", () => {
   });
 });
 
+const make = () => ({ scripts: { bin: ["src/a.ts", 1], skills: { s: ["src/b.ts"] } } });
+
 it("works on a deeply frozen input and leaves it unchanged", () => {
-  const make = () => ({ scripts: { bin: ["src/a.ts", 1], skills: { s: ["src/b.ts"] } } });
   const input = make();
+
   Object.freeze(input.scripts.bin);
+
   Object.freeze(input.scripts.skills.s);
+
   Object.freeze(input.scripts.skills);
+
   Object.freeze(input.scripts);
+
   Object.freeze(input);
+
   const result = scriptEntries(input);
+
   expect(result.entries).toEqual([script("src/a.ts", "bin/a.mjs"), script("src/b.ts", "skills/s/b.mjs")]);
   expect(result.issues).toHaveLength(1);
   expect(input).toEqual(make());

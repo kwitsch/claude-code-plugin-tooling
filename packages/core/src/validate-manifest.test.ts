@@ -5,17 +5,17 @@ import { KNOWN_FIELDS } from "./validate-manifest.js";
 
 import type { IssuePath } from "./validate-manifest.js";
 
-const issue = (severity: IssueSeverity, code: IssueCode, message: string, path: IssuePath): Issue => ({
+const issue = (severity: IssueSeverity, code: IssueCode, message: string, path: IssuePath) => ({
   severity,
   code,
   message,
   path,
 });
 
-const nameMissing = (shown: string): Issue =>
+const nameMissing = (shown: string) =>
   issue("error", "name-missing", `name ${shown} is missing or not a string`, ["name"]);
 
-const nameInvalid = (name: string): Issue =>
+const nameInvalid = (name: string) =>
   issue(
     "error",
     "name-invalid",
@@ -23,13 +23,13 @@ const nameInvalid = (name: string): Issue =>
     ["name"],
   );
 
-const kebabWarning = (name: string): Issue =>
+const kebabWarning = (name: string) =>
   issue("warning", "name-invalid", `name ${JSON.stringify(name)} should be kebab-case`, ["name"]);
 
-const reservedError = (name: string): Issue =>
+const reservedError = (name: string) =>
   issue("error", "name-reserved", `name ${JSON.stringify(name)} is reserved for official Anthropic plugins`, ["name"]);
 
-const reservedWarning = (name: string): Issue =>
+const reservedWarning = (name: string) =>
   issue(
     "warning",
     "name-reserved",
@@ -37,29 +37,31 @@ const reservedWarning = (name: string): Issue =>
     ["name"],
   );
 
-const homepageInvalid = (value: string): Issue =>
+const homepageInvalid = (value: string) =>
   issue("error", "homepage-invalid", `homepage ${JSON.stringify(value)} is not a valid URL`, ["homepage"]);
 
-const pathInvalid = (message: string, path: IssuePath): Issue => issue("error", "path-invalid", message, path);
+const pathInvalid = (message: string, path: IssuePath) => issue("error", "path-invalid", message, path);
 
-const fieldType = (field: string, value: unknown, expected: string): Issue =>
+const fieldType = (field: string, value: unknown, expected: string) =>
   issue("error", "field-type", `${field} ${JSON.stringify(value)} must be ${expected}`, [field]);
 
-const authorInvalid = (shown: string): Issue =>
+const authorInvalid = (shown: string) =>
   issue("error", "author-invalid", `author name ${shown} is missing or empty`, ["author", "name"]);
 
-const fieldUnknown = (key: string): Issue =>
+const fieldUnknown = (key: string) =>
   issue("warning", "field-unknown", `field ${JSON.stringify(key)} is not a known plugin manifest field`, [key]);
 
 const NAME = "deploy-tools";
 
 it("known-field list equals keyof PluginManifest", () => {
   expectTypeOf<(typeof KNOWN_FIELDS)[number]>().toEqualTypeOf<keyof PluginManifest>();
+
   expect(new Set(KNOWN_FIELDS).size).toBe(KNOWN_FIELDS.length);
 });
 
 it("valid manifests have no issues", () => {
   expect(validateManifest({ name: NAME })).toEqual([]);
+
   const complete: Required<PluginManifest> = {
     $schema: "https://json.schemastore.org/claude-code-plugin-manifest.json",
     name: NAME,
@@ -93,6 +95,7 @@ it("valid manifests have no issues", () => {
     outputStyles: "./styles/",
     experimental: { themes: "./themes/" },
   };
+
   expect(validateManifest(complete)).toEqual([]);
 });
 
@@ -100,24 +103,29 @@ it("checks the shape of name", () => {
   expect(validateManifest({})).toEqual([nameMissing("undefined")]);
   expect(validateManifest({ name: undefined })).toEqual([nameMissing("undefined")]);
   expect(validateManifest({ name: 42 })).toEqual([nameMissing("42")]);
-  const invalid: readonly string[] = [
+
+  const invalid: ReadonlyArray<string> = [
     "",
     "deploy tools",
     "@scope/deploy",
     "a:b",
-    "a\\b",
+    String.raw`a\b`,
     "deploy\u0007",
     "deploy\u202Etools",
     "deploy+tools",
     "-deploy",
   ];
-  for (const name of invalid) expect(validateManifest({ name })).toEqual([nameInvalid(name)]);
+
+  for (const name of invalid) {
+    expect(validateManifest({ name })).toEqual([nameInvalid(name)]);
+  }
+
   expect(validateManifest({ name: "Deploy_Tools" })).toEqual([kebabWarning("Deploy_Tools")]);
   expect(validateManifest({ name: NAME })).toEqual([]);
 });
 
 it("reports reserved names", () => {
-  const errors: readonly string[] = [
+  const errors: ReadonlyArray<string> = [
     "claude-tools",
     "anthropics-tools",
     "cc-plugin-x",
@@ -127,16 +135,23 @@ it("reports reserved names", () => {
     "official-claude-tools",
     "tools-official-anthropic",
   ];
-  for (const name of errors) expect(validateManifest({ name })).toEqual([reservedError(name)]);
+
+  for (const name of errors) {
+    expect(validateManifest({ name })).toEqual([reservedError(name)]);
+  }
+
   expect(validateManifest({ name: "mcp-for-claude" })).toEqual([reservedWarning("mcp-for-claude")]);
+
   expect(validateManifest({ name: "Claude-Tools" })).toEqual([
     kebabWarning("Claude-Tools"),
     reservedError("Claude-Tools"),
   ]);
+
   expect(validateManifest({ name: "claude__tools" })).toEqual([
     kebabWarning("claude__tools"),
     reservedError("claude__tools"),
   ]);
+
   expect(validateManifest({ name: NAME })).toEqual([]);
 });
 
@@ -152,7 +167,7 @@ it("checks homepage as a URL", () => {
 });
 
 it("checks the form of paths", () => {
-  const cases: readonly (readonly [object, readonly Issue[]])[] = [
+  const cases: ReadonlyArray<readonly [object, ReadonlyArray<Issue>]> = [
     [{ skills: "skills/" }, [pathInvalid(`skills "skills/" must start with "./"`, ["skills"])]],
     [{ skills: "./a/../b" }, [pathInvalid(`skills "./a/../b" must not contain a ".." segment`, ["skills"])]],
     [{ agents: ["/abs/a.md"] }, [pathInvalid(`agents[0] "/abs/a.md" must start with "./"`, ["agents", 0])]],
@@ -191,13 +206,17 @@ it("checks the form of paths", () => {
     [{ mcpServers: { server: { command: "node" } } }, []],
     [{ commands: { deploy: { source: "./commands/deploy.md" } } }, []],
   ];
-  for (const [fields, expected] of cases) expect(validateManifest({ name: NAME, ...fields })).toEqual(expected);
+
+  for (const [fields, expected] of cases) {
+    expect(validateManifest({ name: NAME, ...fields })).toEqual(expected);
+  }
 });
 
 it("requires agents entries to be .md files", () => {
   expect(validateManifest({ name: NAME, agents: "./agents/" })).toEqual([
     pathInvalid(`agents "./agents/" must end with ".md"`, ["agents"]),
   ]);
+
   expect(validateManifest({ name: NAME, agents: "./agents/reviewer.md" })).toEqual([]);
 });
 
@@ -208,7 +227,7 @@ it("warns about unknown fields in alphabetical order", () => {
 });
 
 it("checks the runtime type of known fields", () => {
-  const cases: readonly (readonly [string, unknown, string])[] = [
+  const cases: ReadonlyArray<readonly [string, unknown, string]> = [
     ["$schema", 1, "a string"],
     ["version", 1, "a string"],
     ["defaultEnabled", "yes", "a boolean"],
@@ -225,9 +244,11 @@ it("checks the runtime type of known fields", () => {
     ["homepage", 42, "a string"],
     ["agents", 42, "a string or an array of strings"],
   ];
+
   for (const [field, value, expected] of cases) {
     expect(validateManifest({ name: NAME, [field]: value })).toEqual([fieldType(field, value, expected)]);
   }
+
   expect(validateManifest({ name: NAME, author: { email: "a@example.com" } })).toEqual([authorInvalid("undefined")]);
   expect(validateManifest({ name: NAME, author: { name: " " } })).toEqual([authorInvalid(`" "`)]);
   expect(validateManifest({ name: NAME, author: { name: "Jane" } })).toEqual([]);
@@ -235,6 +256,7 @@ it("checks the runtime type of known fields", () => {
 
 it("orders issues by declaration order with unknown fields last", () => {
   const issues = validateManifest({ zzz: 1, agents: ["./a.md", "b.md"], homepage: "nope", name: "x" });
+
   expect(issues.map((found) => found.code)).toEqual(["homepage-invalid", "path-invalid", "field-unknown"]);
   expect(issues[1]?.path).toEqual(["agents", 1]);
 });
@@ -247,24 +269,36 @@ it("does not mutate or throw on a frozen input", () => {
     author: Object.freeze({ name: "" }),
     extra: true,
   });
+
   const before = structuredClone(manifest);
-  let issues: readonly Issue[] = [];
+  let issues: ReadonlyArray<Issue> = [];
+
   expect(() => {
     issues = validateManifest(manifest);
   }).not.toThrow();
+
   expect(issues.length).toBeGreaterThan(0);
   expect(manifest).toEqual(before);
 });
 
+interface Circular {
+  self?: unknown;
+}
+
 it("never throws while showing BigInt and circular values", () => {
-  const circular: Record<string, unknown> = {};
-  circular["self"] = circular;
+  const circular: Circular = {};
+
+  circular.self = circular;
+
   expect(validateManifest({ name: 1n })).toEqual([nameMissing("1n")]);
+
   expect(validateManifest({ name: NAME, version: 1n })).toEqual([
     issue("error", "field-type", "version 1n must be a string", ["version"]),
   ]);
+
   expect(validateManifest({ name: NAME, version: circular })).toEqual([
     issue("error", "field-type", "version [object Object] must be a string", ["version"]),
   ]);
+
   expect(validateManifest({ name: NAME, author: { name: 1n } })).toEqual([authorInvalid("1n")]);
 });

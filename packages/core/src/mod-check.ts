@@ -2,28 +2,30 @@ import { parseSync } from "oxc-parser";
 import type { Issue } from "./issue.js";
 
 export interface ModCheckResult {
-  readonly issues: readonly Issue[];
+  readonly issues: ReadonlyArray<Issue>;
 }
 
 const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
 
 /** A relative import specifier: starts with "./" or "../". */
-export const isRelativeSpecifier = (id: string): boolean => id.startsWith("./") || id.startsWith("../");
+export const isRelativeSpecifier: (id: string) => boolean = (id) => id.startsWith("./") || id.startsWith("../");
 
 export function checkMod(code: string, file: string): ModCheckResult {
   const messages = new Set<string>();
-  const result = (): ModCheckResult => ({
-    issues: [...messages].map((message): Issue => ({
+
+  const result = () => ({
+    issues: [...messages].map((message) => ({
       severity: "error",
       code: "mod-invalid",
       file,
       message,
-    })),
+    } satisfies Issue)),
   });
 
   if (!file.endsWith(".js")) {
     messages.add("file name must end in \".js\"");
   }
+
   if (code.startsWith("#!")) {
     messages.add("a mod must not start with a shebang");
   }
@@ -38,6 +40,7 @@ export function checkMod(code: string, file: string): ModCheckResult {
           .join("; ")
       }`,
     );
+
     return result();
   }
 
@@ -52,6 +55,7 @@ export function checkMod(code: string, file: string): ModCheckResult {
     .forEach(specifier => {
       messages.add(`import "${specifier}" is not allowed; ${ALLOWED}`);
     });
+
   parserResult.module.dynamicImports
     .map((dynamicImport) => {
       return code.slice(

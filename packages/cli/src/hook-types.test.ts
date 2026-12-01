@@ -25,14 +25,19 @@ const SOURCE = [
   "",
 ].join("\n");
 
-async function project(template: unknown, files: Record<string, string> = {}): Promise<string> {
+async function project(template: unknown, files: Record<string, string> = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "cch-")));
+
   const templatePath = join(root, "hooks.template.json");
+
   await writeFile(templatePath, JSON.stringify(template));
+
   for (const [file, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, file)), { recursive: true });
+
     await writeFile(join(root, file), content);
   }
+
   return templatePath;
 }
 
@@ -56,41 +61,50 @@ const ERRORS = [
   "error hook-placeholder-unknown: PreToolUse->Write|Edit->s:t ${tool_input.command}",
 ];
 
-const read = (templatePath: string): Promise<string> => readFile(join(dirname(templatePath), TARGET), "utf8");
+const read = (templatePath: string) => readFile(join(dirname(templatePath), TARGET), "utf8");
 
 describe("hookTypes", () => {
   it("writes the file and its directory, then reports it up to date", async () => {
     const templatePath = await project(TEMPLATE);
+
     expect(await hookTypes(templatePath, false)).toEqual({ code: 0, lines: [`wrote "${TARGET}"`] });
+
     expect(await read(templatePath)).toBe(SOURCE);
+
     expect(await hookTypes(templatePath, false)).toEqual({ code: 0, lines: [`"${TARGET}" is up to date`] });
   });
 
   it("passes --check on a matching file", async () => {
     const templatePath = await project(TEMPLATE, { [TARGET]: SOURCE });
+
     expect(await hookTypes(templatePath, true)).toEqual({ code: 0, lines: [`"${TARGET}" is up to date`] });
   });
 
   it("fails --check on a missing file and writes nothing", async () => {
     const templatePath = await project(TEMPLATE);
+
     expect(await hookTypes(templatePath, true)).toEqual({
       code: 1,
       lines: [`error hook-types-stale: "${TARGET}" not found`],
     });
+
     await expect(read(templatePath)).rejects.toThrow(/ENOENT/);
   });
 
   it("fails --check on a stale file and leaves it unchanged", async () => {
     const templatePath = await project(TEMPLATE, { [TARGET]: "old\n" });
+
     expect(await hookTypes(templatePath, true)).toEqual({
       code: 1,
       lines: [`error hook-types-stale: "${TARGET}" is stale`],
     });
+
     expect(await read(templatePath)).toBe("old\n");
   });
 
   it("fails for a template without hookTypes", async () => {
     const templatePath = await project({ hooks: {} });
+
     expect(await hookTypes(templatePath, false)).toEqual({
       code: 1,
       lines: [`error: hooks template "${templatePath}" has no valid "hookTypes" field`],
@@ -99,6 +113,7 @@ describe("hookTypes", () => {
 
   it("fails for an invalid hookTypes value and lists its issue", async () => {
     const templatePath = await project({ hookTypes: "types.js", hooks: {} });
+
     expect(await hookTypes(templatePath, false)).toEqual({
       code: 1,
       lines: [
@@ -113,52 +128,69 @@ describe("hookTypes", () => {
       hookTypes: TARGET,
       hooks: { PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t" }] }] },
     });
+
     expect(await hookTypes(templatePath, false)).toEqual({
       code: 1,
       lines: ["error hook-input-invalid: hooks.PreToolUse[0].hooks[0].input undefined: must be an object"],
     });
+
     await expect(read(templatePath)).rejects.toThrow(/ENOENT/);
   });
 
   it("writes the file despite an unrelated template error and lists that error", async () => {
     const templatePath = await project({ ...TEMPLATE, mod: "mod.js" });
+
     const result = await hookTypes(templatePath, false);
+
     expect(result.code).toBe(0);
     expect(result.lines[0]).toMatch(/^error template-invalid: mod "mod\.js"/);
     expect(result.lines.at(-1)).toBe(`wrote "${TARGET}"`);
+
     expect(await read(templatePath)).toBe(SOURCE);
   });
 
   it("fails for a missing or unparsable template", async () => {
     const missing = join(dirname(await project({})), "nope.json");
+
     const result = await hookTypes(missing, false);
+
     expect(result.code).toBe(1);
     expect(result.lines[0]).toMatch(/^error: cannot read hooks template ".*nope\.json": /);
 
     const broken = await project({});
+
     await writeFile(broken, "{");
+
     const parsed = await hookTypes(broken, false);
+
     expect(parsed.code).toBe(1);
     expect(parsed.lines[0]).toMatch(/^error: cannot read hooks template ".*hooks\.template\.json": /);
   });
 
   it("warns about unknown placeholders and still writes the file", async () => {
     const templatePath = await project(UNKNOWN);
+
     expect(await hookTypes(templatePath, false)).toEqual({ code: 0, lines: [...WARNINGS, `wrote "${TARGET}"`] });
+
     expect(await read(templatePath)).toBe(SOURCE);
   });
 
   it("prints a repeated placeholder line once", async () => {
     const input = { path: "${abc}-${abc}-${tool_input.command}" };
     const group = { matcher: "Write|Edit", hooks: [{ type: "mcp_tool", server: "s", tool: "t", input }] };
+
     const templatePath = await project({ hookTypes: TARGET, hooks: { PreToolUse: [group, group] } });
+
     expect(await hookTypes(templatePath, false, true)).toEqual({ code: 1, lines: ERRORS });
   });
 
   it("keeps the --check outcome with unknown placeholders", async () => {
     const current = await project(UNKNOWN, { [TARGET]: SOURCE });
+
     expect(await hookTypes(current, true)).toEqual({ code: 0, lines: [...WARNINGS, `"${TARGET}" is up to date`] });
+
     const stale = await project(UNKNOWN, { [TARGET]: "old\n" });
+
     expect(await hookTypes(stale, true)).toEqual({
       code: 1,
       lines: [...WARNINGS, `error hook-types-stale: "${TARGET}" is stale`],
@@ -167,19 +199,25 @@ describe("hookTypes", () => {
 
   it("fails with strict on unknown placeholders, lists all of them and writes nothing", async () => {
     const templatePath = await project(UNKNOWN);
+
     expect(await hookTypes(templatePath, false, true)).toEqual({ code: 1, lines: ERRORS });
+
     await expect(read(templatePath)).rejects.toThrow(/ENOENT/);
   });
 
   it("fails with strict before the --check stale step", async () => {
     const templatePath = await project(UNKNOWN, { [TARGET]: "old\n" });
+
     expect(await hookTypes(templatePath, true, true)).toEqual({ code: 1, lines: ERRORS });
+
     expect(await read(templatePath)).toBe("old\n");
   });
 
   it("writes the file with strict when every placeholder is known", async () => {
     const templatePath = await project(TEMPLATE);
+
     expect(await hookTypes(templatePath, false, true)).toEqual({ code: 0, lines: [`wrote "${TARGET}"`] });
+
     expect(await read(templatePath)).toBe(SOURCE);
   });
 });

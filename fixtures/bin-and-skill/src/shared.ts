@@ -1,3 +1,3 @@
-export function line(who: string): string {
+export function line(who: string) {
   return `${who}: ok`;
 }

@@ -11,45 +11,56 @@ import { label, show } from "./validate-manifest.js";
 export interface LayoutInput {
   readonly outDir: string;
   readonly manifest: PluginManifest;
-  readonly entries?: readonly BuildEntry[];
+  readonly entries?: ReadonlyArray<BuildEntry>;
 }
 
-type Kind = "file" | "directory";
-
-async function kindOf(target: string): Promise<Kind | undefined> {
+async function kindOf(target: string) {
   try {
     return (await stat(target)).isDirectory() ? "directory" : "file";
   } catch (error) {
     if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) {
       return undefined;
     }
+
     throw error;
   }
 }
 
-function expectedKind({ field, path }: ManifestPath): Kind | "either" {
-  if (field === "skills") return "directory";
-  if (field === "commands") return path.length === 3 ? "file" : "either";
-  if (field === "outputStyles") return "either";
+function expectedKind({ field, path }: ManifestPath) {
+  if (field === "skills") {
+    return "directory";
+  }
+
+  if (field === "commands") {
+    return path.length === 3 ? "file" : "either";
+  }
+
+  if (field === "outputStyles") {
+    return "either";
+  }
+
   return "file";
 }
 
-const relativeFile = (value: string): string => posix.normalize(value.replaceAll("\\", "/")).replace(/(.)\/$/, "$1");
+const relativeFile = (value: string) => posix.normalize(value.replaceAll("\\", "/")).replace(/(.)\/$/, "$1");
 
-const err = (code: Issue["code"], message: string, file: string, path?: Issue["path"]): Issue => ({
+const err = (code: Issue["code"], message: string, file: string, path?: Issue["path"]) => ({
   severity: "error",
   code,
   message,
   ...(path && { path }),
   file,
-});
+} satisfies Issue);
 
-export async function validateLayout(input: LayoutInput): Promise<readonly Issue[]> {
+export async function validateLayout(input: LayoutInput): Promise<ReadonlyArray<Issue>> {
   const { outDir, manifest, entries = [] } = input;
+
   const root = await kindOf(outDir);
+
   if (root === undefined) {
     return [err("path-missing", `outDir ${show(outDir)} does not exist`, outDir)];
   }
+
   if (root === "file") {
     return [err("path-invalid", `outDir ${show(outDir)} must be a directory, found a file`, outDir)];
   }
@@ -57,32 +68,44 @@ export async function validateLayout(input: LayoutInput): Promise<readonly Issue
   const requireFile = async (
     file: string,
     message = `${show(file)} is missing or not a file`,
-  ): Promise<Issue | undefined> =>
-    (await kindOf(join(outDir, file))) === "file" ? undefined : err("path-missing", message, file);
+  ) => (await kindOf(join(outDir, file))) === "file" ? undefined : err("path-missing", message, file);
 
-  const checkPath = async (item: ManifestPath): Promise<Issue | undefined> => {
+  const checkPath = async (item: ManifestPath) => {
     const { path, value } = item;
-    if (value.split(/[\\/]/).includes("..")) return undefined;
+
+    if (value.split(/[\\/]/).includes("..")) {
+      return undefined;
+    }
+
     const file = relativeFile(value);
+
     const actual = await kindOf(join(outDir, file));
+
     const expected = expectedKind(item);
-    if (actual === undefined) return err("path-missing", `${label(path)} ${show(value)} does not exist`, file, path);
+
+    if (actual === undefined) {
+      return err("path-missing", `${label(path)} ${show(value)} does not exist`, file, path);
+    }
+
     if (expected !== "either" && actual !== expected) {
       return err("path-invalid", `${label(path)} ${show(value)} must be a ${expected}, found a ${actual}`, file, path);
     }
+
     return undefined;
   };
 
   const built = entries.filter((entry) => entry.kind !== "bundle");
-  const builds = (dir: string): boolean => built.some((entry) => entry.output.startsWith(`${dir}/`));
+  const builds = (dir: string) => built.some((entry) => entry.output.startsWith(`${dir}/`));
+
   const checks = [
     requireFile(".claude-plugin/plugin.json"),
-    ...manifestPaths(manifest).map(checkPath),
+    ...manifestPaths(new Map(Object.entries(manifest))).map(checkPath),
     ...(builds(OUTPUT_DIRS.hooks) ? [requireFile("hooks/hooks.json")] : []),
     ...(builds(OUTPUT_DIRS.mcp) ? [requireFile(".mcp.json")] : []),
     ...entries.map((entry) =>
       requireFile(entry.output, `${show(entry.output)} built from ${show(entry.source)} is missing or not a file`)
     ),
   ];
+
   return (await Promise.all(checks)).filter((issue) => issue !== undefined);
 }
