@@ -1,4 +1,4 @@
-import {init, parse } from "es-module-lexer";
+import { parseSync } from "oxc-parser";
 import type { Issue } from "./issue.js";
 
 export interface ModCheckResult {
@@ -6,8 +6,6 @@ export interface ModCheckResult {
 }
 
 const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
-
-await init();
 
 /** A relative import specifier: starts with "./" or "../". */
 export const isRelativeSpecifier = (id: string): boolean => id.startsWith("./") || id.startsWith("../");
@@ -19,22 +17,17 @@ export function checkMod(code: string, file: string): ModCheckResult {
   });
   if (!file.endsWith(".js")) messages.add("file name must end in \".js\"");
   if (code.startsWith("#!")) messages.add("a mod must not start with a shebang");
-  const source = code.replace(/^#![^\n]*/, (line) => " ".repeat(line.length));
   try {
-    const [imports, exports] = parse(source);
-    for (const i of imports) {
-      if (i.type === "import-meta") {
-        continue;
-      } else if (i.type === "dynamic") {
-        messages.add(`dynamic import is not allowed; ${ALLOWED}`);
-      } else if (i.type === "static") {
-        if (i.specifier !== "claude-code" && !isRelativeSpecifier(i.specifier)) {
-          messages.add(`import "${i.specifier}" is not allowed; ${ALLOWED}`);
-        }
-      }
+    const parserResult = parseSync(file, code);
+    if (parserResult.module.dynamicImports.length > 0) {
+      messages.add(`dynamic import is not allowed; ${ALLOWED}`);
     }
-    
-    if (!exports.some(e => e.type === "direct" && e.name === "register")) {
+    parserResult.module.staticImports
+      .filter(i => i.moduleRequest.value !== "claude-code" && !isRelativeSpecifier(i.moduleRequest.value))
+      .forEach(i => {
+        messages.add(`import "${i.moduleRequest.value}" is not allowed; ${ALLOWED}`);
+      });
+    if (!parserResult.module.staticExports.some(e => e.entries.some(entry => entry.exportName.name === "register"))) {
       messages.add("no export named register (export function register(on, options) {...})");
     }
   } catch (error) {

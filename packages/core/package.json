@@ -29,7 +29,6 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "es-module-lexer": "catalog:",
     "oxc-parser": "catalog:"
   },
   "devDependencies": {
