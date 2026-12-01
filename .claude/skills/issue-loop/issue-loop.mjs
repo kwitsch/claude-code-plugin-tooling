@@ -55,8 +55,12 @@ export function skipReason(issue, rel, refs, branchPrs) {
   for (const n of rel.dependsOn) {
     const r = refs[n];
     if (!r) return `dependency #${n} not found`;
-    const done = r.kind === "PullRequest" ? r.state === "MERGED" : r.state === "CLOSED";
-    if (!done) return `waits for ${r.kind === "PullRequest" ? "PR" : "issue"} #${n} (${r.state})`;
+    const isPr = r.kind === "PullRequest";
+    const done = isPr ? r.state === "MERGED" : r.state === "CLOSED" && r.reason === "COMPLETED";
+    if (!done) {
+      const state = !isPr && r.state === "CLOSED" ? `closed as ${r.reason ?? "unknown"}` : r.state;
+      return `waits for ${isPr ? "PR" : "issue"} #${n} (${state})`;
+    }
   }
   return null;
 }
@@ -143,7 +147,7 @@ function next() {
   const branches = [...new Set([...rels.values()].map((r) => r.originBranch).filter(Boolean))];
   const fields = [
     ...numbers.map((n) =>
-      `r${n}:issueOrPullRequest(number:${n}){__typename ...on PullRequest{state} ...on Issue{state}}`
+      `r${n}:issueOrPullRequest(number:${n}){__typename ...on PullRequest{state} ...on Issue{state stateReason}}`
     ),
     ...branches.map((b, i) =>
       `b${i}:pullRequests(headRefName:${
@@ -158,7 +162,15 @@ function next() {
       owner,
       name,
     }).repository;
-    for (const n of numbers) if (r[`r${n}`]) refs[n] = { kind: r[`r${n}`].__typename, state: r[`r${n}`].state };
+    for (const n of numbers) {
+      if (r[`r${n}`]) {
+        refs[n] = {
+          kind: r[`r${n}`].__typename,
+          state: r[`r${n}`].state,
+          reason: r[`r${n}`].stateReason,
+        };
+      }
+    }
     branches.forEach((b, i) => (branchPrs[b] = r[`b${i}`]?.nodes[0] ?? null));
   }
   const skipped = [];
@@ -181,6 +193,49 @@ function next() {
     truncated: issues.length === 100,
     skipped,
   };
+}
+
+/**
+ * How long to wait until no workflow run has been active for `quietMs`. A run that is not completed, or one
+ * that completed less than `quietMs` ago, keeps the repository unsettled.
+ */
+export function settleWait(runs, now, quietMs = 120000, pollMs = 30000) {
+  if (runs.some((r) => r.status !== "completed")) return { settled: false, waitMs: pollMs };
+  const last = Math.max(0, ...runs.map((r) => Date.parse(r.updatedAt)));
+  const remaining = last + quietMs - now;
+  return remaining <= 0 ? { settled: true, waitMs: 0 } : { settled: false, waitMs: Math.min(pollMs, remaining) };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function retrying(label, fn) {
+  for (;;) {
+    try {
+      return fn();
+    } catch (error) {
+      console.error(`${label}: ${String(error.message).split("\n")[0]}; retrying in 60 s`);
+      await sleep(60000);
+    }
+  }
+}
+
+async function watch() {
+  const runs = () =>
+    JSON.parse(
+      execFileSync("gh", ["run", "list", "--limit", "50", "--json", "status,updatedAt"], { encoding: "utf8" }),
+    );
+  console.error("waiting until no workflow run has been active for 2 minutes");
+  for (;;) {
+    const { settled, waitMs } = await retrying("run list", () => settleWait(runs(), Date.now()));
+    if (settled) break;
+    await sleep(waitMs);
+  }
+  console.error("workflows settled; waiting for a ready issue");
+  for (;;) {
+    const result = await retrying("next", next);
+    if (result.issue) return result;
+    await sleep(60000);
+  }
 }
 
 function pr(number) {
@@ -267,7 +322,7 @@ function selftest() {
     ...over,
   });
   const pr = (state) => ({ kind: "PullRequest", state });
-  const is = (state) => ({ kind: "Issue", state });
+  const is = (state, reason) => ({ kind: "Issue", state, reason });
   const skip = (i, r = none, refs = {}, branchPrs = {}) => skipReason(i, r, refs, branchPrs);
   assert.equal(skip(issue()), null);
   assert.equal(skip(issue(), rel({ originPrs: [31] }), { 31: pr("MERGED") }), null);
@@ -277,8 +332,12 @@ function selftest() {
   assert.equal(skip(issue(), rel({ originBranch: "b" }), {}, { b: { number: 5, state: "MERGED" } }), null);
   assert.match(skip(issue(), rel({ originBranch: "b" }), {}, { b: { number: 5, state: "OPEN" } }), /PR #5 is OPEN/);
   assert.match(skip(issue(), rel({ originBranch: "b" }), {}, { b: null }), /no PR yet/);
-  assert.equal(skip(issue(), rel({ dependsOn: [34, 20] }), { 34: is("CLOSED"), 20: pr("MERGED") }), null);
+  assert.equal(skip(issue(), rel({ dependsOn: [34, 20] }), { 34: is("CLOSED", "COMPLETED"), 20: pr("MERGED") }), null);
   assert.match(skip(issue(), rel({ dependsOn: [34] }), { 34: is("OPEN") }), /waits for issue #34/);
+  assert.match(skip(issue(), rel({ dependsOn: [34] }), { 34: is("CLOSED", "NOT_PLANNED") }), /closed as NOT_PLANNED/);
+  assert.match(skip(issue(), rel({ dependsOn: [34] }), { 34: is("CLOSED", "DUPLICATE") }), /closed as DUPLICATE/);
+  assert.match(skip(issue(), rel({ dependsOn: [34] }), { 34: is("CLOSED") }), /closed as unknown/);
+  assert.equal(skip(issue(), rel({ dependsOn: [34] }), { 34: is("CLOSED", "COMPLETED") }), null);
   assert.match(skip(issue(), rel({ dependsOn: [20] }), { 20: pr("OPEN") }), /waits for PR #20/);
   assert.match(skip(issue(), rel({ dependsOn: [404] })), /#404 not found/);
   assert.match(skip(issue({ author: { login: "x" } })), /author/);
@@ -316,13 +375,23 @@ function selftest() {
   assert.deepEqual(parsePartial("{\"data\":{\"r9\":null},\"errors\":[{\"type\":\"NOT_FOUND\"}]}"), { r9: null });
   assert.equal(parsePartial("{\"data\":null,\"errors\":[{\"type\":\"FORBIDDEN\"}]}"), null);
   assert.equal(parsePartial("gh: not json"), null);
+  const t = Date.parse("2026-12-01T12:00:00Z");
+  const at = (s) => new Date(t - s * 1000).toISOString();
+  const run = (status, ago) => ({ status, updatedAt: at(ago) });
+  assert.deepEqual(settleWait([], t), { settled: true, waitMs: 0 });
+  assert.deepEqual(settleWait([run("completed", 300), run("completed", 130)], t), { settled: true, waitMs: 0 });
+  assert.deepEqual(settleWait([run("completed", 90), run("completed", 500)], t), { settled: false, waitMs: 30000 });
+  assert.deepEqual(settleWait([run("completed", 119)], t), { settled: false, waitMs: 1000 });
+  assert.deepEqual(settleWait([run("completed", 500), run("in_progress", 500)], t), { settled: false, waitMs: 30000 });
+  assert.equal(settleWait([run("queued", 0)], t).settled, false);
+  assert.equal(settleWait([run("waiting", 0)], t).settled, false);
   return { selftest: "ok" };
 }
 
 const [cmd, arg] = process.argv.slice(2);
-const run = { next, pr: () => pr(arg), selftest }[cmd];
+const run = { next, watch, pr: () => pr(arg), selftest }[cmd];
 if (!run || (cmd === "pr" && !arg)) {
-  console.error("usage: issue-loop.mjs next | pr <number> | selftest");
+  console.error("usage: issue-loop.mjs next | watch | pr <number> | selftest");
   process.exit(2);
 }
-console.log(JSON.stringify(run(), null, 2));
+console.log(JSON.stringify(await run(), null, 2));

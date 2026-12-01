@@ -10,7 +10,8 @@ Runs forever, one ticket per iteration, without asking the user anything: the us
 
 Helper (read-only, prints JSON), run from the worktree root:
 
-- `node .claude/skills/issue-loop/issue-loop.mjs next` — `issue` (first eligible: author `kwitsch`, label `bug` or `enhancement` and not `help wanted`, no open PR already closes it, no stuck marker, and its `## Relations` lines are satisfied — originating PR merged, originating branch's PR merged, every `Depends on` issue closed and PR merged; bugs first, then enhancements, oldest first), the rest of the `queue`, and why others were `skipped`. `truncated: true` means only the oldest 100 issues were read.
+- `node .claude/skills/issue-loop/issue-loop.mjs next` — `issue` (first eligible: author `kwitsch`, label `bug` or `enhancement` and not `help wanted`, no open PR already closes it, no stuck marker, and its `## Relations` lines are satisfied — originating PR merged, originating branch's PR merged, every `Depends on` issue closed as completed (not as "not planned" or duplicate) and PR merged; bugs first, then enhancements, oldest first), the rest of the `queue`, and why others were `skipped`. `truncated: true` means only the oldest 100 issues were read.
+- `node .claude/skills/issue-loop/issue-loop.mjs watch` — the monitor of step 9: waits for quiet workflows, then for a ready issue, prints it like `next` and exits.
 - `node .claude/skills/issue-loop/issue-loop.mjs pr <n>` — `ready`, `blockers`, `pending`/`failed` checks, review verdict, `unresolvedThreads` (with thread `id` and comment bodies), `closes`, `headOid`.
 
 ## Setup (once)
@@ -23,7 +24,7 @@ Helper (read-only, prints JSON), run from the worktree root:
 Start every iteration by re-reading this file: in a long run the context is compacted and earlier details get lost.
 
 1. **Reset.** `git status --porcelain` must be empty (if not, commit nothing, report the stray files and stop the loop). `git fetch origin --prune && git switch --detach origin/main`.
-2. **Pick.** Run `next`. No `issue` → start `sleep 900` with Bash `run_in_background: true`, write one status line (`no ticket, next check in 15 min`) and end the turn; when the sleep finishes you are woken up — begin the next iteration. (Foreground sleep is blocked.)
+2. **Pick.** The issue is the `issue` the monitor printed when it ended (step 9), or, in the very first iteration, the `issue` of `next`; if the monitor's output is missing or the monitor was killed, run `next` instead. No issue at all → start the monitor (step 9) and end the turn.
 3. **Branch.** `git switch -c <fix|feat>/issue-<N>-<short-slug> origin/main` (`fix` for `bug`), then `pnpm install --frozen-lockfile && pnpm build` (the worktree has no build output; core consumers need `dist`).
 4. **Build.** Keep a copy of the task text in the session scratchpad (never in the worktree: build-task needs a clean tree), then run `Skill(skill: "taskflow:build-task", args: "--headless <task>")`. Because the branch is not `main`, build-task stays on it. The task text is:
 
@@ -54,10 +55,10 @@ Start every iteration by re-reading this file: in a long run the context is comp
    Delete this comment to let the loop pick it up again.
    ```
 
-9. **Clean up.** `git fetch origin --prune && git switch --detach origin/main`, then delete the local branch only when it is fully on the remote (`git branch -D <branch>` after checking `git log origin/<branch>..<branch>` is empty). Write one status line (`#N merged via <url>` or `#N stuck: <reason>`) and begin the next iteration right away.
+9. **Clean up.** `git fetch origin --prune && git switch --detach origin/main`, then delete the local branch only when it is fully on the remote (`git branch -D <branch>` after checking `git log origin/<branch>..<branch>` is empty). Write one status line (`#N merged via <url>` or `#N stuck: <reason>`), then start the monitor with Bash `run_in_background: true`: `node .claude/skills/issue-loop/issue-loop.mjs watch`, and end the turn. The monitor first waits until no workflow run of any workflow is active and the last one finished at least 2 minutes ago (a merge triggers release and version workflows that change `main`), then waits until an issue is ready by the rules above, prints it as JSON (same shape as `next`) and exits. Its exit wakes you: its output is the next issue, begin the next iteration. It retries on its own when `gh` or GitHub fails, so no timer of your own is needed. Never stack monitors: start one only when none is running.
 
 ## Rules
 
 - One ticket at a time; never start the next before the current one is merged or marked stuck.
 - Never push to `main`, never merge a PR the loop did not open, never touch the `changeset-release/main` Version Packages PR.
-- If `gh` is not authenticated or GitHub is unreachable, wait 15 minutes like an empty queue instead of marking tickets stuck.
+- If `gh` is not authenticated or GitHub is unreachable, do not mark tickets stuck: the monitor retries every minute on its own, so start it and wait.
