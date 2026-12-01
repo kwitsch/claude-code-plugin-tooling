@@ -9,13 +9,16 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    runs-on: ubuntu-latest
+  build-lint-check:
+    name: "Build, lint, typecheck and test"
+    runs-on: ubuntu-slim
     steps:
-      - uses: actions/checkout@v7
+      - name: "Repo checkout"
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/setup@v3
+      - name: "Setup pnpm"
+        uses: pnpm/setup@v3
         with:
           cache: true
           require-lockfile: true
@@ -24,24 +27,37 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only origin/main...HEAD | grep -qvE '^(packages|e2e)/'; then
             echo 'AFFECTED=...[origin/main]' >> "$GITHUB_ENV"
           fi
-      - run: pnpm format:check
-      - run: pnpm build
-      - run: pnpm hook-types:check
-      - run: pnpm mod:check
-      - run: pnpm lint
-      - run: if [ -n "$AFFECTED" ]; then pnpm --filter "$AFFECTED" typecheck; else pnpm typecheck; fi
-      - run: if [ -n "$AFFECTED" ]; then pnpm --filter "$AFFECTED" test; else pnpm test; fi
+      - name: "Format check"
+        run: pnpm format:check
+      - name: "Build"
+        run: pnpm build
+      - name: "Hook types check"
+        run: pnpm hook-types:check
+      - name: "Module check"
+        run: pnpm mod:check
+      - name: "Lint"
+        run: pnpm lint
+      - name: "Type check"
+        run: if [ -n "$AFFECTED" ]; then pnpm --filter "$AFFECTED" typecheck; else pnpm typecheck; fi
+      - name: "Test"
+        run: if [ -n "$AFFECTED" ]; then pnpm --filter "$AFFECTED" test; else pnpm test; fi
 
   pack-check:
-    runs-on: ubuntu-latest
+    name: "Pack and inspect tarballs"
+    runs-on: ubuntu-slim
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/setup@v3
+      - name: "Repo checkout"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: "Setup pnpm"
+        uses: pnpm/setup@v3
         with:
           cache: true
           require-lockfile: true
-      - run: pnpm --filter "./packages/*" build
-      - name: Pack and inspect tarballs
+      - name: "Build"
+        run: pnpm --filter "./packages/*" build
+      - name: "Pack and inspect tarballs"
         run: |
           mkdir -p "$RUNNER_TEMP/tarballs"
           for p in core rolldown-plugin tsdown-preset cli vitest-plugin-claude-code-mod; do
@@ -53,7 +69,7 @@ jobs:
             done
             if tar -xzOf "$t" package/package.json | grep -q '"workspace:'; then echo "$t has workspace:"; exit 1; fi
           done
-      - name: Build the script-only fixture in a consumer project
+      - name: "Build the script-only fixture in a consumer project"
         run: |
           T="$RUNNER_TEMP/tarballs"
           C="$RUNNER_TEMP/consumer"
@@ -81,14 +97,18 @@ jobs:
       github.event_name == 'pull_request' &&
       github.head_ref != 'changeset-release/main' &&
       github.event.pull_request.user.login != 'dependabot[bot]'
+    name: "Changeset status"
     runs-on: ubuntu-slim
     steps:
-      - uses: actions/checkout@v7
+      - name: "Repo checkout"
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/setup@v3
+      - name: "Setup pnpm"
+        uses: pnpm/setup@v3
         with:
           cache: true
-          require-lockfile: true
           save-cache: false
-      - run: pnpm changeset status --since=origin/main
+          require-lockfile: true
+      - name: "Changeset status"
+        run: pnpm changeset status --since=origin/main

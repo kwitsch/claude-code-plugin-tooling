@@ -11,22 +11,25 @@ permissions:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
       failed: ${{ steps.failed.outputs.failed }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - name: "Repo checkout"
+        uses: actions/checkout@v7
         with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+          fetch-depth: 0
+      - name: "Setup pnpm"
+        uses: pnpm/setup@v3
+        with:
+          cache: true
+          require-lockfile: true
+      - name: "Build"
+        run: pnpm build
       # Official native installer (https://code.claude.com/docs/en/setup); launcher lands in ~/.local/bin.
-      - name: Install Claude Code (latest)
+      - name: "Install Claude Code (latest)"
         run: |
           set -o pipefail
           curl -fsSL https://claude.ai/install.sh | bash -s latest
@@ -34,9 +37,9 @@ jobs:
       - id: version
         run: echo "version=$(claude --version)" >> "$GITHUB_OUTPUT"
       # Rebuild with claude on PATH so the preset's final check runs the real validate.
-      - name: Build fixtures
+      - name: "Build fixtures"
         run: pnpm --filter "./fixtures/*" build
-      - name: Run e2e tests
+      - name: "Run e2e tests"
         run: pnpm test:e2e --reporter=default --reporter=json --outputFile=report.json
         env:
           # Live run only on nightly and manual runs; pull requests (including forks) never get the key.
