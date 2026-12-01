@@ -11,20 +11,14 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [26]
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/setup@v3
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # On pull requests, typecheck and test only the packages the PR changes plus their dependents; a change outside packages/ and e2e/ (fixtures, lockfile, configs, workflows; core's tests read fixture files) or a push to main runs everything.
+          cache: true
+          require-lockfile: true
       - name: Select the affected packages
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && ! git diff --name-only origin/main...HEAD | grep -qvE '^(packages|e2e)/'; then
@@ -42,12 +36,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/setup@v3
         with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          cache: true
+          require-lockfile: true
       - run: pnpm --filter "./packages/*" build
       - name: Pack and inspect tarballs
         run: |
@@ -61,7 +53,6 @@ jobs:
             done
             if tar -xzOf "$t" package/package.json | grep -q '"workspace:'; then echo "$t has workspace:"; exit 1; fi
           done
-      # The consumer lives outside the repo so pnpm finds no parent workspace; pnpm 11 reads overrides only from pnpm-workspace.yaml.
       - name: Build the script-only fixture in a consumer project
         run: |
           T="$RUNNER_TEMP/tarballs"
@@ -95,10 +86,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/setup@v3
         with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          cache: true
+          require-lockfile: true
+          save-cache: false
       - run: pnpm changeset status --since=origin/main
