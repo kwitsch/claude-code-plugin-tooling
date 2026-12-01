@@ -15,10 +15,8 @@ const ROOT = `\${CLAUDE_PLUGIN_ROOT}/hooks`;
 const COMMAND: IssuePath = ["hooks", "PreToolUse", 0, "hooks", 0, "command"];
 const ARGS: IssuePath = ["hooks", "PreToolUse", 0, "hooks", 0, "args"];
 
-// A template with the given hooks under hooks.PreToolUse[0].hooks.
 const preToolUse = (...hooks: object[]): object => ({ hooks: { PreToolUse: [{ matcher: "Bash", hooks }] } });
 
-// JSON.stringify compares key order too.
 const expectJson = (result: HooksTemplateResult, expected: object): void => {
   expect(JSON.stringify(result.hooksJson)).toBe(JSON.stringify(expected));
 };

@@ -8,7 +8,6 @@ const VALID = "function register(_on, _options) {}\nexport { register };\n";
 const INVALID = "import \"node:fs\";\nexport function register() {}\n";
 const NODE_FS = "import \"node:fs\" is not allowed; a mod may import only relative paths and \"claude-code\"";
 
-// Writes files into a fresh directory and returns it.
 async function dir(files: Record<string, string>): Promise<string> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "cch-")));
   for (const [file, content] of Object.entries(files)) await writeFile(join(root, file), content);

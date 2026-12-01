@@ -22,7 +22,6 @@ const SHEBANG = "#!/usr/bin/env node";
 
 export async function pluginConfig(options: PresetOptions = {}): Promise<UserConfig[]> {
   const { outDir = "plugin", strict = true, validate = "auto", overrides = {}, ...projectOptions } = options;
-  // Load issues are reported by each claudeCode instance in buildStart, not here.
   const project = await loadProject(projectOptions);
   if (project.entries.length === 0) {
     throw new Error(
@@ -33,7 +32,6 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<UserCon
   }
 
   const out = resolve(project.root, outDir);
-  // Data-loss guard: rm below must never remove the project root, an ancestor, or a directory holding a source.
   const protectedPaths = [
     project.root,
     ...project.entries.map((entry) => entry.sourcePath),
@@ -48,14 +46,12 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<UserCon
   }
   await rm(out, { recursive: true, force: true });
 
-  // An unreadable source counts as "no shebang"; the plugin reports it as path-missing.
   const banners = await Promise.all(project.entries.map(async (entry) => {
     if (entry.kind !== "script") return undefined;
     const source = await readFile(entry.sourcePath, "utf8").catch(() => "");
     return source.startsWith("#!") ? undefined : SHEBANG;
   }));
 
-  // tsdown builds configs in parallel; the last build:done runs the final check exactly once.
   let done = 0;
   const hooks: Partial<TsdownHooks> = {
     "build:done": async ({ options: resolved }) => {
@@ -69,7 +65,6 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<UserCon
   return project.entries.map((entry, i): UserConfig => {
     const mod = entry.kind === "mod";
     return {
-      // Bundled dependencies often import builtins bare ("fs"); the layout check allows only node:*.
       nodeProtocol: true,
       ...overrides,
       entry: { [entry.output.slice(0, -extname(entry.output).length)]: entry.sourcePath },
@@ -89,8 +84,6 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<UserCon
       dts: false,
       sourcemap: false,
       hooks,
-      // Bundle chunks stay in the bundle folder; comments may carry machine-specific module paths.
-      // User outputOptions stay; the two bundle fields win.
       ...(entry.kind === "bundle"
         ? {
           outputOptions: ((options, format, context) => ({

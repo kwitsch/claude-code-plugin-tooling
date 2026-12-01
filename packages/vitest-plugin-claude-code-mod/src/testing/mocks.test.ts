@@ -1,0 +1,54 @@
+import { expect, mock, test } from "claude-code/testing";
+
+const text = async (p: Promise<unknown>): Promise<string> => ((await p) as { text: string }).text;
+
+test("a command reads an environment variable", async ($, on) => {
+  mock.env(on, { GREETING: "hello" });
+  expect(await $.command.run({ command: "env", args: "GREETING" })).toEqual({ text: "hello" });
+});
+
+test("a variable mock.env does not list reads as undefined", async ($, on) => {
+  mock.env(on, {});
+  expect(await text($.command.run({ command: "env", args: "CONFORMANCE" }))).toBe("undefined");
+});
+
+test("mock.store keeps what a mod saves", async ($, on) => {
+  mock.store(on, { k: "seed" });
+  expect(await text($.command.run({ command: "store" }))).toBe("seed");
+  expect(await text($.command.run({ command: "save", args: "new" }))).toBe("saved");
+  expect(await text($.command.run({ command: "store" }))).toBe("new");
+});
+
+test("a $.store.set value past 4 Mi JSON characters is refused", async ($, on) => {
+  mock.store(on);
+  expect(await text($.command.run({ command: "save", args: "x".repeat(4 * 1024 * 1024) }))).toMatch(
+    /^rejected: \S+: \$\.store\.set: the value is 4194306 characters, over the 4194304 limit$/,
+  );
+});
+
+test("the countdown ends with a toast", async ($, on) => {
+  const clock = mock.clock(on);
+  const toasts: unknown[] = [];
+  on("ui.toast", (_$, e) => {
+    toasts.push(e.text);
+    return { value: undefined };
+  });
+  await $.command.run({ command: "countdown", args: "3" });
+  await clock.advance(2000);
+  expect(toasts).toEqual([]);
+  await clock.advance(1000);
+  expect(toasts).toEqual(["Time is up"]);
+  await clock.advance(5000);
+  expect(toasts).toEqual(["Time is up"]);
+});
+
+test("a timer fires exactly on its period boundary and set moves the clock to a time", async ($, on) => {
+  const clock = mock.clock(on, { now: 5000 });
+  const toasts: number[] = [];
+  on("ui.toast", () => (toasts.push(clock.now()), { value: undefined }));
+  await $.command.run({ command: "countdown", args: "1" });
+  await clock.advance(999);
+  expect(toasts).toEqual([]);
+  await clock.set(6000);
+  expect(toasts).toEqual([6000]);
+});

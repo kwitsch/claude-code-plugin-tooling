@@ -9,8 +9,6 @@ interface Target {
   readonly display: string;
 }
 
-// A .json path is a hooks file whose "modules" are checked; every other path is checked as a mod file.
-// A string is the single error line that stops the check.
 async function targets(path: string): Promise<readonly Target[] | string> {
   const abs = resolve(path);
   if (extname(abs) !== ".json") return [{ file: abs, display: path }];
@@ -29,7 +27,6 @@ async function targets(path: string): Promise<readonly Target[] | string> {
   for (const entry of modules as readonly unknown[]) {
     if (typeof entry !== "string") return `error: "modules" in "${path}" must list file paths`;
     const file = resolve(dir, entry);
-    // The module must stay inside the hooks folder; "..x.js" is a plain file name, not a parent reference.
     const rel = relative(dir, file);
     if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       return `error: module "${entry}" must stay inside the hooks folder`;
@@ -39,11 +36,9 @@ async function targets(path: string): Promise<readonly Target[] | string> {
   return list;
 }
 
-// Checks a mod file, or every "modules" entry of a hooks.json, against the Claude Code mod rules.
 export async function checkModPath(path: string): Promise<HookTypesResult> {
   const found = await targets(path);
   if (typeof found === "string") return { code: 1, lines: [found] };
-  // Reads run in parallel; Promise.all keeps the result in module order.
   const results = await Promise.all(found.map(async ({ file, display }) => {
     let code: string;
     try {

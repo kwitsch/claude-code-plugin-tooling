@@ -26,7 +26,6 @@ export function formatProblems(lines: readonly string[]): string {
   return `[claude-code] ${count}\n${lines.map((line) => `  ${line}`).join("\n")}`;
 }
 
-// Severity column padded to "warning".length, code column to the widest code in the batch.
 export const issueLine = (issue: Issue, codeWidth: number): string =>
   `${issue.severity.padEnd(7)}  ${issue.code.padEnd(codeWidth)}  ${
     issue.file ? `${issue.file}: ` : ""
@@ -45,13 +44,11 @@ function report(ctx: PluginContext, issues: readonly Issue[], strict: boolean): 
   }
 }
 
-// Import specifier from one output file to another: "/"-separated, always starting with "./" or "../".
 function relativeSpecifier(from: string, to: string): string {
   const rel = posix.relative(posix.dirname(from), to);
   return rel.startsWith("../") ? rel : `./${rel}`;
 }
 
-// A bare Node builtin gets a hint: the layout only allows the "node:" form, and tsdown's nodeProtocol option rewrites it.
 function notAllowed(id: string, allowed: string): string {
   const hint = builtinModules.includes(id)
     ? `; "${id}" is a Node builtin, import "node:${id}" instead (tsdown option nodeProtocol: true rewrites bundled dependencies)`
@@ -59,7 +56,6 @@ function notAllowed(id: string, allowed: string): string {
   return `import "${id}" is not allowed; ${allowed} may stay external${hint}`;
 }
 
-// A bundle is its entry chunk plus any chunks it loads, all inside its output folder.
 function checkBundle(
   chunks: readonly OutputChunk[],
   main: OutputChunk,
@@ -99,7 +95,6 @@ function checkChunk(chunks: readonly OutputChunk[], entries: readonly ResolvedEn
   };
 
   const id = chunk.facadeModuleId && resolve(chunk.facadeModuleId);
-  // One source may feed both templates; prefer the entry this chunk was built as.
   const bySource = entries.filter((candidate) => candidate.sourcePath === id);
   const entry = bySource.find((candidate) => candidate.output === chunk.fileName) ?? bySource[0];
   if (entry?.kind === "bundle") return { problems: checkBundle(chunks, chunk, entry, format), entry };
@@ -111,7 +106,6 @@ function checkChunk(chunks: readonly OutputChunk[], entries: readonly ResolvedEn
   }
   if (chunk.fileName !== entry.output) line(`file name must be "${entry.output}"`);
   if (format !== "es") line(`output.format must be "es", got "${format}"`);
-  // A script may import the rewritten entry of every bundle; a mod never may.
   const bundleImports = entry.kind === "script"
     ? entries.filter((candidate) => candidate.kind === "bundle").map((bundle) =>
       relativeSpecifier(entry.output, bundle.output)
@@ -120,7 +114,6 @@ function checkChunk(chunks: readonly OutputChunk[], entries: readonly ResolvedEn
   const allowed = bundleImports.length > 0 ? "only node:* and bundle entries" : "only node:*";
   for (const id of [...chunk.imports, ...chunk.dynamicImports]) {
     if (entry.kind === "mod") {
-      // checkMod reports every non-relative specifier; a relative one here is a bundle entry or another file.
       if (isRelativeSpecifier(id)) {
         line(`import "${id}" is not allowed; a mod must not import a bundle or another file`);
       }
@@ -132,7 +125,6 @@ function checkChunk(chunks: readonly OutputChunk[], entries: readonly ResolvedEn
   return { problems, entry };
 }
 
-// The entry this build runs for: one source may feed several entries, so the input name decides.
 function ownEntry(
   loaded: LoadedProject,
   input: readonly string[] | Readonly<Record<string, string>>,
@@ -147,8 +139,6 @@ function ownEntry(
   return undefined;
 }
 
-// Per-file copy: no empty directories, explicit chmod so the umask never changes the mode.
-// Without a mode the source mode is kept.
 async function copyInto(outDir: string, pairs: readonly FileCopy[], mode?: number): Promise<void> {
   await Promise.all(pairs.map(async ({ source, output }) => {
     const target = join(outDir, output);
@@ -186,7 +176,6 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
       report(this, loaded.issues, strict);
     },
 
-    // Mod and script builds keep a bundle entry external and import its built file instead.
     async resolveId(source, importer) {
       const from = own;
       if (importer === undefined || from === undefined || from.kind === "bundle" || bundles.length === 0) return null;
@@ -195,7 +184,6 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
       const id = resolve(resolved.id);
       const bundle = bundles.find((candidate) => candidate.sourcePath === id);
       if (bundle !== undefined) return { id: relativeSpecifier(from.output, bundle.output), external: true };
-      // Only a folder of its own counts: not the project root, not a folder shared with another entry, not node_modules.
       const inside = id.includes(`${sep}node_modules${sep}`) ? undefined : bundles.find((candidate) => {
         const folder = dirname(candidate.sourcePath);
         return folder !== project?.root && id.startsWith(folder + sep)
@@ -215,12 +203,10 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
       if (!outputOptions.dir) {
         this.error(formatProblems(["error  output.dir is required (output.file is not supported)"]));
       }
-      // Without entries there is no chunk to map; only metadata is emitted.
       if (loaded.entries.length > 0) {
         const chunks = Object.values(bundle).filter((output): output is OutputChunk => output.type === "chunk");
         const result = checkChunk(chunks, loaded.entries, outputOptions.format);
         const problems = [...result.problems];
-        // Every chunk of a mod build gets the same rules as claude-code-check-mod, whatever its file name.
         if (result.entry?.kind === "mod") {
           const issues = chunks.flatMap((chunk) => checkMod(chunk.code, chunk.fileName).issues);
           const width = Math.max(0, ...issues.map((issue) => issue.code.length));
@@ -242,14 +228,12 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
       }
     },
 
-    // With emitMetadata: false a parallel build may not have written plugin.json yet, so nothing runs.
     async writeBundle(outputOptions) {
       const loaded = project;
       if (!emitMetadata || loaded === undefined || !outputOptions.dir) return;
       const outDir = resolve(outputOptions.dir);
       await Promise.all([
         copyInto(outDir, loaded.assets.map((asset) => ({ source: join(loaded.assetsDir, asset), output: asset }))),
-        // A files copy is data: mode 0644 whatever the source mode, so the output does not depend on the package store.
         copyInto(outDir, loaded.files, 0o644),
       ]);
       if (loaded.manifest === undefined) return;

@@ -5,7 +5,6 @@ import { messageOf } from "./hook-types.js";
 
 const USAGE = "usage: claude-code-check-mod <path>";
 
-// undefined = unknown option or not exactly one positional.
 function parse(): string | undefined {
   try {
     const { positionals } = parseArgs({ options: {}, allowPositionals: true });

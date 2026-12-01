@@ -4,7 +4,6 @@ import { hookTypes, messageOf } from "./hook-types.js";
 
 const USAGE = "usage: claude-code-hook-types [--check] [--strict] [template]";
 
-// undefined = unknown option or more than one positional.
 function parse(): { readonly check: boolean; readonly strict: boolean; readonly template: string } | undefined {
   try {
     const { values, positionals } = parseArgs({

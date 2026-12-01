@@ -36,7 +36,6 @@ async function setup(omit?: string): Promise<Setup> {
   return { project: loaded, outDir, logger: { info: vi.fn<Log>(), warn: vi.fn<Log>() } };
 }
 
-// A fake `claude` on its own PATH dir: logs its args, then runs `body`.
 async function fakeClaude(body: string): Promise<{ bin: string; log: string }> {
   const bin = await tempDir();
   const log = join(bin, "calls.log");

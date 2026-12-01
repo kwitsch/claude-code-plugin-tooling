@@ -48,7 +48,6 @@ const withFile = (issues: readonly Issue[], file: string): Issue[] => issues.map
 
 type TemplateLabel = "hooks template" | "mcp template";
 
-// undefined = unreadable or invalid template (an issue was pushed); JSON itself never parses to undefined.
 async function parseTemplate(
   file: string,
   path: string,
@@ -76,7 +75,6 @@ async function parseTemplate(
   }
 }
 
-// Pushes path-missing for every entry whose source file is not accessible; file is set for template entries only.
 async function reportMissing(entries: readonly ResolvedEntry[], issues: Issue[], file?: string): Promise<void> {
   const missing = await Promise.all(
     entries.map((entry) => access(entry.sourcePath).then(() => false, () => true)),
@@ -93,7 +91,6 @@ async function reportMissing(entries: readonly ResolvedEntry[], issues: Issue[],
   });
 }
 
-// Parses and renders one template, resolves its entries against the template's directory and appends to issues/entries.
 async function loadTemplate<T extends { readonly entries: readonly BuildEntry[]; readonly issues: readonly Issue[] }>(
   root: string,
   file: string,
@@ -116,7 +113,6 @@ async function loadTemplate<T extends { readonly entries: readonly BuildEntry[];
   return { ...rendered, template };
 }
 
-// Pushes hook-types-stale when the generated hook input types file is missing or differs from source.
 async function checkHookTypes(
   templatePath: string,
   file: string,
@@ -138,7 +134,6 @@ async function checkHookTypes(
     });
     return;
   }
-  // Ignore CRLF from autocrlf checkouts.
   if (text.replaceAll("\r\n", "\n") !== source) {
     issues.push({
       severity: "error",
@@ -167,7 +162,6 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
     "package.json",
   );
 
-  // Sequential, hooks first: the mod leads and MCP entries follow the hook entries.
   const entries: ResolvedEntry[] = [];
   let hooksJson: object | undefined;
   if (options.hooksTemplate !== undefined) {
@@ -183,7 +177,6 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
     if (rendered?.hookTypes !== undefined) {
       const types = renderHookInputTypes(rendered.template);
       issues.push(...withFile(types.issues, options.hooksTemplate));
-      // A failed generation already reported its error and its source is incomplete.
       if (!types.issues.some((issue) => issue.severity === "error")) {
         await checkHookTypes(
           resolve(root, options.hooksTemplate),
@@ -200,7 +193,6 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
     mcpJson = (await loadTemplate(root, options.mcpTemplate, "mcp template", renderMcpTemplate, issues, entries))
       ?.mcpJson;
   }
-  // scripts.bin and scripts.skills follow the template entries; their paths are relative to the project root.
   const scripts = scriptEntries(options);
   issues.push(...scripts.issues);
   const modPath = entries.find((entry) => entry.kind === "mod")?.sourcePath;
@@ -218,7 +210,6 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
   await reportMissing(scriptResolved, issues);
   entries.push(...scriptResolved);
 
-  // Bundles follow every other entry; their paths are relative to the project root.
   const bundles = bundleEntries(options);
   issues.push(...bundles.issues);
   const bundleResolved = bundles.entries
@@ -278,8 +269,6 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
   }
   assets.sort();
 
-  // Each skill with scripts needs its SKILL.md, and the SKILL.md must name every <name>.mjs.
-  // Core forbids "/" and "\" in skill names, so skills/<skill>/<file> splits safely.
   const skillFiles = new Map<string, string[]>();
   for (const entry of scripts.entries) {
     const [dir, skill, file] = entry.output.split("/");
@@ -308,7 +297,6 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
     ...(mcpJson === undefined ? [] : [".mcp.json"]),
     ...entries.map((entry) => entry.output),
   ]);
-  // Sequential so issues keep the order of the files option.
   const files: FileCopy[] = [];
   for (const copy of bundles.files) {
     const source = resolve(root, copy.source);

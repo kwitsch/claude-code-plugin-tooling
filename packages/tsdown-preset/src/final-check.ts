@@ -17,7 +17,6 @@ export interface FinalCheckOptions {
 
 const VALIDATE_TIMEOUT_MS = 30_000;
 
-// The headline is the single counted problem; CLI output and the hint follow as detail lines.
 function validateError(headline: string, output: readonly string[]): Error {
   const details = [...output, "set validate: false to skip the Claude CLI check"].map((line) => `    ${line}`);
   return new Error(`${formatProblems([headline])}\n${details.join("\n")}`);
@@ -40,20 +39,17 @@ async function runValidate(outDir: string, validate: true | "auto", logger: Pick
   const run = promisify(execFile)("claude", ["plugin", "validate", "--strict", outDir], {
     timeout: VALIDATE_TIMEOUT_MS,
   });
-  // A CLI waiting for input cannot hang the build.
   run.child.stdin?.end();
   try {
     await run;
   } catch (error) {
     if (!(error instanceof Error)) throw error;
-    // promisify(execFile) rejections carry these fields.
     const { code, stdout = "", stderr = "", killed, signal } = error as NodeJS.ErrnoException & {
       stdout?: string;
       stderr?: string;
       killed?: boolean;
       signal?: string;
     };
-    // Spawning is the only PATH check: ENOENT means claude is not installed.
     if (code === "ENOENT") {
       if (validate === "auto") {
         logger.info("[claude-code] claude not found on PATH; skipping claude plugin validate");
@@ -79,7 +75,6 @@ export async function finalCheck(
   logger: Pick<Logger, "info" | "warn">,
 ): Promise<void> {
   const { outDir, strict, validate } = options;
-  // ENOENT is left to validateLayout, which reports it as a collected path-missing issue.
   await Promise.all(
     project.entries.filter((entry) => entry.kind === "script").map((entry) =>
       chmod(join(outDir, entry.output), 0o755).catch((error: unknown) => {
@@ -87,7 +82,6 @@ export async function finalCheck(
       })
     ),
   );
-  // Without a manifest the plugin's buildStart has already failed the build.
   if (project.manifest !== undefined) {
     report(await validateLayout({ outDir, manifest: project.manifest, entries: project.entries }), strict, logger);
   }

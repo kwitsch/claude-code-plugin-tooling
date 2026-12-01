@@ -3,5 +3,15 @@
   "plugins": ["typescript"],
   "categories": { "correctness": "error" },
   "rules": { "typescript/no-explicit-any": "error" },
-  "ignorePatterns": ["**/dist", "fixtures/*/expected", "fixtures/*/plugin", ".claude/worktrees"]
+  "ignorePatterns": [
+    "**/dist",
+    "fixtures/*/expected",
+    "fixtures/*/plugin",
+    "fixtures/*/src/hook-types.d.ts",
+    ".claude/worktrees"
+  ],
+  "extends": [
+    "./node_modules/@interfere/landmines/configs/recommended.json",
+    "./node_modules/@interfere/landmines/configs/restriction.json"
+  ]
 }

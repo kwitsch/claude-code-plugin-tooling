@@ -4,12 +4,10 @@ import type { Issue, IssueCode } from "./issue.js";
 import type { IssuePath } from "./validate-manifest.js";
 import { isStringArray, label, show } from "./validate-manifest.js";
 
-// First whitespace-delimited token ends in .ts or .mts.
 const TYPESCRIPT_COMMAND = /^\S+\.m?ts(\s|$)/;
 
 export const isAbsolute = (path: string): boolean => /^([/\\~$]|[A-Za-z]:)/.test(path);
 
-// "../src/pre-tool.hook.ts" -> "pre-tool.hook"
 export const nameOf = (source: string): string => posix.basename(source, posix.extname(source));
 
 export const invalid = (
@@ -32,12 +30,9 @@ export const notAnObject = (template: unknown): { readonly issues: readonly Issu
   }],
 });
 
-// Output directories of built scripts, shared with the layout check and scriptEntries.
 export const OUTPUT_DIRS = { hooks: "hooks", mcp: "mcp", bin: "bin", skills: "skills" } as const;
-// Template commands are built only into hooks/ and mcp/.
 export type OutputDir = "hooks" | "mcp";
 
-// Shared by the hooks and MCP templates: a relative TypeScript command becomes node + the built <outputDir>/<name>.mjs.
 export function rewriteCommand(
   record: Readonly<Record<string, unknown>>,
   path: IssuePath,

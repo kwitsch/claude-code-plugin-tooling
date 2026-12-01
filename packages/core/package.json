@@ -1,11 +1,11 @@
 {
   "name": "@kwitsch/claude-code-plugin-core",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Bundler-neutral core for building Claude Code plugins.",
   "keywords": ["claude-code", "claude-code-plugin", "plugin-builder"],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kwitsch/rolldown-plugin-claude-code.git",
+    "url": "git+https://github.com/kwitsch/claude-code-plugin-tooling.git",
     "directory": "packages/core"
   },
   "license": "MIT",

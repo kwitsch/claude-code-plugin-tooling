@@ -1,6 +1,5 @@
 import type { IssuePath } from "./validate-manifest.js";
 
-// Declaration order of the path fields in PluginManifest.
 const PATH_FIELDS = [
   "types",
   "skills",
@@ -16,12 +15,10 @@ export type PathField = (typeof PATH_FIELDS)[number];
 
 export interface ManifestPath {
   readonly field: PathField;
-  // JSON path: [field], [field, index] or ["commands", name, "source"]
   readonly path: IssuePath;
   readonly value: string;
 }
 
-// Every path string of a manifest; inline objects and https:// URLs in mcpServers are skipped. Never throws.
 export function manifestPaths(manifest: object): readonly ManifestPath[] {
   const fields = new Map<string, unknown>(Object.entries(manifest));
   const paths: ManifestPath[] = [];
@@ -30,7 +27,6 @@ export function manifestPaths(manifest: object): readonly ManifestPath[] {
     if (typeof value === "string") {
       paths.push({ field, path: [field], value });
     } else if (Array.isArray(value)) {
-      // Inline objects in arrays are not searched; the original index is kept.
       for (const [index, item] of value.entries()) {
         if (typeof item === "string") paths.push({ field, path: [field, index], value: item });
       }

@@ -2,7 +2,7 @@
 
 tsdown preset for building Claude Code plugins. It turns a project with a `package.json`, TypeScript sources, optional hooks and MCP templates and an `assets` folder into a finished plugin directory: `.claude-plugin/plugin.json`, `hooks/hooks.json`, `.mcp.json`, one minified file per hook, server and script, and a final layout check.
 
-This is the recommended entry point. It wraps [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/rolldown-plugin#readme) and generates one tsdown config per entry, so you do not write Rolldown inputs and output names by hand.
+This is the recommended entry point. It wraps [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#readme) and generates one tsdown config per entry, so you do not write Rolldown inputs and output names by hand.
 
 ## Installation
 
@@ -165,7 +165,7 @@ The hooks template is the `hooks/hooks.json` you would write by hand, with TypeS
 
 - **`mod`:** a relative path to a `.ts`, `.mts` or `.tsx` file. It is built to `hooks/<name>.js` and becomes `"modules": ["./<name>.js"]`. Do not write `modules` yourself; it is `template-invalid`. A mod has no shebang and keeps only `claude-code` external. Claude Code itself accepts only relative imports and `claude-code` in a mod, and the build rejects any other import, including `node:*`; imported helpers are inlined.
 - **Command hooks:** a hook of type `command` whose `command` is a relative `.ts` or `.mts` path is built to `hooks/<name>.mjs` and rewritten to `"command": "node"` with `${CLAUDE_PLUGIN_ROOT}/hooks/<name>.mjs` as the first argument. Put arguments into `args`, never into `command`. Two hooks that share a source share the output.
-- **`hookTypes`:** a path to a generated file with the input types of `mcp_tool` hooks. It is written by the CLI; see [`@kwitsch/claude-code-plugin-cli`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/cli#readme).
+- **`hookTypes`:** a path to a generated file with the input types of `mcp_tool` hooks. It is written by the CLI; see [`@kwitsch/claude-code-plugin-cli`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/cli#readme).
 - Everything else, including `command` hooks that run a shell command, is copied unchanged.
 
 A built command script is one minified ESM file with a `#!/usr/bin/env node` shebang and mode `0755`; imported helpers are inlined and only `node:*` imports stay external. The preset sets tsdown's `nodeProtocol: true`, so a bare builtin import such as `fs` in a dependency becomes `node:fs`.
@@ -325,6 +325,6 @@ Every problem is printed with its severity and code, and the build fails on any 
   warning  entry-unused  assets/skills/hello/SKILL.md: "hello.mjs" is not named in SKILL.md
 ```
 
-The full list of codes is documented in [`@kwitsch/claude-code-plugin-core`](https://github.com/kwitsch/rolldown-plugin-claude-code/tree/main/packages/core#issues).
+The full list of codes is documented in [`@kwitsch/claude-code-plugin-core`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/core#issues).
 
 Releases are published from GitHub Actions with npm provenance: the package page on npmjs links the commit and the workflow run that built each version.

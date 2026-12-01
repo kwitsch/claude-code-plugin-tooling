@@ -16,16 +16,13 @@ export interface BundleEntriesResult {
   readonly issues: readonly Issue[];
 }
 
-// Empty, absolute, with a backslash (posix.normalize would keep it in a name) or with a ".." segment.
 const badPath = (path: string): boolean =>
   path === "" || isAbsolute(path) || path.includes("\\") || path.split("/").includes("..");
 
-// bundles -> <folder>/index.mjs, files -> single copies to fixed outputs; pure: no fs, no mutation, no throw.
 export function bundleEntries(config: { readonly bundles?: unknown; readonly files?: unknown }): BundleEntriesResult {
   const entries: BuildEntry[] = [];
   const files: FileCopy[] = [];
   const issues: Issue[] = [];
-  // Accepted bundle folders, posix-normalized without a trailing "/".
   const dirs: string[] = [];
 
   const { bundles, files: copies } = config;
@@ -69,7 +66,6 @@ export function bundleEntries(config: { readonly bundles?: unknown; readonly fil
         issues.push(invalid(path, target, "must be a relative path without \"..\"", "path-invalid"));
         continue;
       }
-      // A target that is a bundle folder or one of its parents would collide with the folder itself.
       const clash = dirs.find((other) => other === output || other.startsWith(`${output}/`));
       if (clash !== undefined) {
         issues.push(invalid(path, source, `${output} collides with bundle folder ${show(clash)}`, "entry-conflict"));
@@ -87,7 +83,6 @@ export function bundleEntries(config: { readonly bundles?: unknown; readonly fil
         );
         continue;
       }
-      // The source stays as given (may be absolute); existence is checked by the plugin.
       files.push({ source, output });
     }
   } else if (copies !== undefined) {

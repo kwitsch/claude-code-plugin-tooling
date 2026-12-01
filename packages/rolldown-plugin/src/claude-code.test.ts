@@ -50,7 +50,6 @@ async function build(
 
 type Watcher = ReturnType<typeof watch>;
 
-// Resolves on the next END of a build cycle, rejects on ERROR; every bundle result is closed.
 const nextEnd = (watcher: Watcher): Promise<void> =>
   new Promise((resolveEnd, rejectEnd) => {
     const listener = (event: RolldownWatcherEvent): void => {
@@ -96,7 +95,6 @@ const MCP_FILES: Record<string, string> = {
 };
 const MCP_TEMPLATE: ClaudeCodeOptions = { mcpTemplate: "mcp.template.json" };
 const MCP_INPUT: Record<string, string> = { "mcp/server": "src/server.ts" };
-// The preset adds the shebang as a banner; do the same here.
 const MCP_OUTPUT: OutputOptions = { entryFileNames: "[name].mjs", banner: "#!/usr/bin/env node" };
 const MCP_JSON = { mcpServers: { demo: { command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/mcp/server.mjs"] } } };
 
@@ -412,7 +410,7 @@ describe("bin and skill scripts", () => {
 });
 
 describe("watch", () => {
-  it("rebuilds .mcp.json when the MCP template changes", { timeout: 20_000 }, async () => {
+  it("rebuilds .mcp.json when the MCP template changes", async () => {
     const root = await project(MCP_FILES);
     const out = join(root, "out");
     const watcher = watch({
@@ -439,7 +437,7 @@ describe("watch", () => {
     }
   });
 
-  it("copies a files source again when it changes", { timeout: 20_000 }, async () => {
+  it("copies a files source again when it changes", async () => {
     const root = await project({ ...PLAIN_FILES, "data/greeting.txt": "hello\n" });
     const out = join(root, "out");
     const watcher = watch({
