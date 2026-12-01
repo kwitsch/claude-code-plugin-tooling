@@ -18,6 +18,7 @@ export interface PackageJson {
   readonly homepage?: string;
   readonly repository?: string | PackageRepository;
   readonly license?: string;
-  readonly keywords?: readonly string[];
+  readonly keywords?: ReadonlyArray<string>;
+  // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- package.json carries arbitrary extra fields that consumers read as unknown
   readonly [key: string]: unknown;
 }

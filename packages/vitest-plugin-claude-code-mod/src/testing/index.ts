@@ -1,11 +1,16 @@
+/* oxlint-disable landmines/max-exports-per-module -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
 import { pathToFileURL } from "node:url";
 import { expect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
-import { type Body, createKit, type TestOptions, type Tier } from "./kit.js";
+import type { Body, TestFn, TestOptions, Tier } from "./kit.js";
+import { createKit } from "./kit.js";
 
 export { describe, expect } from "vitest";
+
 export type { ProvidedOptions } from "../provided.js";
+
 export { mock } from "./kit.js";
+
 export type {
   Body,
   Clock,
@@ -23,7 +28,7 @@ export type {
   Tier,
 } from "./kit.js";
 
-const TIERS: readonly Tier[] = ["prepend", "user", "append", "builtin"];
+const TIERS: ReadonlySet<Tier> = new Set<Tier>(["prepend", "user", "append", "builtin"]);
 let current: { readonly tier: Tier; readonly file: string | undefined } | undefined;
 
 /**
@@ -31,10 +36,13 @@ let current: { readonly tier: Tier; readonly file: string | undefined } | undefi
  *
  * @param name - prepend, user (the default), append or builtin.
  */
-export function tier(name: Tier): void {
-  if (!TIERS.includes(name)) throw new Error(`tier: unknown tier "${String(name)}"`);
+export const tier: (name: Tier) => void = (name) => {
+  if (!TIERS.has(name)) {
+    throw new Error(`tier: unknown tier "${String(name)}"`);
+  }
+
   current = { tier: name, file: expect.getState().testPath };
-}
+};
 
 /**
  * One test: `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`.
@@ -43,19 +51,25 @@ export function tier(name: Tier): void {
  * @param a - The body, or the test's options.
  * @param b - The body, after the options.
  */
-export function test(name: string, body: Body): void;
-export function test(name: string, opts: TestOptions, body: Body): void;
-export function test(name: string, a: TestOptions | Body, b?: Body): void {
+export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
   const provided = inject(PROVIDED_KEY);
+
   if (provided === undefined) {
     throw new Error("claude-code/testing: no mod configured; add claudeCodeMod({ mod }) to the Vitest plugins");
   }
+
   const kit = createKit({
     modules: provided.mods.map((p) => pathToFileURL(p)),
     plugin: provided.plugin,
     options: { ...provided.userConfig },
     tier: current?.file === expect.getState().testPath ? (current?.tier ?? "user") : "user",
   });
-  if (typeof a === "function") kit.test(name, a);
-  else kit.test(name, a, b as Body);
-}
+
+  if (typeof a === "function") {
+    kit.test(name, a);
+  } else if (b === undefined) {
+    throw new TypeError("body is not a function");
+  } else {
+    kit.test(name, a, b);
+  }
+};

@@ -1,3 +1,5 @@
+import type { JsonRecord } from "./json-guards.js";
+
 export interface PluginAuthor {
   readonly name: string;
   readonly email?: string;
@@ -10,9 +12,11 @@ export interface PluginDependency {
   readonly marketplace?: string;
 }
 
-type Paths = string | readonly string[];
-type Inline = Readonly<Record<string, unknown>>;
-type PathsOrInline = string | Inline | readonly (string | Inline)[];
+type Paths = string | ReadonlyArray<string>;
+
+type Inline = JsonRecord;
+
+type PathsOrInline = string | Inline | ReadonlyArray<string | Inline>;
 
 export interface PluginManifest {
   readonly $schema?: string;
@@ -24,7 +28,7 @@ export interface PluginManifest {
   readonly homepage?: string;
   readonly repository?: string;
   readonly license?: string;
-  readonly keywords?: readonly string[];
+  readonly keywords?: ReadonlyArray<string>;
   readonly metadata?: Inline;
 
   readonly icon?: string;
@@ -35,11 +39,11 @@ export interface PluginManifest {
 
   readonly defaultEnabled?: boolean;
   readonly engines?: { readonly "claude-code"?: string };
-  readonly dependencies?: readonly (string | PluginDependency)[];
-  readonly network?: { readonly hosts?: readonly string[] };
+  readonly dependencies?: ReadonlyArray<string | PluginDependency>;
+  readonly network?: { readonly hosts?: ReadonlyArray<string> };
   readonly userConfig?: Inline;
   readonly types?: string;
-  readonly channels?: readonly Inline[];
+  readonly channels?: ReadonlyArray<Inline>;
 
   readonly skills?: Paths;
   readonly commands?: Paths | Inline;

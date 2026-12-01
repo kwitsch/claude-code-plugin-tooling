@@ -1,17 +1,17 @@
 import { expect, it } from "vitest";
-import type { Issue, IssueCode } from "./index.js";
+import type { IssueCode } from "./index.js";
 import { bundleEntries } from "./index.js";
 
 import type { IssuePath } from "./validate-manifest.js";
 
-const issue = (code: IssueCode, message: string, path: IssuePath): Issue => ({
+const issue = (code: IssueCode, message: string, path: IssuePath) => ({
   severity: "error",
   code,
   message,
   path,
 });
 
-const bundle = (source: string, output: string): object => ({ kind: "bundle", source, output });
+const bundle = (source: string, output: string) => ({ kind: "bundle", source, output });
 
 const FOLDER_REASON = "must be a relative folder without \"..\"";
 const SOURCE_REASON = "must be a relative path to a .ts or .mts file";
@@ -50,6 +50,7 @@ it("reports non-object bundles and files as field-type", () => {
       issue("field-type", "files \"x\": must be an object", ["files"]),
     ],
   });
+
   expect(bundleEntries({ bundles: null }).issues).toEqual([
     issue("field-type", "bundles null: must be an object", ["bundles"]),
   ]);
@@ -66,7 +67,7 @@ it("reports non-string values as field-type", () => {
   });
 });
 
-it.each(["", ".", "./", "/abs", "~/x", "C:/x", "..", "a/../b", "a\\..\\b"])(
+it.each(["", ".", "./", "/abs", "~/x", "C:/x", "..", "a/../b", String.raw`a\..\b`])(
   "rejects bundle folder %j as path-invalid",
   (folder) => {
     expect(bundleEntries({ bundles: { [folder]: "src/a.ts" } })).toEqual({
@@ -108,6 +109,7 @@ it("reports a files target equal to or above a bundle folder as entry-conflict",
     bundles: { "lib/shared": "src/s.ts" },
     files: { "lib/shared": "a.txt", lib: "b.txt" },
   });
+
   expect(result.files).toEqual([]);
   expect(result.issues.map((found) => found.code)).toEqual(["entry-conflict", "entry-conflict"]);
 });
@@ -124,6 +126,7 @@ it("reports nested folders as entry-conflict in both orders", () => {
       ),
     ],
   });
+
   expect(bundleEntries({ bundles: { "mcp/vendor": "src/v.ts", mcp: "src/m.ts" } })).toEqual({
     entries: [bundle("src/v.ts", "mcp/vendor/index.mjs")],
     files: [],
@@ -144,7 +147,7 @@ it("allows folders that only share a prefix without a / boundary", () => {
   });
 });
 
-it.each(["", "/abs.txt", "C:/a.txt", "../a.txt", "a/../../b.txt", "a\\..\\b.txt"])(
+it.each(["", "/abs.txt", "C:/a.txt", "../a.txt", "a/../../b.txt", String.raw`a\..\b.txt`])(
   "rejects files target %j as path-invalid",
   (target) => {
     expect(bundleEntries({ files: { [target]: "data/a.txt" } })).toEqual({
@@ -188,13 +191,19 @@ it("allows non-.mjs targets inside and .mjs targets outside a bundle folder, nor
   });
 });
 
+const make = () => ({ bundles: { lib: "src/a.ts", bad: 1 }, files: { "a.txt": "data/a.txt" } });
+
 it("works on a deeply frozen input and leaves it unchanged", () => {
-  const make = () => ({ bundles: { lib: "src/a.ts", bad: 1 }, files: { "a.txt": "data/a.txt" } });
   const input = make();
+
   Object.freeze(input.bundles);
+
   Object.freeze(input.files);
+
   Object.freeze(input);
+
   const result = bundleEntries(input);
+
   expect(result.entries).toEqual([bundle("src/a.ts", "lib/index.mjs")]);
   expect(result.files).toEqual([{ source: "data/a.txt", output: "a.txt" }]);
   expect(result.issues).toHaveLength(1);

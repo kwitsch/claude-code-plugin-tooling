@@ -1,3 +1,4 @@
+/* oxlint-disable quality/no-unsafe-dictionary-type -- `userConfig` values are arbitrary JSON the mod author declares in package.json */
 /** The key under which the Vite plugin provides the mod configuration to the test workers. */
 export const PROVIDED_KEY = "claudeCodeMod";
 
@@ -6,7 +7,7 @@ export interface ProvidedOptions {
   /** The plugin name, npm scope stripped. */
   readonly plugin: string;
   /** The mod's modules as absolute file paths, in load order. */
-  readonly mods: readonly string[];
+  readonly mods: ReadonlyArray<string>;
   /** The `options` every `register(on, options)` gets. */
   readonly userConfig: Readonly<Record<string, unknown>>;
 }

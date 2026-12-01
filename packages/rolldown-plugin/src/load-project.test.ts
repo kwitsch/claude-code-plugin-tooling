@@ -1,24 +1,56 @@
+import type { PackageJson } from "@kwitsch/claude-code-plugin-core";
 import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadProject } from "./load-project.js";
 
-async function project(files: Record<string, string>): Promise<string> {
+async function project(files: Record<string, string>) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "ccp-")));
+
   for (const [file, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, file)), { recursive: true });
+
     await writeFile(join(root, file), content);
   }
+
   return root;
 }
 
-const pkg = (fields: Record<string, unknown> = {}): string =>
-  JSON.stringify({ name: "demo", version: "1.0.0", ...fields });
+const pkg = (fields: Partial<PackageJson> = {}) => JSON.stringify({ name: "demo", version: "1.0.0", ...fields });
+
+const conflict = (rel: string) => ({
+  severity: "error",
+  code: "entry-conflict",
+  message: `asset "${rel}" collides with a generated file`,
+  file: `assets/${rel}`,
+});
+
+interface McpToolHook {
+  readonly type: string;
+  readonly server: string;
+  readonly tool: string;
+  readonly input?: Record<string, number>;
+}
+
+const template = (hookTypes: string | undefined, hook: McpToolHook) => {
+  const body = { hooks: { PreToolUse: [{ hooks: [hook] }] } };
+
+  return JSON.stringify(hookTypes === undefined ? body : { hookTypes, ...body });
+};
+
+const stale = (message: string, file = "hooks.template.json") => ({
+  severity: "error",
+  code: "hook-types-stale",
+  message,
+  path: ["hookTypes"],
+  file,
+});
 
 describe("loadProject", () => {
   it("reads only package.json when there is no template and no assets folder", async () => {
     const root = await project({ "package.json": pkg({ description: "Demo" }) });
+
     expect(await loadProject({ root })).toEqual({
       manifest: { name: "demo", version: "1.0.0", description: "Demo" },
       hooksJson: undefined,
@@ -41,8 +73,11 @@ describe("loadProject", () => {
       "src/register.ts": "export function register(): void {}\n",
       "src/pre.ts": "#!/usr/bin/env node\n",
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks/template.json" });
+
     expect(result.issues).toEqual([]);
+
     expect(result.entries).toEqual([
       {
         kind: "mod",
@@ -52,6 +87,7 @@ describe("loadProject", () => {
       },
       { kind: "script", source: "../src/pre.ts", output: "hooks/pre.mjs", sourcePath: join(root, "src/pre.ts") },
     ]);
+
     expect(result.hooksJson).toEqual({
       modules: ["./register.js"],
       hooks: {
@@ -64,19 +100,24 @@ describe("loadProject", () => {
 
   it("throws when package.json is missing", async () => {
     const root = await project({});
+
     await expect(loadProject({ root })).rejects.toThrow(/cannot read .*package\.json/);
   });
 
   it("throws when package.json is not JSON", async () => {
     const root = await project({ "package.json": "{" });
+
     await expect(loadProject({ root })).rejects.toThrow(/cannot read .*package\.json/);
   });
 
   it("reports a missing template as path-missing", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.hooksJson).toBeUndefined();
     expect(result.entries).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -87,14 +128,18 @@ describe("loadProject", () => {
 
   it("reports a non-JSON template as template-invalid", async () => {
     const root = await project({ "package.json": pkg(), "hooks.template.json": "{" });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.hooksJson).toBeUndefined();
     expect(result.issues).toHaveLength(1);
+
     expect(result.issues[0]).toMatchObject({
       severity: "error",
       code: "template-invalid",
       file: "hooks.template.json",
     });
+
     expect(result.issues[0]?.message).toMatch(/^hooks template is not valid JSON: /);
   });
 
@@ -103,8 +148,11 @@ describe("loadProject", () => {
       "package.json": pkg(),
       "hooks.template.json": JSON.stringify({ mod: "./register.ts" }),
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.entries).toHaveLength(1);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -118,8 +166,11 @@ describe("loadProject", () => {
       "package.json": pkg({ name: "claude-code" }),
       "hooks.template.json": JSON.stringify({ mod: "register.js" }),
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.manifest).toEqual({ name: "claude-code", version: "1.0.0" });
+
     expect(result.issues).toEqual([
       {
         severity: "error",
@@ -137,12 +188,16 @@ describe("loadProject", () => {
 
   it("loads only an MCP template", async () => {
     const root = await project({ "package.json": pkg(), "mcp.template.json": MCP_TEMPLATE, "src/server.ts": SERVER });
+
     const result = await loadProject({ root, mcpTemplate: "mcp.template.json" });
+
     expect(result.issues).toEqual([]);
     expect(result.hooksJson).toBeUndefined();
+
     expect(result.mcpJson).toEqual({
       mcpServers: { demo: { command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/mcp/server.mjs"] } },
     });
+
     expect(result.entries).toEqual([
       { kind: "script", source: "src/server.ts", output: "mcp/server.mjs", sourcePath: join(root, "src/server.ts") },
     ]);
@@ -156,16 +211,21 @@ describe("loadProject", () => {
       "src/register.ts": "export function register(): void {}\n",
       "src/server.ts": SERVER,
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json", mcpTemplate: "mcp.template.json" });
+
     expect(result.issues).toEqual([]);
     expect(result.entries.map((entry) => entry.output)).toEqual(["hooks/register.js", "mcp/server.mjs"]);
   });
 
   it("reports a missing MCP template as path-missing", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, mcpTemplate: "mcp.template.json" });
+
     expect(result.mcpJson).toBeUndefined();
     expect(result.entries).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -176,7 +236,9 @@ describe("loadProject", () => {
 
   it("reports a non-JSON MCP template as template-invalid", async () => {
     const root = await project({ "package.json": pkg(), "mcp.template.json": "{" });
+
     const result = await loadProject({ root, mcpTemplate: "mcp.template.json" });
+
     expect(result.mcpJson).toBeUndefined();
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0]).toMatchObject({ severity: "error", code: "template-invalid", file: "mcp.template.json" });
@@ -185,8 +247,11 @@ describe("loadProject", () => {
 
   it("reports a missing MCP server source as path-missing", async () => {
     const root = await project({ "package.json": pkg(), "mcp.template.json": MCP_TEMPLATE });
+
     const result = await loadProject({ root, mcpTemplate: "mcp.template.json" });
+
     expect(result.entries).toHaveLength(1);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -201,8 +266,11 @@ describe("loadProject", () => {
       "config/mcp.json": JSON.stringify({ mcpServers: { demo: { command: "../src/server.ts" } } }),
       "src/server.ts": SERVER,
     });
+
     const result = await loadProject({ root, mcpTemplate: "config/mcp.json" });
+
     expect(result.issues).toEqual([]);
+
     expect(result.entries).toEqual([
       { kind: "script", source: "../src/server.ts", output: "mcp/server.mjs", sourcePath: join(root, "src/server.ts") },
     ]);
@@ -217,16 +285,22 @@ describe("loadProject assets", () => {
       "assets/.mcp.json": "{}\n",
       "assets/b.txt": "b\n",
     });
+
     await mkdir(join(root, "assets/empty"));
+
     const result = await loadProject({ root });
+
     expect(result.assets).toEqual([".mcp.json", "b.txt", "skills/hello/SKILL.md"]);
     expect(result.issues).toEqual([]);
   });
 
   it("reports an explicit missing assets folder as path-missing", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, assets: "static" });
+
     expect(result.assets).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -244,13 +318,9 @@ describe("loadProject assets", () => {
       "assets/hooks/hooks.json": "{}\n",
       "assets/hooks/register.js": "\n",
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
-    const conflict = (rel: string): object => ({
-      severity: "error",
-      code: "entry-conflict",
-      message: `asset "${rel}" collides with a generated file`,
-      file: `assets/${rel}`,
-    });
+
     expect(result.issues).toEqual([
       conflict(".claude-plugin/plugin.json"),
       conflict("hooks/hooks.json"),
@@ -260,7 +330,9 @@ describe("loadProject assets", () => {
 
   it("allows a hand-written hooks/hooks.json asset without a template", async () => {
     const root = await project({ "package.json": pkg(), "assets/hooks/hooks.json": "{}\n" });
+
     const result = await loadProject({ root });
+
     expect(result.assets).toEqual(["hooks/hooks.json"]);
     expect(result.issues).toEqual([]);
   });
@@ -271,7 +343,9 @@ describe("loadProject assets", () => {
       "mcp.template.json": JSON.stringify({ mcpServers: { demo: { type: "http", url: "https://example.com/mcp" } } }),
       "assets/.mcp.json": "{}\n",
     });
+
     const result = await loadProject({ root, mcpTemplate: "mcp.template.json" });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "entry-conflict",
@@ -282,16 +356,22 @@ describe("loadProject assets", () => {
 
   it("allows a hand-written .mcp.json asset without an MCP template", async () => {
     const root = await project({ "package.json": pkg(), "assets/.mcp.json": "{}\n" });
+
     const result = await loadProject({ root });
+
     expect(result.assets).toEqual([".mcp.json"]);
     expect(result.issues).toEqual([]);
   });
 
   it("skips symlinks with a path-invalid warning", async () => {
     const root = await project({ "package.json": pkg(), "assets/real.txt": "real\n" });
+
     await symlink("real.txt", join(root, "assets/link.txt"));
+
     const result = await loadProject({ root });
+
     expect(result.assets).toEqual(["real.txt"]);
+
     expect(result.issues).toEqual([{
       severity: "warning",
       code: "path-invalid",
@@ -306,7 +386,8 @@ describe("loadProject scripts", () => {
   const GREET = "console.log(2);\n";
   const SKILL_MD = "---\nname: hello\ndescription: Hello.\n---\n\nRun `node ${CLAUDE_SKILL_DIR}/greet.mjs`.\n";
   const SCRIPTS = { bin: ["src/bin/doctor.ts"], skills: { hello: ["src/skills/hello/greet.ts"] } };
-  const SCRIPT_FILES: Record<string, string> = {
+
+  const SCRIPT_FILES = {
     "package.json": pkg(),
     "src/bin/doctor.ts": DOCTOR,
     "src/skills/hello/greet.ts": GREET,
@@ -321,13 +402,16 @@ describe("loadProject scripts", () => {
       "src/register.ts": "export function register(): void {}\n",
       "src/server.ts": "#!/usr/bin/env node\n",
     });
+
     const result = await loadProject({
       root,
       hooksTemplate: "hooks.template.json",
       mcpTemplate: "mcp.template.json",
       scripts: SCRIPTS,
     });
+
     expect(result.issues).toEqual([]);
+
     expect(result.entries.map((entry) => entry.output)).toEqual([
       "hooks/register.js",
       "mcp/server.mjs",
@@ -342,8 +426,11 @@ describe("loadProject scripts", () => {
       "config/mcp.json": JSON.stringify({ mcpServers: { demo: { command: "../src/server.ts" } } }),
       "src/server.ts": "#!/usr/bin/env node\n",
     });
+
     const result = await loadProject({ root, mcpTemplate: "config/mcp.json", scripts: SCRIPTS });
+
     expect(result.issues).toEqual([]);
+
     expect(result.entries).toEqual([
       { kind: "script", source: "../src/server.ts", output: "mcp/server.mjs", sourcePath: join(root, "src/server.ts") },
       {
@@ -363,8 +450,11 @@ describe("loadProject scripts", () => {
 
   it("reports a missing script source as path-missing without file and keeps the entry", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, scripts: { bin: SCRIPTS.bin } });
+
     expect(result.entries).toHaveLength(1);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -374,8 +464,11 @@ describe("loadProject scripts", () => {
 
   it("passes core issues through with their config path", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, scripts: { bin: ["src/doctor.js"] } });
+
     expect(result.entries).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-invalid",
@@ -386,7 +479,9 @@ describe("loadProject scripts", () => {
 
   it("reports a skill without SKILL.md as path-missing", async () => {
     const root = await project({ "package.json": pkg(), "src/skills/hello/greet.ts": GREET });
+
     const result = await loadProject({ root, scripts: { skills: SCRIPTS.skills } });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -401,7 +496,9 @@ describe("loadProject scripts", () => {
       "src/skills/hello/greet.ts": GREET,
       "static/readme.txt": "hi\n",
     });
+
     const result = await loadProject({ root, assets: "static", scripts: { skills: SCRIPTS.skills } });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -412,7 +509,9 @@ describe("loadProject scripts", () => {
 
   it("warns with entry-unused when SKILL.md does not name the script", async () => {
     const root = await project({ ...SCRIPT_FILES, "assets/skills/hello/SKILL.md": "Reply with \"hello\".\n" });
+
     const result = await loadProject({ root, scripts: SCRIPTS });
+
     expect(result.issues).toEqual([{
       severity: "warning",
       code: "entry-unused",
@@ -423,14 +522,18 @@ describe("loadProject scripts", () => {
 
   it("accepts a SKILL.md that names the script", async () => {
     const root = await project(SCRIPT_FILES);
+
     const result = await loadProject({ root, scripts: SCRIPTS });
+
     expect(result.issues).toEqual([]);
     expect(result.assets).toEqual(["skills/hello/SKILL.md"]);
   });
 
   it("reports assets/bin/doctor.mjs next to bin script doctor as entry-conflict", async () => {
     const root = await project({ "package.json": pkg(), "src/bin/doctor.ts": DOCTOR, "assets/bin/doctor.mjs": "\n" });
+
     const result = await loadProject({ root, scripts: { bin: SCRIPTS.bin } });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "entry-conflict",
@@ -452,18 +555,22 @@ describe("loadProject bundles and files", () => {
       "src/bin/one.ts": "console.log(1);\n",
       "src/lib/shared/index.ts": SHARED,
     });
+
     const result = await loadProject({
       root,
       hooksTemplate: "hooks.template.json",
       scripts: { bin: ["src/bin/one.ts"] },
       bundles: BUNDLES,
     });
+
     expect(result.issues).toEqual([]);
+
     expect(result.entries.map((entry) => entry.output)).toEqual([
       "hooks/register.js",
       "bin/one.mjs",
       "lib/shared/index.mjs",
     ]);
+
     expect(result.entries.at(-1)).toEqual({
       kind: "bundle",
       source: "src/lib/shared/index.ts",
@@ -474,8 +581,11 @@ describe("loadProject bundles and files", () => {
 
   it("reports a missing bundle source as path-missing without file and keeps the entry", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, bundles: BUNDLES });
+
     expect(result.entries).toHaveLength(1);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -485,8 +595,11 @@ describe("loadProject bundles and files", () => {
 
   it("passes core issues through with their config path", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, bundles: { "lib/shared": "src/lib/shared/index.js" } });
+
     expect(result.entries).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-invalid",
@@ -497,12 +610,16 @@ describe("loadProject bundles and files", () => {
 
   it("resolves relative files sources against the root and keeps absolute ones", async () => {
     const root = await project({ "package.json": pkg(), "data/greeting.txt": "hello\n" });
+
     const outside = await project({ "main.wasm": "wasm" });
+
     const result = await loadProject({
       root,
       files: { "lib/greeting.txt": "data/greeting.txt", "mcp/main.wasm": join(outside, "main.wasm") },
     });
+
     expect(result.issues).toEqual([]);
+
     expect(result.files).toEqual([
       { source: join(root, "data/greeting.txt"), output: "lib/greeting.txt" },
       { source: join(outside, "main.wasm"), output: "mcp/main.wasm" },
@@ -511,8 +628,11 @@ describe("loadProject bundles and files", () => {
 
   it("reports a missing files source as path-missing and drops it", async () => {
     const root = await project({ "package.json": pkg() });
+
     const result = await loadProject({ root, files: { "a.txt": "data/missing.txt" } });
+
     expect(result.files).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -522,8 +642,11 @@ describe("loadProject bundles and files", () => {
 
   it("reports a files source that is a directory as path-missing and drops it", async () => {
     const root = await project({ "package.json": pkg(), "data/dir/x.txt": "x\n" });
+
     const result = await loadProject({ root, files: { a: "data/dir" } });
+
     expect(result.files).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "path-missing",
@@ -533,8 +656,11 @@ describe("loadProject bundles and files", () => {
 
   it("reports a files target equal to a generated file as entry-conflict and drops it", async () => {
     const root = await project({ "package.json": pkg(), "data/plugin.json": "{}\n" });
+
     const result = await loadProject({ root, files: { ".claude-plugin/plugin.json": "data/plugin.json" } });
+
     expect(result.files).toEqual([]);
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "entry-conflict",
@@ -544,7 +670,9 @@ describe("loadProject bundles and files", () => {
 
   it("reports an asset equal to a files target as entry-conflict", async () => {
     const root = await project({ "package.json": pkg(), "data/readme.txt": "a\n", "assets/readme.txt": "b\n" });
+
     const result = await loadProject({ root, files: { "readme.txt": "data/readme.txt" } });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "entry-conflict",
@@ -559,7 +687,9 @@ describe("loadProject bundles and files", () => {
       "src/lib/shared/index.ts": SHARED,
       "assets/lib/shared/extra.txt": "x\n",
     });
+
     const result = await loadProject({ root, bundles: BUNDLES });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "entry-conflict",
@@ -574,7 +704,9 @@ describe("loadProject bundles and files", () => {
       "src/one.ts": "console.log(1);\n",
       "src/lib/index.ts": SHARED,
     });
+
     const result = await loadProject({ root, scripts: { bin: ["src/one.ts"] }, bundles: { bin: "src/lib/index.ts" } });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "entry-conflict",
@@ -594,21 +726,7 @@ describe("loadProject hook input types", () => {
     "",
   ].join("\n");
 
-  const template = (hookTypes: string | undefined, hook: object): string =>
-    JSON.stringify({
-      ...(hookTypes === undefined ? {} : { hookTypes }),
-      hooks: { PreToolUse: [{ hooks: [hook] }] },
-    });
-
   const VALID = { type: "mcp_tool", server: "s", tool: "t", input: { a: 1 } };
-
-  const stale = (message: string, file = "hooks.template.json"): object => ({
-    severity: "error",
-    code: "hook-types-stale",
-    message,
-    path: ["hookTypes"],
-    file,
-  });
 
   it("accepts a matching file resolved against the template directory and drops hookTypes from hooks.json", async () => {
     const root = await project({
@@ -616,7 +734,9 @@ describe("loadProject hook input types", () => {
       "config/hooks.json": template("../src/hook-types.d.ts", VALID),
       "src/hook-types.d.ts": SOURCE,
     });
+
     const result = await loadProject({ root, hooksTemplate: "config/hooks.json" });
+
     expect(result.issues).toEqual([]);
     expect(result.hooksJson).toEqual({ hooks: { PreToolUse: [{ hooks: [VALID] }] } });
   });
@@ -626,7 +746,9 @@ describe("loadProject hook input types", () => {
       "package.json": pkg(),
       "hooks.template.json": template("src/hook-types.d.ts", VALID),
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.issues).toEqual([
       stale(`hook types file "src/hook-types.d.ts" not found; run claude-code-hook-types`),
     ]);
@@ -638,7 +760,9 @@ describe("loadProject hook input types", () => {
       "hooks.template.json": template("src/hook-types.d.ts", VALID),
       "src/hook-types.d.ts": SOURCE.replace("1", "2"),
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.issues).toEqual([
       stale(`hook types file "src/hook-types.d.ts" is stale; run claude-code-hook-types`),
     ]);
@@ -649,7 +773,9 @@ describe("loadProject hook input types", () => {
       "package.json": pkg(),
       "hooks.template.json": template("src/hook-types.d.ts", { type: "mcp_tool", server: "s", tool: "t" }),
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.issues).toEqual([{
       severity: "error",
       code: "hook-input-invalid",
@@ -664,7 +790,9 @@ describe("loadProject hook input types", () => {
       "package.json": pkg(),
       "hooks.template.json": template(undefined, { type: "mcp_tool", server: "s", tool: "t" }),
     });
+
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
     expect(result.issues).toEqual([]);
   });
 });

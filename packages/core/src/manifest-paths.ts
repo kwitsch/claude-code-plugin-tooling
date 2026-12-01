@@ -1,3 +1,4 @@
+import { isRecord } from "./json-guards.js";
 import type { IssuePath } from "./validate-manifest.js";
 
 const PATH_FIELDS = [
@@ -19,24 +20,28 @@ export interface ManifestPath {
   readonly value: string;
 }
 
-export function manifestPaths(manifest: object): readonly ManifestPath[] {
-  const fields = new Map<string, unknown>(Object.entries(manifest));
-  const paths: ManifestPath[] = [];
+export function manifestPaths(fields: ReadonlyMap<string, unknown>): ReadonlyArray<ManifestPath> {
+  const paths: Array<ManifestPath> = [];
+
   for (const field of PATH_FIELDS) {
     const value = fields.get(field);
+
     if (typeof value === "string") {
       paths.push({ field, path: [field], value });
     } else if (Array.isArray(value)) {
       for (const [index, item] of value.entries()) {
-        if (typeof item === "string") paths.push({ field, path: [field, index], value: item });
+        if (typeof item === "string") {
+          paths.push({ field, path: [field, index], value: item });
+        }
       }
-    } else if (field === "commands" && typeof value === "object" && value !== null) {
+    } else if (field === "commands" && isRecord(value)) {
       for (const [name, entry] of Object.entries(value)) {
-        if (typeof entry === "object" && entry !== null && "source" in entry && typeof entry.source === "string") {
-          paths.push({ field, path: [field, name, "source"], value: entry.source });
+        if (isRecord(entry) && typeof entry["source"] === "string") {
+          paths.push({ field, path: [field, name, "source"], value: entry["source"] });
         }
       }
     }
   }
+
   return paths.filter(({ field, value }) => !(field === "mcpServers" && value.startsWith("https://")));
 }

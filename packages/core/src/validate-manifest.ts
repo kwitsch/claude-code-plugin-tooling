@@ -1,4 +1,5 @@
 import type { Issue, IssueSeverity } from "./issue.js";
+import { isRecord, isStringArray } from "./json-guards.js";
 import type { ManifestPath } from "./manifest-paths.js";
 import { manifestPaths } from "./manifest-paths.js";
 
@@ -37,10 +38,12 @@ export const KNOWN_FIELDS = [
 ] as const;
 
 type KnownField = (typeof KNOWN_FIELDS)[number];
-const KNOWN: ReadonlySet<string> = new Set(KNOWN_FIELDS);
-export type IssuePath = readonly (string | number)[];
 
-const issue = (severity: IssueSeverity, code: Issue["code"], message: string, path: IssuePath): Issue => ({
+const KNOWN: ReadonlySet<string> = new Set(KNOWN_FIELDS);
+
+export type IssuePath = ReadonlyArray<string | number>;
+
+const issue = (severity: IssueSeverity, code: Issue["code"], message: string, path: IssuePath) => ({
   severity,
   code,
   message,
@@ -52,13 +55,7 @@ interface FieldType {
   readonly test: (value: unknown) => boolean;
 }
 
-export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-export const isStringArray = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
-
-export const show = (value: unknown): string => {
+export const show: (value: unknown) => string = (value) => {
   try {
     return String(JSON.stringify(value));
   } catch {
@@ -66,7 +63,7 @@ export const show = (value: unknown): string => {
   }
 };
 
-export const label = (path: IssuePath): string =>
+export const label: (path: IssuePath) => string = (path) =>
   path
     .map((segment, index) =>
       index === 0 ? String(segment) : typeof segment === "number" ? `[${segment}]` : `.${segment}`
@@ -75,10 +72,12 @@ export const label = (path: IssuePath): string =>
 
 const STRING: FieldType = { expected: "a string", test: (value) => typeof value === "string" };
 const OBJECT: FieldType = { expected: "an object", test: isRecord };
+
 const PATHS: FieldType = {
   expected: "a string or an array of strings",
   test: (value) => typeof value === "string" || isStringArray(value),
 };
+
 const PATHS_OR_INLINE: FieldType = {
   expected: "a string, an object or an array of strings and objects",
   test: (value) =>
@@ -140,9 +139,10 @@ const RESERVED_WORDS: ReadonlySet<string> = new Set(["claude", "anthropic", "ant
 const RESERVED_NEXT_TO_OFFICIAL: ReadonlySet<string> = new Set(["claude", "anthropic"]);
 const RESERVED_EXACT: ReadonlySet<string> = new Set([...RESERVED_WORDS, "claude-code", "claude-mods"]);
 
-function reservedSeverity(name: string): IssueSeverity | undefined {
+function reservedSeverity(name: string) {
   const words = name.toLowerCase().split(/[-_.]+/);
   const joined = words.join("-");
+
   if (
     /^(claude|anthropics?|cc-plugin)-/.test(joined)
     || RESERVED_EXACT.has(joined)
@@ -154,83 +154,120 @@ function reservedSeverity(name: string): IssueSeverity | undefined {
   ) {
     return "error";
   }
+
   return words.some((word) => RESERVED_WORDS.has(word)) ? "warning" : undefined;
 }
 
-function nameIssues(value: unknown): Issue[] {
+function nameIssues(value: unknown) {
   if (typeof value !== "string") {
     return [issue("error", "name-missing", `name ${show(value)} is missing or not a string`, ["name"])];
   }
-  const issues: Issue[] = [];
+
+  const issues: Array<Issue> = [];
   const name = show(value);
+
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
     const rule = `must start with a letter or digit and contain only letters, digits, ".", "_" and "-"`;
+
     issues.push(issue("error", "name-invalid", `name ${name} ${rule}`, ["name"]));
   } else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)) {
     issues.push(issue("warning", "name-invalid", `name ${name} should be kebab-case`, ["name"]));
   }
+
   const reserved = reservedSeverity(value);
+
   if (reserved !== undefined) {
     const message = reserved === "error"
       ? `name ${name} is reserved for official Anthropic plugins`
       : `name ${name} contains a reserved word ("claude", "anthropic" or "anthropics")`;
+
     issues.push(issue(reserved, "name-reserved", message, ["name"]));
   }
+
   return issues;
 }
 
-function pathProblem(field: KnownField, path: string): string | undefined {
-  if (field === "skills" && path === ".") return undefined;
-  if (!path.startsWith("./")) return `must start with "./"`;
-  if (path.split("/").includes("..")) return `must not contain a ".." segment`;
-  if (field === "agents" && !path.endsWith(".md")) return `must end with ".md"`;
+function pathProblem(field: KnownField, path: string) {
+  if (field === "skills" && path === ".") {
+    return undefined;
+  }
+
+  if (!path.startsWith("./")) {
+    return `must start with "./"`;
+  }
+
+  if (path.split("/").includes("..")) {
+    return `must not contain a ".." segment`;
+  }
+
+  if (field === "agents" && !path.endsWith(".md")) {
+    return `must end with ".md"`;
+  }
+
   return undefined;
 }
 
-function pathIssues(paths: readonly ManifestPath[]): Issue[] {
-  const issues: Issue[] = [];
+function pathIssues(paths: ReadonlyArray<ManifestPath>) {
+  const issues: Array<Issue> = [];
+
   for (const { field, path, value } of paths) {
     const problem = pathProblem(field, value);
+
     if (problem !== undefined) {
       issues.push(issue("error", "path-invalid", `${label(path)} ${show(value)} ${problem}`, path));
     }
   }
+
   return issues;
 }
 
-export function validateManifest(manifest: object): readonly Issue[] {
+// oxlint-disable-next-line quality/no-object-parameters -- public API: callers pass typed manifests and parsed JSON alike, so any object must stay accepted
+export function validateManifest(manifest: object): ReadonlyArray<Issue> {
   const fields = new Map<string, unknown>(Object.entries(manifest));
-  const issues: Issue[] = [];
-  const paths = manifestPaths(manifest);
+  const issues: Array<Issue> = [];
+  const paths = manifestPaths(fields);
 
   for (const field of KNOWN_FIELDS) {
     const value = fields.get(field);
+
     if (field === "name") {
       issues.push(...nameIssues(value));
+
       continue;
     }
-    if (value === undefined) continue;
+
+    if (value === undefined) {
+      continue;
+    }
+
     const { expected, test } = FIELD_TYPES[field];
+
     if (!test(value)) {
       issues.push(issue("error", "field-type", `${field} ${show(value)} must be ${expected}`, [field]));
+
       continue;
     }
+
     if (field === "author" && isRecord(value)) {
       const name = value["name"];
+
       if (typeof name !== "string" || name.trim() === "") {
         issues.push(
           issue("error", "author-invalid", `author name ${show(name)} is missing or empty`, ["author", "name"]),
         );
       }
     }
+
     if (field === "homepage" && typeof value === "string" && !URL.canParse(value)) {
       issues.push(issue("error", "homepage-invalid", `homepage ${show(value)} is not a valid URL`, ["homepage"]));
     }
+
     issues.push(...pathIssues(paths.filter((entry) => entry.field === field)));
   }
 
   for (const key of [...fields.keys()].filter((key) => !KNOWN.has(key)).sort()) {
     issues.push(issue("warning", "field-unknown", `field ${show(key)} is not a known plugin manifest field`, [key]));
   }
+
   return issues;
 }

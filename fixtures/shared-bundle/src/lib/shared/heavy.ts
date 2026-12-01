@@ -1,5 +1,5 @@
-import { basename } from "path";
+import { basename } from "node:path";
 
-export function heavy(): string {
+export function heavy() {
   return basename("/lib/heavy");
 }

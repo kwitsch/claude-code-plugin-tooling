@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "isolatedDeclarations": false,
+    "declaration": false,
+    "typeRoots": ["../e2e/node_modules/@types"]
+  },
+  "include": ["*/src", "*/*.config.ts"],
+  "exclude": ["*/src/hook-types.d.ts"]
+}

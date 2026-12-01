@@ -30,21 +30,20 @@ export interface LoadedProject {
   readonly manifest: PluginManifest | undefined;
   readonly hooksJson: object | undefined;
   readonly mcpJson: object | undefined;
-  readonly entries: readonly ResolvedEntry[];
+  readonly entries: ReadonlyArray<ResolvedEntry>;
   readonly root: string;
   readonly assetsDir: string;
-  readonly assets: readonly string[];
+  readonly assets: ReadonlyArray<string>;
   /** Single files to copy; source is absolute. */
-  readonly files: readonly FileCopy[];
-  readonly issues: readonly Issue[];
+  readonly files: ReadonlyArray<FileCopy>;
+  readonly issues: ReadonlyArray<Issue>;
 }
 
-const isErrno = (error: unknown, code: string): boolean =>
-  error instanceof Error && "code" in error && error.code === code;
+const isErrno = (error: unknown, code: string) => error instanceof Error && "code" in error && error.code === code;
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-const withFile = (issues: readonly Issue[], file: string): Issue[] => issues.map((issue) => ({ ...issue, file }));
+const withFile = (issues: ReadonlyArray<Issue>, file: string) => issues.map((issue) => ({ ...issue, file }));
 
 type TemplateLabel = "hooks template" | "mcp template";
 
@@ -52,16 +51,22 @@ async function parseTemplate(
   file: string,
   path: string,
   label: TemplateLabel,
-  issues: Issue[],
-): Promise<unknown> {
+  issues: Array<Issue>,
+) {
   let text: string;
+
   try {
     text = await readFile(path, "utf8");
   } catch (error) {
-    if (!isErrno(error, "ENOENT")) throw error;
+    if (!isErrno(error, "ENOENT")) {
+      throw error;
+    }
+
     issues.push({ severity: "error", code: "path-missing", message: `${label} "${file}" not found`, file });
+
     return undefined;
   }
+
   try {
     return JSON.parse(text) as unknown;
   } catch (error) {
@@ -71,45 +76,64 @@ async function parseTemplate(
       message: `${label} is not valid JSON: ${messageOf(error)}`,
       file,
     });
+
     return undefined;
   }
 }
 
-async function reportMissing(entries: readonly ResolvedEntry[], issues: Issue[], file?: string): Promise<void> {
+async function reportMissing(
+  entries: ReadonlyArray<ResolvedEntry>,
+  issues: Array<Issue>,
+  file?: string,
+) {
   const missing = await Promise.all(
     entries.map((entry) => access(entry.sourcePath).then(() => false, () => true)),
   );
+
   entries.forEach((entry, i) => {
     if (missing[i]) {
-      issues.push({
+      const issue: Issue = {
         severity: "error",
         code: "path-missing",
         message: `${entry.kind} "${entry.source}" not found`,
-        ...(file === undefined ? {} : { file }),
-      });
+      };
+
+      issues.push(file === undefined ? issue : { ...issue, file });
     }
   });
 }
 
-async function loadTemplate<T extends { readonly entries: readonly BuildEntry[]; readonly issues: readonly Issue[] }>(
+async function loadTemplate<
+  T extends { readonly entries: ReadonlyArray<BuildEntry>; readonly issues: ReadonlyArray<Issue> },
+>(
   root: string,
   file: string,
   label: TemplateLabel,
   render: (template: unknown) => T,
-  issues: Issue[],
-  entries: ResolvedEntry[],
-): Promise<(T & { readonly template: unknown }) | undefined> {
+  issues: Array<Issue>,
+  entries: Array<ResolvedEntry>,
+) {
   const templatePath = resolve(root, file);
+
   const template = await parseTemplate(file, templatePath, label, issues);
-  if (template === undefined) return undefined;
+
+  if (template === undefined) {
+    return undefined;
+  }
+
   const rendered = render(template);
+
   issues.push(...withFile(rendered.issues, file));
+
   const resolved = rendered.entries.map((entry) => ({
     ...entry,
     sourcePath: resolve(dirname(templatePath), entry.source),
   }));
+
   await reportMissing(resolved, issues, file);
+
   entries.push(...resolved);
+
   return { ...rendered, template };
 }
 
@@ -118,13 +142,17 @@ async function checkHookTypes(
   file: string,
   hookTypes: string,
   source: string,
-  issues: Issue[],
-): Promise<void> {
+  issues: Array<Issue>,
+) {
   let text: string;
+
   try {
     text = await readFile(resolve(dirname(templatePath), hookTypes), "utf8");
   } catch (error) {
-    if (!isErrno(error, "ENOENT")) throw error;
+    if (!isErrno(error, "ENOENT")) {
+      throw error;
+    }
+
     issues.push({
       severity: "error",
       code: "hook-types-stale",
@@ -132,8 +160,10 @@ async function checkHookTypes(
       path: ["hookTypes"],
       file,
     });
+
     return;
   }
+
   if (text.replaceAll("\r\n", "\n") !== source) {
     issues.push({
       severity: "error",
@@ -145,25 +175,38 @@ async function checkHookTypes(
   }
 }
 
+const isPackageJson = (value: unknown): value is PackageJson =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 export async function loadProject(options: ProjectOptions = {}): Promise<LoadedProject> {
   const root = resolve(options.root ?? process.cwd());
 
   const packagePath = join(root, "package.json");
   let pkg: PackageJson;
+
   try {
-    pkg = JSON.parse(await readFile(packagePath, "utf8")) as PackageJson;
+    const parsed: unknown = JSON.parse(await readFile(packagePath, "utf8"));
+
+    if (!isPackageJson(parsed)) {
+      throw new TypeError("not a JSON object");
+    }
+
+    pkg = parsed;
   } catch (error) {
     throw new Error(`cannot read ${packagePath}: ${messageOf(error)}`, { cause: error });
   }
+
   const mapped = pluginManifest(pkg, options.manifest);
   const manifest = mapped.manifest;
-  const issues: Issue[] = withFile(
+
+  const issues: Array<Issue> = withFile(
     [...mapped.issues, ...(manifest === undefined ? [] : validateManifest(manifest))],
     "package.json",
   );
 
-  const entries: ResolvedEntry[] = [];
+  const entries: Array<ResolvedEntry> = [];
   let hooksJson: object | undefined;
+
   if (options.hooksTemplate !== undefined) {
     const rendered = await loadTemplate(
       root,
@@ -173,10 +216,14 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
       issues,
       entries,
     );
+
     hooksJson = rendered?.hooksJson;
+
     if (rendered?.hookTypes !== undefined) {
       const types = renderHookInputTypes(rendered.template);
+
       issues.push(...withFile(types.issues, options.hooksTemplate));
+
       if (!types.issues.some((issue) => issue.severity === "error")) {
         await checkHookTypes(
           resolve(root, options.hooksTemplate),
@@ -188,47 +235,70 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
       }
     }
   }
+
   let mcpJson: object | undefined;
+
   if (options.mcpTemplate !== undefined) {
     mcpJson = (await loadTemplate(root, options.mcpTemplate, "mcp template", renderMcpTemplate, issues, entries))
       ?.mcpJson;
   }
+
   const scripts = scriptEntries(options);
+
   issues.push(...scripts.issues);
+
   const modPath = entries.find((entry) => entry.kind === "mod")?.sourcePath;
+
   const scriptResolved = scripts.entries
     .map((entry) => ({ ...entry, sourcePath: resolve(root, entry.source) }))
     .filter((entry) => {
-      if (entry.sourcePath !== modPath) return true;
+      if (entry.sourcePath !== modPath) {
+        return true;
+      }
+
       issues.push({
         severity: "error",
         code: "entry-conflict",
         message: `${entry.kind} "${entry.source}" is already the mod`,
       });
+
       return false;
     });
+
   await reportMissing(scriptResolved, issues);
+
   entries.push(...scriptResolved);
 
   const bundles = bundleEntries(options);
+
   issues.push(...bundles.issues);
+
   const bundleResolved = bundles.entries
     .map((entry) => ({ ...entry, sourcePath: resolve(root, entry.source) }))
     .filter((entry) => {
       const other = entries.find((candidate) => candidate.sourcePath === entry.sourcePath);
-      if (other === undefined) return true;
+
+      if (other === undefined) {
+        return true;
+      }
+
       issues.push({
         severity: "error",
         code: "entry-conflict",
         message: `bundle "${entry.source}" is already the ${other.kind} "${other.source}"`,
       });
+
       return false;
     });
+
   await reportMissing(bundleResolved, issues);
+
   const bundleDirs = bundleResolved.map((entry) => posix.dirname(entry.output));
-  const inBundle = (rel: string): string | undefined => bundleDirs.find((dir) => rel.startsWith(`${dir}/`));
+  const inBundle = (rel: string) => bundleDirs.find((dir) => rel.startsWith(`${dir}/`));
+
   for (const entry of entries) {
     const dir = inBundle(entry.output);
+
     if (dir !== undefined) {
       issues.push({
         severity: "error",
@@ -237,12 +307,17 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
       });
     }
   }
+
   entries.push(...bundleResolved);
 
   const assetsLabel = options.assets ?? "assets";
   const assetsDir = resolve(root, assetsLabel);
+
   const dirents = await readdir(assetsDir, { recursive: true, withFileTypes: true }).catch((error: unknown) => {
-    if (!isErrno(error, "ENOENT")) throw error;
+    if (!isErrno(error, "ENOENT")) {
+      throw error;
+    }
+
     if (options.assets !== undefined) {
       issues.push({
         severity: "error",
@@ -251,11 +326,15 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
         file: options.assets,
       });
     }
+
     return [];
   });
-  const assets: string[] = [];
+
+  const assets: Array<string> = [];
+
   for (const dirent of dirents) {
     const rel = relative(assetsDir, join(dirent.parentPath, dirent.name)).split(sep).join("/");
+
     if (dirent.isSymbolicLink()) {
       issues.push({
         severity: "warning",
@@ -267,23 +346,31 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
       assets.push(rel);
     }
   }
+
   assets.sort();
 
-  const skillFiles = new Map<string, string[]>();
+  const skillFiles = new Map<string, Array<string>>();
+
   for (const entry of scripts.entries) {
     const [dir, skill, file] = entry.output.split("/");
+
     if (dir === "skills" && skill !== undefined && file !== undefined) {
       skillFiles.set(skill, [...(skillFiles.get(skill) ?? []), file]);
     }
   }
+
   for (const [skill, files] of skillFiles) {
     const rel = `skills/${skill}/SKILL.md`;
     const file = `${assetsLabel}/${rel}`;
+
     if (!assets.includes(rel)) {
       issues.push({ severity: "error", code: "path-missing", message: `SKILL.md of skill "${skill}" not found`, file });
+
       continue;
     }
+
     const text = await readFile(join(assetsDir, rel), "utf8");
+
     for (const name of files) {
       if (!text.includes(name)) {
         issues.push({ severity: "warning", code: "entry-unused", message: `"${name}" is not named in SKILL.md`, file });
@@ -297,16 +384,23 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
     ...(mcpJson === undefined ? [] : [".mcp.json"]),
     ...entries.map((entry) => entry.output),
   ]);
-  const files: FileCopy[] = [];
+
+  const files: Array<FileCopy> = [];
+
   for (const copy of bundles.files) {
     const source = resolve(root, copy.source);
+
     const isFile = await stat(source).then(
       (info) => info.isFile(),
       (error: unknown) => {
-        if (isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR")) return false;
+        if (isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR")) {
+          return false;
+        }
+
         throw error;
       },
     );
+
     if (!isFile) {
       issues.push({
         severity: "error",
@@ -321,12 +415,14 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
       });
     } else {
       files.push({ source, output: copy.output });
+
       generated.add(copy.output);
     }
   }
 
   for (const rel of assets) {
     const dir = inBundle(rel);
+
     if (generated.has(rel) || dir !== undefined) {
       issues.push({
         severity: "error",

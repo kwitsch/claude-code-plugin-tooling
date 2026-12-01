@@ -7,4 +7,5 @@ const environment: Environment = {
     return { teardown() {} };
   },
 };
+
 export default environment;

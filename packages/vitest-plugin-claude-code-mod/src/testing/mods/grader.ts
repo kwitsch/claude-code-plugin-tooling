@@ -1,13 +1,16 @@
 import type { On } from "../kit.js";
 
-export function register(on: On): void {
+export const register: (on: On) => void = (on) => {
   on("command.run", { command: "grade" }, async ($, e) => {
-    const reply = (await $.model.complete({
+    const reply = await $.model.complete({
       model: "haiku",
       system: "Grade the sentence. Start your reply with PASS or FAIL.",
       prompt: e.args,
-    })) as { isAnswered: boolean; text: string };
-    const passed = reply.isAnswered && reply.text.startsWith("PASS");
+    });
+
+    const passed = typeof reply === "object" && reply !== null && "isAnswered" in reply && reply.isAnswered === true
+      && "text" in reply && typeof reply.text === "string" && reply.text.startsWith("PASS");
+
     return { text: passed ? "Passed" : "Try again" };
   });
-}
+};

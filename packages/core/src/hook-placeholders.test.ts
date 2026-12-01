@@ -1,23 +1,22 @@
 import { describe, expect, it } from "vitest";
-import type { Issue } from "./index.js";
 import { checkHookPlaceholders } from "./index.js";
 
-const mcp = (input: unknown, server: unknown = "plugin:server", tool: unknown = "mcp_tool"): object => ({
+const mcp = (input: unknown, server: unknown = "plugin:server", tool: unknown = "mcp_tool") => ({
   type: "mcp_tool",
   server,
   tool,
   input,
 });
 
-const template = (event: string, matcher: unknown, ...hooks: unknown[]): object => ({
+const template = (event: string, matcher: unknown, ...hooks: Array<unknown>) => ({
   hookTypes: "hook-types.d.ts",
   hooks: { [event]: [matcher === undefined ? { hooks } : { matcher, hooks }] },
 });
 
-const check = (event: string, matcher: unknown, input: unknown): readonly Issue[] =>
+const check = (event: string, matcher: unknown, input: unknown) =>
   checkHookPlaceholders(template(event, matcher, mcp(input))).issues;
 
-const unknown = (position: string, name: string, event: string, ...keys: (string | number)[]): Issue => ({
+const unknown = (position: string, name: string, event: string, ...keys: Array<string | number>) => ({
   severity: "warning",
   code: "hook-placeholder-unknown",
   message: `${position} \${${name}}`,
@@ -38,6 +37,7 @@ describe("checkHookPlaceholders", () => {
       i: "${tool_response[0]}",
       j: "${cwd}/${tool_name}",
     };
+
     expect(check("PostToolUse", undefined, input)).toEqual([]);
   });
 
@@ -51,11 +51,13 @@ describe("checkHookPlaceholders", () => {
     expect(check("UserPromptSubmit", "x", { key: "${abc}" })).toEqual([
       unknown("UserPromptSubmit->plugin:server:mcp_tool", "abc", "UserPromptSubmit", "key"),
     ]);
+
     for (const matcher of [undefined, "", 5]) {
       expect(check("PreToolUse", matcher, { key: "${abc}" })).toEqual([
         unknown("PreToolUse->plugin:server:mcp_tool", "abc", "PreToolUse", "key"),
       ]);
     }
+
     expect(check("PreToolUse", "*", { key: "${abc}" })).toEqual([
       unknown("PreToolUse->*->plugin:server:mcp_tool", "abc", "PreToolUse", "key"),
     ]);
@@ -63,6 +65,7 @@ describe("checkHookPlaceholders", () => {
 
   it("uses the group and hook index in the path", () => {
     const input = { k: "${abc}" };
+
     const result = checkHookPlaceholders({
       hooks: {
         PreToolUse: [
@@ -71,6 +74,7 @@ describe("checkHookPlaceholders", () => {
         ],
       },
     });
+
     expect(result).toEqual({
       issues: [{
         severity: "warning",
@@ -85,9 +89,11 @@ describe("checkHookPlaceholders", () => {
     expect(check("PreToolUse", undefined, { a: "${tool_response}" })).toEqual([
       unknown("PreToolUse->plugin:server:mcp_tool", "tool_response", "PreToolUse", "a"),
     ]);
+
     expect(check("PostToolUse", undefined, { a: "${prompt}" })).toEqual([
       unknown("PostToolUse->plugin:server:mcp_tool", "prompt", "PostToolUse", "a"),
     ]);
+
     expect(check("PostToolBatch", undefined, { a: "${tool_name}", b: "${tool_calls[0].tool_name}" })).toEqual([
       unknown("PostToolBatch->plugin:server:mcp_tool", "tool_name", "PostToolBatch", "a"),
     ]);
@@ -95,11 +101,14 @@ describe("checkHookPlaceholders", () => {
 
   it("limits tool_input to Write and Edit fields for an exact Write/Edit matcher", () => {
     expect(check("PreToolUse", "Write|Edit", { a: "${tool_input}", b: "${tool_input.file_path}" })).toEqual([]);
+
     expect(check("PreToolUse", "Write|Edit", { a: "${tool_input.command}" })).toEqual([
       unknown("PreToolUse->Write|Edit->plugin:server:mcp_tool", "tool_input.command", "PreToolUse", "a"),
     ]);
+
     expect(check("PostToolUse", "Edit, Write", { a: "${tool_input.old_string}", b: "${tool_input.content}" }))
       .toEqual([]);
+
     expect(check("PreToolUse", "Write", { a: "${tool_input.old_string}" })).toEqual([
       unknown("PreToolUse->Write->plugin:server:mcp_tool", "tool_input.old_string", "PreToolUse", "a"),
     ]);
@@ -107,6 +116,7 @@ describe("checkHookPlaceholders", () => {
 
   it("limits tool_input to the fields of the other listed built-in tools", () => {
     expect(check("PreToolUse", "Bash|Read", { a: "${tool_input.command}", b: "${tool_input.pages}" })).toEqual([]);
+
     expect(check("PostToolUse", "Bash", { a: "${tool_input.file_path}" })).toEqual([
       unknown("PostToolUse->Bash->plugin:server:mcp_tool", "tool_input.file_path", "PostToolUse", "a"),
     ]);
@@ -125,6 +135,7 @@ describe("checkHookPlaceholders", () => {
 
   it("scans nested values in order and ignores non-strings", () => {
     const input = { a: { b: ["${x}"] }, c: "${y}-${z}", n: 1, t: true, z: null };
+
     expect(check("PreToolUse", undefined, input)).toEqual([
       unknown("PreToolUse->plugin:server:mcp_tool", "x", "PreToolUse", "a", "b", 0),
       unknown("PreToolUse->plugin:server:mcp_tool", "y", "PreToolUse", "c"),
@@ -141,6 +152,7 @@ describe("checkHookPlaceholders", () => {
       e: "${cwd.}",
       literal: ["${}", "${ tool_name }", "${a-b}", "${.cwd}", "${1}", "${cwd[0]}", "${abc", "${cwd:-x}"],
     };
+
     expect(check("PreToolUse", undefined, input)).toEqual([
       unknown("PreToolUse->plugin:server:mcp_tool", "CLAUDE_PLUGIN_ROOT", "PreToolUse", "a"),
       unknown("PreToolUse->plugin:server:mcp_tool", "user_config.token", "PreToolUse", "b"),
@@ -152,16 +164,22 @@ describe("checkHookPlaceholders", () => {
 
   it("skips unknown events, other hook types, invalid mcp_tool hooks and malformed shapes", () => {
     const bad = { k: "${abc}" };
+
     expect(check("NotAnEvent", undefined, bad)).toEqual([]);
     expect(check("constructor", undefined, bad)).toEqual([]);
+
     expect(checkHookPlaceholders(template("PreToolUse", undefined, { type: "command", command: "${abc}" })))
       .toEqual({ issues: [] });
+
     expect(checkHookPlaceholders(template("PreToolUse", undefined, mcp(bad, 5)))).toEqual({ issues: [] });
     expect(checkHookPlaceholders(template("PreToolUse", undefined, mcp(bad, "s", "")))).toEqual({ issues: [] });
     expect(checkHookPlaceholders(template("PreToolUse", undefined, mcp("${abc}")))).toEqual({ issues: [] });
     expect(checkHookPlaceholders({ hooks: { PreToolUse: ["x", null, { hooks: "x" }] } })).toEqual({ issues: [] });
     expect(checkHookPlaceholders({ hooks: { PreToolUse: "x" } })).toEqual({ issues: [] });
     expect(checkHookPlaceholders({ hooks: "x" })).toEqual({ issues: [] });
-    for (const value of [null, [], "x", 1]) expect(checkHookPlaceholders(value)).toEqual({ issues: [] });
+
+    for (const value of [null, [], "x", 1]) {
+      expect(checkHookPlaceholders(value)).toEqual({ issues: [] });
+    }
   });
 });

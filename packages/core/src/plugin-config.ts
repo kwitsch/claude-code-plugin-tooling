@@ -6,8 +6,8 @@ export interface PluginConfig {
   readonly manifest?: Partial<PluginManifest>;
   readonly assets?: string;
   readonly scripts?: {
-    readonly bin?: readonly string[];
-    readonly skills?: Readonly<Record<string, readonly string[]>>;
+    readonly bin?: ReadonlyArray<string>;
+    readonly skills?: Readonly<Record<string, ReadonlyArray<string>>>;
   };
   /** Shared bundles: output folder relative to outDir -> bundle source (.ts/.mts) relative to the project root. */
   readonly bundles?: Readonly<Record<string, string>>;

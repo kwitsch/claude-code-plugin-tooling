@@ -1,25 +1,50 @@
+/* oxlint-disable landmines/max-exports-per-module -- the package entry point re-exports the whole public API */
 export type { BuildEntry } from "./build-entry.js";
+
 export { bundleEntries } from "./bundle-entries.js";
+
 export type { BundleEntriesResult, FileCopy } from "./bundle-entries.js";
+
 export { renderHookInputTypes } from "./hook-input-types.js";
+
 export type { HookInputTypesResult } from "./hook-input-types.js";
+
 export { checkHookPlaceholders } from "./hook-placeholders.js";
+
 export type { HookPlaceholdersResult } from "./hook-placeholders.js";
+
 export { renderHooksTemplate } from "./hooks-template.js";
+
 export type { HooksTemplateResult } from "./hooks-template.js";
+
 export { ISSUE_CODES } from "./issue.js";
+
 export type { Issue, IssueCode, IssueSeverity } from "./issue.js";
+
 export { pluginManifest } from "./map-manifest.js";
+
 export type { ManifestResult } from "./map-manifest.js";
+
 export { renderMcpTemplate } from "./mcp-template.js";
+
 export type { McpTemplateResult } from "./mcp-template.js";
+
 export { checkMod, isRelativeSpecifier } from "./mod-check.js";
+
 export type { ModCheckResult } from "./mod-check.js";
+
 export type { PackageAuthor, PackageJson, PackageRepository } from "./package-json.js";
+
 export type { PluginConfig } from "./plugin-config.js";
+
 export type { PluginAuthor, PluginDependency, PluginManifest } from "./plugin-manifest.js";
+
 export { scriptEntries } from "./script-entries.js";
+
 export type { ScriptEntriesResult } from "./script-entries.js";
+
 export { validateLayout } from "./validate-layout.js";
+
 export type { LayoutInput } from "./validate-layout.js";
+
 export { validateManifest } from "./validate-manifest.js";

@@ -1,3 +1,3 @@
-export function markerContent(label: string, input: string): string {
+export function markerContent(label: string, input: string) {
   return `${label}\n${input}`;
 }

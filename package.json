@@ -19,9 +19,11 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.0.3",
+    "@cloudflare/oxlint-config": "0.2.0",
     "@interfere/landmines": "^0.4.0",
     "dprint": "0.65.0",
-    "oxlint": "1.95.0"
+    "oxlint": "1.95.0",
+    "tsrs": "7.1.0-beta.tsrs2"
   },
   "packageManager": "pnpm@12.25.1",
   "devEngines": {

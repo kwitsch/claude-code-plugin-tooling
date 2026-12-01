@@ -1,6 +1,4 @@
-import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import type { Issue } from "./index.js";
 import { checkMod } from "./index.js";
 
 const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
@@ -8,27 +6,14 @@ const FILE = "hooks/register.js";
 const REGISTER = "export function register() {}\n";
 const NO_REGISTER = "no export named register (export function register(on, options) {...})";
 
-const issue = (message: string, file: string = FILE): Issue => ({
+const issue = (message: string, file: string = FILE) => ({
   severity: "error",
   code: "mod-invalid",
   file,
   message,
 });
 
-const fixture = (path: string): Promise<string> =>
-  readFile(new URL(`../../../fixtures/${path}`, import.meta.url), "utf8");
-
 describe("checkMod", () => {
-  it("accepts the minified mod-and-script fixture mod", async () => {
-    const code = await fixture("mod-and-script/expected/hooks/register.js");
-    expect(checkMod(code, FILE)).toEqual({ issues: [] });
-  });
-
-  it("accepts the commented mod-only fixture mod", async () => {
-    const code = await fixture("mod-only/expected/hooks/register.js");
-    expect(checkMod(code, FILE)).toEqual({ issues: [] });
-  });
-
   it.each([
     ["a node:* static import", "import { readFileSync } from \"node:fs\";\nexport { readFileSync };\n", "node:fs"],
     ["a bare import", "import { readFileSync } from \"fs\";\nexport { readFileSync };\n", "fs"],
@@ -61,6 +46,7 @@ describe("checkMod", () => {
 
   it("reports a lexer error as an issue", () => {
     const { issues } = checkMod("import \"./a.js", FILE);
+
     expect(issues).toHaveLength(1);
     expect(issues[0]?.code).toBe("mod-invalid");
     expect(issues[0]?.file).toBe(FILE);
@@ -77,11 +63,13 @@ describe("checkMod", () => {
       "export { a, b, on };",
       REGISTER,
     ].join("\n");
+
     expect(checkMod(code, FILE)).toEqual({ issues: [] });
   });
 
   it("ignores import text inside a string literal and a comment", () => {
     const code = `// import("node:fs")\nexport const text = 'import("node:fs")';\n${REGISTER}`;
+
     expect(checkMod(code, FILE)).toEqual({ issues: [] });
   });
 

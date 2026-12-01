@@ -17,54 +17,74 @@ export interface FinalCheckOptions {
 
 const VALIDATE_TIMEOUT_MS = 30_000;
 
-function validateError(headline: string, output: readonly string[]): Error {
+function validateError(headline: string, output: ReadonlyArray<string>) {
   const details = [...output, "set validate: false to skip the Claude CLI check"].map((line) => `    ${line}`);
+
   return new Error(`${formatProblems([headline])}\n${details.join("\n")}`);
 }
 
-function report(issues: readonly Issue[], strict: boolean, logger: Pick<Logger, "warn">): void {
+function report(issues: ReadonlyArray<Issue>, strict: boolean, logger: Pick<Logger, "warn">) {
   if (!strict) {
     for (const issue of issues) {
-      if (issue.severity === "warning") logger.warn(issueLine(issue, issue.code.length));
+      if (issue.severity === "warning") {
+        logger.warn(issueLine(issue, issue.code.length));
+      }
     }
   }
+
   const fatal = strict ? issues : issues.filter((issue) => issue.severity === "error");
+
   if (fatal.length > 0) {
     const width = Math.max(...fatal.map((issue) => issue.code.length));
+
     throw new Error(formatProblems(fatal.map((issue) => issueLine(issue, width))));
   }
 }
 
-async function runValidate(outDir: string, validate: true | "auto", logger: Pick<Logger, "info">): Promise<void> {
+async function runValidate(outDir: string, validate: true | "auto", logger: Pick<Logger, "info">) {
   const run = promisify(execFile)("claude", ["plugin", "validate", "--strict", outDir], {
     timeout: VALIDATE_TIMEOUT_MS,
   });
+
   run.child.stdin?.end();
+
   try {
     await run;
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    const { code, stdout = "", stderr = "", killed, signal } = error as NodeJS.ErrnoException & {
+    if (!(error instanceof Error)) {
+      throw error;
+    }
+
+    const { code, stdout = "", stderr = "", killed, signal } = error as Omit<NodeJS.ErrnoException, "code"> & {
+      code?: number | string;
       stdout?: string;
       stderr?: string;
       killed?: boolean;
       signal?: string;
     };
+
     if (code === "ENOENT") {
       if (validate === "auto") {
         logger.info("[claude-code] claude not found on PATH; skipping claude plugin validate");
+
         return;
       }
+
       throw validateError("error  claude not found on PATH; validate: true requires the Claude Code CLI", []);
     }
+
     const output = `${stdout}\n${stderr}`.split("\n").filter((line) => line.trim() !== "");
+
     if (typeof code === "number") {
       throw validateError(`error  claude plugin validate --strict exited with code ${code}`, output);
     }
+
     if (killed || signal) {
       const reason = killed ? `timed out after ${VALIDATE_TIMEOUT_MS / 1000} s` : `terminated by ${signal}`;
+
       throw validateError(`error  claude plugin validate --strict did not finish (${reason})`, output);
     }
+
     throw error;
   }
 }
@@ -75,16 +95,24 @@ export async function finalCheck(
   logger: Pick<Logger, "info" | "warn">,
 ): Promise<void> {
   const { outDir, strict, validate } = options;
+
   await Promise.all(
     project.entries.filter((entry) => entry.kind === "script").map((entry) =>
       chmod(join(outDir, entry.output), 0o755).catch((error: unknown) => {
-        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+          throw error;
+        }
       })
     ),
   );
+
   if (project.manifest !== undefined) {
     report(await validateLayout({ outDir, manifest: project.manifest, entries: project.entries }), strict, logger);
   }
-  if (validate === false) return;
+
+  if (validate === false) {
+    return;
+  }
+
   await runValidate(outDir, validate, logger);
 }
