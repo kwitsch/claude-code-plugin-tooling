@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.2.2
+
+### Patch Changes
+
+- 923d3f6: Inline the testing kit on Windows, where the inline pattern never matched because it kept backslashes while Vite module ids use forward slashes.
+
 ## 0.2.1
 
 ### Patch Changes
