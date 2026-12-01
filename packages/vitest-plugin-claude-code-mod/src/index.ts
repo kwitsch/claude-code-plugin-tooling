@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Plugin, UserConfig } from "vite";
 import type {} from "vitest/config";
+import { inlinePattern } from "./inline-pattern.js";
 import type { ProvidedOptions } from "./provided.js";
 import { PROVIDED_KEY } from "./provided.js";
 
@@ -124,7 +125,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
           provide: { [PROVIDED_KEY]: provided },
           server: {
             deps: {
-              inline: [new RegExp(`^${dirname(TESTING_ENTRY).replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}/`)],
+              inline: [inlinePattern(dirname(TESTING_ENTRY))],
             },
           },
         },
