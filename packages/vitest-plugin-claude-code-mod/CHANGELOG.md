@@ -1,5 +1,13 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.2.1
+
+### Patch Changes
+
+- 084f060: Internal cleanups from a stricter lint config. A `package.json` that is not a JSON object now fails with a "cannot read" error, a RegExp leaf in a mod test matcher matches only primitives, and `test()` throws at registration when its body is missing.
+- Updated dependencies [084f060]
+  - @kwitsch/claude-code-plugin-core@0.7.1
+
 ## 0.2.0
 
 ### Minor Changes
