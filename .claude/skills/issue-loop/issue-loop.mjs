@@ -11,7 +11,9 @@ const SKIP_LABEL = "help wanted";
 
 /** The `## Relations` lines of an issue body, as written by the file-issue skill. Prose elsewhere never blocks. */
 export function parseRelations(body, owner, name) {
-  const section = (body ?? "").split(/^#{2,3} /m).find((s) => /^Relations[ \t]*(\r?\n|$)/.test(s)) ?? "";
+  const section =
+    (body ?? "").replace(/<!--[\s\S]*?-->/g, "").split(/^#{2,3} /m).find((s) => /^Relations[ \t]*(\r?\n|$)/.test(s))
+      ?? "";
   const numbers = (text) => {
     const refs = new Set();
     for (const m of text.matchAll(/(?<![\w/&])#(\d+)\b/g)) refs.add(Number(m[1]));
@@ -250,6 +252,8 @@ function selftest() {
     "### Problem\n\nx\n\n### Relations\n\n- Originating PR: #5\n- Depends on: #6\n\n### Notes\n\n- Depends on: #7";
   assert.deepEqual(parseRelations(form, "o", "r"), { originPrs: [5], originBranch: null, dependsOn: [6] });
   assert.deepEqual(parseRelations("### Relations\n\n_No response_", "o", "r").dependsOn, []);
+  const hint = "## Relations\n\n<!-- hint:\n- Originating PR: #9\n- Depends on: #8\n-->\n- Depends on: #3";
+  assert.deepEqual(parseRelations(hint, "o", "r"), { originPrs: [], originBranch: null, dependsOn: [3] });
   assert.deepEqual(parseRelations("Depends on #31.", "o", "r"), { originPrs: [], originBranch: null, dependsOn: [] });
   const none = { originPrs: [], originBranch: null, dependsOn: [] };
   const rel = (over) => ({ ...none, ...over });
