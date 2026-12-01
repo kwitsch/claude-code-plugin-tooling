@@ -22,7 +22,7 @@ export function checkMod(code: string, file: string): ModCheckResult {
   });
 
   if (!file.endsWith(".js")) {
-    messages.add("file name must end in \"js\"");
+    messages.add("file name must end in \".js\"");
   }
   if (code.startsWith("#!")) {
     messages.add("a mod must not start with a shebang");
