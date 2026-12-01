@@ -7,5 +7,6 @@
 export const inlinePattern: (dir: string) => RegExp = (dir) => {
   const windows = /^(?:[a-z]:|\\\\)/i.test(dir);
   const path = windows ? dir.replaceAll("\\", "/") : dir;
+
   return new RegExp(`^${path.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}/`, windows ? "i" : "");
 };
