@@ -1,8 +1,12 @@
 {
   "name": "@kwitsch/claude-code-plugin-core",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Bundler-neutral core for building Claude Code plugins.",
-  "keywords": ["claude-code", "claude-code-plugin", "plugin-builder"],
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "plugin-builder"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kwitsch/claude-code-plugin-tooling.git",
@@ -10,16 +14,22 @@
   },
   "license": "MIT",
   "type": "module",
-  "exports": { ".": "./dist/index.mjs" },
+  "exports": {
+    ".": "./dist/index.mjs"
+  },
   "types": "./dist/index.d.mts",
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsdown",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "es-module-lexer": "catalog:"
+    "oxc-parser": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -27,6 +37,10 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "engines": { "node": ">=26" },
-  "publishConfig": { "access": "public" }
+  "engines": {
+    "node": ">=26"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
