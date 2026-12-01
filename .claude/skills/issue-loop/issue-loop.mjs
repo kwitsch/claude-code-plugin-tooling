@@ -21,7 +21,7 @@ export function parseRelations(body, owner, name) {
     for (const m of text.matchAll(url)) refs.add(Number(m[1]));
     return [...refs];
   };
-  const line = (key) => section.match(new RegExp(`^\\s*[-*]?\\s*${key}:\\s*(.+)$`, "im"))?.[1].trim() ?? "";
+  const line = (key) => section.match(new RegExp(`^[ \\t]*[-*]?[ \\t]*${key}:[ \\t]*(.+)$`, "im"))?.[1].trim() ?? "";
   return {
     originPrs: numbers(line("Originating PR")),
     originBranch: line("Originating branch").replaceAll("`", "") || null,
@@ -307,6 +307,8 @@ function selftest() {
     "### Problem\n\nx\n\n### Relations\n\n- Originating PR: #5\n- Depends on: #6\n\n### Notes\n\n- Depends on: #7";
   assert.deepEqual(parseRelations(form, "o", "r"), { originPrs: [5], originBranch: null, dependsOn: [6] });
   assert.deepEqual(parseRelations("### Relations\n\n_No response_", "o", "r").dependsOn, []);
+  const empty = "## Relations\n\n- Originating PR:\n- Originating branch:\n- Depends on: #5";
+  assert.deepEqual(parseRelations(empty, "o", "r"), { originPrs: [], originBranch: null, dependsOn: [5] });
   const hint = "## Relations\n\n<!-- hint:\n- Originating PR: #9\n- Depends on: #8\n-->\n- Depends on: #3";
   assert.deepEqual(parseRelations(hint, "o", "r"), { originPrs: [], originBranch: null, dependsOn: [3] });
   assert.deepEqual(parseRelations("Depends on #31.", "o", "r"), { originPrs: [], originBranch: null, dependsOn: [] });
