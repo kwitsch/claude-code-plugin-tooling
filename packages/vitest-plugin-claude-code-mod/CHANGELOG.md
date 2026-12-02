@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.5.0
+
+### Minor Changes
+
+- 5083b8e: Add the `portable` option, which warns with file and line when a test uses an expect matcher that is not among the eight the official kit documents (`"error"` fails the test).
+
 ## 0.4.0
 
 ### Minor Changes
