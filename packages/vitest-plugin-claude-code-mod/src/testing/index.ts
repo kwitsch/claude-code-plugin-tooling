@@ -1,11 +1,22 @@
 /* oxlint-disable landmines/max-exports-per-module -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
 import { pathToFileURL } from "node:url";
-import { expect, inject } from "vitest";
+import { expect as vitestExpect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
 import type { Body, TestFn, TestOptions, Tier } from "./kit.js";
 import { createKit } from "./kit.js";
+import { portableExpect } from "./portable.js";
 
-export { describe, expect } from "vitest";
+export { describe } from "vitest";
+
+const portable = inject(PROVIDED_KEY)?.portable ?? false;
+
+/** Vitest's own `expect`; with the plugin's `portable` option it also reports matchers not among the eight the official kit documents. */
+export const expect: typeof vitestExpect = portable === false
+  ? vitestExpect
+  : portableExpect(vitestExpect, portable, (message) => {
+    // oxlint-disable-next-line no-console -- portable mode reports through the test's console by design
+    console.warn(message);
+  });
 
 export type { ProvidedOptions } from "../provided.js";
 
@@ -41,7 +52,7 @@ export const tier: (name: Tier) => void = (name) => {
     throw new Error(`tier: unknown tier "${String(name)}"`);
   }
 
-  current = { tier: name, file: expect.getState().testPath };
+  current = { tier: name, file: vitestExpect.getState().testPath };
 };
 
 /**
@@ -62,7 +73,7 @@ export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
     modules: provided.mods.map((p) => pathToFileURL(p)),
     plugin: provided.plugin,
     options: { ...provided.userConfig },
-    tier: current?.file === expect.getState().testPath ? (current?.tier ?? "user") : "user",
+    tier: current?.file === vitestExpect.getState().testPath ? (current?.tier ?? "user") : "user",
   });
 
   if (typeof a === "function") {

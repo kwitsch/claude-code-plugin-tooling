@@ -1,0 +1,317 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Writable } from "node:stream";
+import type { ExpectStatic } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createVitest } from "vitest/node";
+import type { ClaudeCodeModOptions } from "../index.js";
+import { claudeCodeMod } from "../index.js";
+import { locate, OFFICIAL_MATCHERS, portableExpect } from "./portable.js";
+
+const EIGHT = ["toBe", "toEqual", "toMatch", "toMatchObject", "toContain", "toBeDefined", "toBeUndefined", "toThrow"];
+
+const WORDING = "not among the eight matchers the official kit documents";
+
+const OFFICIAL_CALLS: ReadonlyArray<readonly [string, (e: ExpectStatic) => void]> = [
+  ["toBe", (e) => {
+    e(1).toBe(1);
+  }],
+  ["toEqual", (e) => {
+    e({ a: 1 }).toEqual({ a: 1 });
+  }],
+  ["toMatch", (e) => {
+    e("abc").toMatch("b");
+  }],
+  ["toMatchObject", (e) => {
+    e({ a: 1, b: 2 }).toMatchObject({ a: 1 });
+  }],
+  ["toContain", (e) => {
+    e([1]).toContain(1);
+  }],
+  ["toBeDefined", (e) => {
+    e(1).toBeDefined();
+  }],
+  ["toBeUndefined", (e) => {
+    e(undefined).toBeUndefined();
+  }],
+  ["toThrow", (e) => {
+    e(() => {
+      throw new Error("x");
+    }).toThrow();
+  }],
+];
+
+const setup = (mode: true | "error" = true) => {
+  const warn = vi.fn<(message: string) => void>();
+
+  return { warn, check: portableExpect(expect, mode, warn) };
+};
+
+describe("OFFICIAL_MATCHERS", () => {
+  it("is exactly the eight matchers the official kit documents", () => {
+    expect([...OFFICIAL_MATCHERS]).toEqual(EIGHT);
+  });
+});
+
+describe("portableExpect", () => {
+  it.each(OFFICIAL_CALLS)("stays silent for %s", (_name, call) => {
+    const { warn, check } = setup();
+
+    call(check);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each(["toHaveLength", "toBeGreaterThan"])("warns once with matcher, file and line for %s", (name) => {
+    const { warn, check } = setup();
+
+    if (name === "toHaveLength") {
+      check([1, 2]).toHaveLength(2);
+    } else {
+      check(2).toBeGreaterThan(1);
+    }
+
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    const message = String(warn.mock.calls[0]?.[0]);
+
+    expect(message).toContain(`${name}()`);
+    expect(message).toMatch(/portable\.test\.ts:\d+: /);
+    expect(message).toContain("portable");
+    expect(message).toContain(WORDING);
+    expect(message).toContain(EIGHT.join(", "));
+  });
+
+  it("still runs the matcher, so a real failure is not hidden", () => {
+    const { warn, check } = setup();
+
+    expect(() => check([1]).toHaveLength(2)).toThrow("to have a length of 2");
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts the modifiers and the asymmetric matchers without a warning", async () => {
+    const { warn, check } = setup();
+
+    check(1).not.toBe(2);
+
+    await check(Promise.resolve(1)).resolves.toBe(1);
+
+    await check(Promise.reject(new Error("x"))).rejects.toThrow("x");
+
+    check(1).toEqual(check.any(Number));
+
+    check({ a: 1 }).toEqual(check.objectContaining({ a: 1 }));
+
+    expect(typeof check.getState().testPath).toBe("string");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("does not let a modifier hide an unofficial matcher", () => {
+    const { warn, check } = setup();
+
+    check([1]).not.toHaveLength(2);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("toHaveLength()");
+  });
+
+  it("throws under error mode with matcher and location, and stays silent for the eight", () => {
+    const { warn, check } = setup("error");
+
+    for (const [, call] of OFFICIAL_CALLS) {
+      call(check);
+    }
+
+    expect(() => check([1]).toHaveLength(1)).toThrow(/portable\.test\.ts:\d+: portable: toHaveLength\(\)/);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("warns once per call site and matcher", () => {
+    const { warn, check } = setup();
+
+    for (let index = 0; index < 3; index += 1) {
+      check([1]).toHaveLength(1);
+    }
+
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    check([1]).toHaveLength(1);
+
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+interface PortableRun {
+  readonly state: string | undefined;
+  readonly messages: ReadonlyArray<string>;
+  readonly output: string;
+  readonly line: number;
+}
+
+const CALL = "  expect([1]).toHaveLength(1);";
+
+const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<PortableRun> => {
+  const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-portable-"));
+
+  const source = [
+    "import { expect, test } from \"claude-code/testing\";",
+    "",
+    "test(\"calls an unofficial matcher\", async () => {",
+    CALL,
+    "});",
+    "",
+  ];
+
+  await mkdir(join(dir, "hooks"), { recursive: true });
+
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "portable-run" }));
+
+  await writeFile(join(dir, "hooks/register.js"), "export function register() {}\n");
+
+  await writeFile(join(dir, "mod.test.js"), source.join("\n"));
+
+  let output = "";
+
+  const sink = new Writable({
+    write(_chunk: unknown, _encoding, callback) {
+      callback();
+    },
+  });
+
+  const exitCode = process.exitCode;
+
+  const vitest = await createVitest(
+    {
+      root: dir,
+      config: false,
+      watch: false,
+      include: ["mod.test.js"],
+      reporters: [{
+        onUserConsoleLog(log: { readonly content: string }) {
+          output += log.content;
+        },
+      }],
+    },
+    { root: dir, plugins: [claudeCodeMod({ mod: "hooks/register.js", ...extra })] },
+    { stdout: sink, stderr: sink },
+  );
+
+  try {
+    const { testModules } = await vitest.start();
+
+    const tests = [...(testModules[0]?.children.allTests() ?? [])];
+    const result = tests.length === 1 ? tests[0]?.result() : undefined;
+
+    return {
+      state: result?.state,
+      messages: result?.state === "failed" ? result.errors.map((error) => error.message) : [],
+      output,
+      line: source.indexOf(CALL) + 1,
+    };
+  } finally {
+    await vitest.close();
+
+    process.exitCode = exitCode;
+
+    await rm(dir, { recursive: true, force: true });
+  }
+};
+
+describe("portable mode in a real Vitest run", () => {
+  const runs = new Map<string, PortableRun>();
+
+  beforeAll(async () => {
+    runs.set("warn", await runPortable({ portable: true }));
+
+    runs.set("error", await runPortable({ portable: "error" }));
+
+    runs.set("off", await runPortable({}));
+  }, 120_000);
+
+  it("warns with the matcher, the file and the exact source line under portable: true", () => {
+    const run = runs.get("warn");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toContain("toHaveLength()");
+    expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: `));
+  });
+
+  it("fails the test with the same location under portable: \"error\"", () => {
+    const run = runs.get("error");
+
+    expect(run?.state).toBe("failed");
+
+    expect(run?.messages.join("\n")).toMatch(
+      new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: toHaveLength\(\)`),
+    );
+  });
+
+  it("leaves expect untouched and prints nothing without portable", () => {
+    const run = runs.get("off");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toBe("");
+  });
+});
+
+describe("README", () => {
+  it("documents portable mode and keeps the deviation bullet in line with OFFICIAL_MATCHERS", async () => {
+    const readme = await readFile(new URL("../../README.md", import.meta.url), "utf8");
+
+    expect(readme).toContain("## Portable mode");
+    expect(readme).toContain("](#portable-mode)");
+    expect(readme).toContain(WORDING);
+
+    for (const name of OFFICIAL_MATCHERS) {
+      expect(readme).toContain(`\`${name}\``);
+    }
+  });
+});
+
+describe("portable chai chains", () => {
+  it("keeps a chainable method usable as a chain and warns once", () => {
+    const { warn, check } = setup();
+
+    check([1, 2]).to.have.length.above(1);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/portable\.test\.ts:\d+: portable: above\(\)/);
+  });
+
+  it("still throws on every repeated call under error mode", () => {
+    const { check } = setup("error");
+
+    for (let index = 0; index < 2; index += 1) {
+      expect(() => check([1]).toHaveLength(1)).toThrow(/portable: toHaveLength\(\)/);
+    }
+  });
+});
+
+describe("portable stack frames", () => {
+  it("keeps portable.ts out of a failing official matcher's stack", () => {
+    const check = portableExpect(expect, true, () => {});
+
+    let stack = "";
+
+    try {
+      check(1).toBe(2);
+    } catch (error) {
+      stack = error instanceof Error ? String(error.stack) : "";
+    }
+
+    expect(stack).not.toMatch(/testing\/portable\.ts/);
+  });
+
+  it.each([
+    ["a plain path", "    at /a/b.ts:5:3", "/a/b.ts:5"],
+    ["a named frame", "    at fn (/a/b.ts:5:3)", "/a/b.ts:5"],
+    ["a file URL", "    at file:///a/b%20c.ts:5:3", "/a/b c.ts:5"],
+    ["a path with a space", "    at fn (/my mods/x.test.ts:12:1)", "/my mods/x.test.ts:12"],
+    ["parentheses in an anonymous frame", "    at /p (copy)/x.test.ts:5:3", "/p (copy)/x.test.ts:5"],
+    ["an unmatched frame", "  garbage ", "garbage"],
+    ["a missing frame", undefined, "unknown location"],
+  ])("locates %s", (_name, frame, expected) => {
+    expect(locate(frame)).toBe(expected);
+  });
+});

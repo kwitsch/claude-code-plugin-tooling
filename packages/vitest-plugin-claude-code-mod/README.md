@@ -70,6 +70,7 @@ For type checking, map `claude-code/testing` to the kit's types when no generate
 | `userConfig`    | `userConfig` defaults | The `options` handed to `register`, merged shallowly over the `package.json` defaults. Must be JSON-serializable.                                                                                                          |
 | `alias`         | `true`                | Map the `claude-code/testing` import to this package's kit.                                                                                                                                                                |
 | `strictSandbox` | `true`                | Check the mod's modules against the Claude Code mod sandbox and fail the test that loads a violating module. `false`, or `false` for a single rule (`{ timers: false }`), only warns. See [Sandbox check](#sandbox-check). |
+| `portable`      | `false`               | Warns, with file and line, when a test calls an `expect` matcher that is not among the eight the official kit documents; `"error"` fails the test instead. See [Portable mode](#portable-mode).                            |
 
 Invalid options and an unreadable `package.json`, a missing `name` or a missing mod file stop Vitest with a `claudeCodeMod:` error before any test runs.
 
@@ -118,6 +119,36 @@ A `typeof` guard on a watched global (`typeof process !== "undefined"`) is still
 
 Limits: a declaration of a watched name anywhere in a module (for example a parameter named `fetch`) exempts every use of that name in the module; `globalThis.fetch` and `import x = require()` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
 
+## Portable mode
+
+Tests that must pass under Vitest and under `claude plugin test` should use only the matchers the official kit documents. `portable` finds the others, with file and line:
+
+```ts
+// vitest.config.ts
+import claudeCodeMod from "@kwitsch/vitest-plugin-claude-code-mod";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [claudeCodeMod({ mod: "./src/hooks/register.ts", portable: true })],
+});
+```
+
+A test that calls `expect(list).toHaveLength(1)` then logs a warning and still runs the matcher:
+
+```text
+/home/me/my-mod/src/hooks/register.test.ts:12: portable: toHaveLength() is not among the eight matchers the official kit documents (toBe, toEqual, toMatch, toMatchObject, toContain, toBeDefined, toBeUndefined, toThrow)
+```
+
+`portable: "error"` throws the same message instead, so the test fails and CI can gate on it. A call site in a loop warns once per matcher.
+
+Rules:
+
+- Only calls through the `expect` of `claude-code/testing` are checked. `expect.soft`, `expect.poll` and tests that import `expect` from `"vitest"` are not checked.
+- `.not`, `.resolves`, `.rejects`, `expect.any` and `expect.objectContaining` are accepted, as `claude plugin test` accepts them; `.not.toHaveLength` is still reported.
+- `vi.*` is not flagged directly. Its assertions, such as `toHaveBeenCalled`, are, and a test file that imports `vitest` fails to load under `claude plugin test`.
+- Inline snapshots (`toMatchInlineSnapshot`) are not supported in portable mode: the wrapper adds stack frames, so Vitest cannot find the call site to write the snapshot to.
+- The eight are what the official kit documents, not a runtime limit: `claude plugin test` currently also runs others, such as `toHaveLength`, but that wider set is undocumented and may change.
+
 ## Kit
 
 `claude-code/testing` exports `test`, `mock`, `expect`, `describe` and `tier`:
@@ -152,7 +183,7 @@ export default defineConfig({
 
 ## Deviations from the official kit
 
-- Assertions come from Vitest's `expect`, so every Vitest matcher works here; `claude plugin test` documents `toBe`, `toEqual`, `toMatch`, `toMatchObject`, `toContain`, `toBeDefined`, `toBeUndefined` and `toThrow`. Stick to those for tests that must pass under both.
+- Assertions come from Vitest's `expect`, so every Vitest matcher works here; `claude plugin test` documents `toBe`, `toEqual`, `toMatch`, `toMatchObject`, `toContain`, `toBeDefined`, `toBeUndefined` and `toThrow`. Stick to those for tests that must pass under both, and set `portable` to find the others (see [Portable mode](#portable-mode)).
 - Not implemented: `$.classic.*` beyond plain event dispatch, `plugin.register` refusals, `engine.create`, `on("!x")` patterns, minting `tool_use_id` and `/clear` (so `$.state` lives exactly as long as a test).
 - `$.store` is a mods API call answered by stubs or `mock.store`; it is not machine-wide.
 - Budgets apply to the mod's hooks and `.catch` handlers. The test's own stubs and streaming hooks (`turn.step`, `process.spawn`) run without a budget (`next.budget` reports `ms` 0 and `remainingMs` `Infinity` there).
