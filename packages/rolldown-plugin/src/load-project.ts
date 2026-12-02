@@ -8,6 +8,7 @@ import type {
 } from "@kwitsch/claude-code-plugin-core";
 import {
   bundleEntries,
+  checkHookTypesPath,
   pluginManifest,
   renderHookInputTypes,
   renderHooksTemplate,
@@ -16,7 +17,7 @@ import {
   validateManifest,
 } from "@kwitsch/claude-code-plugin-core";
 import { access, readdir, readFile, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 
 export interface ProjectOptions extends PluginConfig {
   readonly root?: string;
@@ -146,16 +147,10 @@ async function checkHookTypes(
 ) {
   const dir = dirname(templatePath);
   const target = resolve(dir, hookTypes);
-  const rel = relative(dir, target);
+  const [invalid] = checkHookTypesPath(dir, hookTypes).issues;
 
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
-    issues.push({
-      severity: "error",
-      code: "path-invalid",
-      message: `"hookTypes" must stay inside the template directory: "${hookTypes}"`,
-      path: ["hookTypes"],
-      file,
-    });
+  if (invalid) {
+    issues.push({ ...invalid, file });
 
     return;
   }

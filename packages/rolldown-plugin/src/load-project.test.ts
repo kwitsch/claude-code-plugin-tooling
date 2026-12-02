@@ -759,6 +759,31 @@ describe("loadProject hook input types", () => {
     }]);
   });
 
+  it("accepts a hookTypes file whose name starts with two dots", async () => {
+    const root = await project({
+      "package.json": pkg(),
+      "config/hooks.json": template("..types.d.ts", VALID),
+      "config/..types.d.ts": SOURCE,
+    });
+
+    const result = await loadProject({ root, hooksTemplate: "config/hooks.json" });
+
+    expect(result.issues).toEqual([]);
+  });
+
+  it("rejects an absolute hookTypes path as template-invalid", async () => {
+    const root = await project({
+      "package.json": pkg(),
+      "x.d.ts": SOURCE,
+    });
+
+    await writeFile(join(root, "hooks.template.json"), template(join(root, "x.d.ts"), VALID));
+
+    const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
+    expect(result.issues.map((issue) => issue.code)).toEqual(["template-invalid"]);
+  });
+
   it("reports a missing file as hook-types-stale", async () => {
     const root = await project({
       "package.json": pkg(),
