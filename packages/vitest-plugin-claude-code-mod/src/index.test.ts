@@ -142,6 +142,44 @@ describe("claudeCodeMod", () => {
     );
   });
 
+  it.each<{ portable: unknown }>([
+    { portable: "yes" },
+    { portable: 1 },
+    { portable: null },
+    { portable: "warn" },
+  ])("rejects the portable $portable", ({ portable }) => {
+    expect(() => {
+      // @ts-expect-error the input is invalid on purpose
+      return claudeCodeMod({ mod: "m.js", portable });
+    }).toThrow(
+      "claudeCodeMod: portable must be a boolean or \"error\"",
+    );
+  });
+
+  it.each<{ portable: ClaudeCodeModOptions["portable"] }>([
+    { portable: true },
+    { portable: false },
+    { portable: "error" },
+  ])("accepts the portable $portable", ({ portable }) => {
+    expect(() => claudeCodeMod({ mod: "m.js", portable })).not.toThrow();
+  });
+
+  it("provides portable false by default, the given value otherwise, and never as a userConfig entry", async () => {
+    await writeProject({ name: "my-mod" });
+
+    const byDefault = await runConfig(claudeCodeMod({ mod: "hooks/register.js" }));
+
+    const strict = await runConfig(claudeCodeMod({ mod: "hooks/register.js", portable: "error" }));
+
+    // oxlint-disable-next-line unicorn/prefer-structured-clone -- the JSON round trip is the test: the value must survive what crosses to the workers
+    const overTheWire: unknown = JSON.parse(JSON.stringify(strict));
+
+    expect(byDefault).toHaveProperty("test.provide.claudeCodeMod.portable", false);
+    expect(strict).toHaveProperty("test.provide.claudeCodeMod.portable", "error");
+    expect(strict).not.toHaveProperty("test.provide.claudeCodeMod.userConfig.portable");
+    expect(overTheWire).toHaveProperty("test.provide.claudeCodeMod.portable", "error");
+  });
+
   it("fails when package.json cannot be read", async () => {
     await expect(runConfig(claudeCodeMod({ mod: "m.js" }))).rejects.toThrow(
       new RegExp(`^claudeCodeMod: cannot read ${escapeRegExp(join(root, "package.json"))}: `),

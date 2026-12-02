@@ -10,6 +10,8 @@ export interface ProvidedOptions {
   readonly mods: ReadonlyArray<string>;
   /** The `options` every `register(on, options)` gets. */
   readonly userConfig: Readonly<Record<string, unknown>>;
+  /** Whether the kit's expect reports matchers not among the eight the official kit documents (true) or fails on them ("error"). */
+  readonly portable: boolean | "error";
 }
 
 declare module "vitest" {
