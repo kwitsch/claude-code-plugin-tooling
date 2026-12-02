@@ -29,7 +29,7 @@ export { renderMcpTemplate } from "./mcp-template.js";
 
 export type { McpTemplateResult } from "./mcp-template.js";
 
-export { checkMod, isRelativeSpecifier } from "./mod-check.js";
+export { checkMod, freeNames, isRelativeSpecifier } from "./mod-check.js";
 
 export type { ModCheckOptions, ModCheckResult, ModIssue, ModRule } from "./mod-check.js";
 

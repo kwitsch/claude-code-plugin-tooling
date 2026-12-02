@@ -391,6 +391,10 @@ const enter = (node: AstNode, scope: Scope): Scope => {
       bindPattern(node["id"], inner, 0);
     }
 
+    if (node.type === "FunctionDeclaration" || node.type === "FunctionExpression") {
+      bind(inner, "arguments", 0);
+    }
+
     if (FUNCTION_NODES.has(node.type)) {
       for (const param of listOf(node["params"])) {
         bindPattern(param, inner, 0);
@@ -448,7 +452,11 @@ const qualifiedUse = (reference: AstNode, scope: Scope): Use | undefined => {
   return member === undefined ? undefined : { node: head, name: member, via: "globalThis", scope };
 };
 
-const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<Use> => {
+const collectUses = (
+  program: AstNode,
+  imported: ReadonlyArray<string>,
+  watch: (name: string) => boolean,
+): Array<Use> => {
   const root = newScope(undefined, true);
 
   for (const name of imported) {
@@ -518,7 +526,7 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
           childScope(node, key, scope, inner),
           child.type === "Identifier"
           && typeof name === "string"
-          && WATCHED.has(name)
+          && watch(name)
           && isReference(node, key),
         ]);
       }
@@ -667,7 +675,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
       staticImport.entries.filter((entry) => !entry.isType).map((entry) => entry.localName.value)
     );
 
-    for (const use of collectUses(parserResult.program, imported)) {
+    for (const use of collectUses(parserResult.program, imported, (name) => WATCHED.has(name))) {
       const rule = WATCHED.get(use.name);
 
       if (rule !== undefined && !isBound(use.scope, use.via, use.hoisted === true ? Infinity : use.node.start)) {
@@ -697,4 +705,32 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
   }
 
   return result();
+}
+
+/**
+ * The names a script reads or writes without binding them itself, for example the variables a function's source closes over.
+ *
+ * @param code - JavaScript source, parsed as a module.
+ * @returns Each unbound name once, in source order; `undefined` when the source does not parse or exceeds the parser's size or nesting limits.
+ */
+export function freeNames(code: string): ReadonlyArray<string> | undefined {
+  if (code.length > MAX_SOURCE_LENGTH || nestsTooDeep(code)) {
+    return undefined;
+  }
+
+  const { program, errors } = parseSync("free-names.js", code, { sourceType: "module" });
+
+  if (errors.length > 0 || !isNode(program)) {
+    return undefined;
+  }
+
+  const names = new Set<string>();
+
+  for (const use of collectUses(program, [], () => true)) {
+    if (use.via === use.name && !isBound(use.scope, use.name, Infinity)) {
+      names.add(use.name);
+    }
+  }
+
+  return [...names];
 }

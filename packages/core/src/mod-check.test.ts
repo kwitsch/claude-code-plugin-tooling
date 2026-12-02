@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModRule } from "./index.js";
-import { bundlesModImport, checkMod, MOD_NEVER_BUNDLE } from "./index.js";
+import { bundlesModImport, checkMod, freeNames, MOD_NEVER_BUNDLE } from "./index.js";
 
 const ALLOWED = "a mod may import only relative paths, \"claude-code\" and its subpaths";
 const FILE = "hooks/register.js";
@@ -743,5 +743,44 @@ describe("bundlesModImport", () => {
     "./x.js",
   ])("is false for %s", (specifier) => {
     expect(bundlesModImport(specifier)).toBe(false);
+  });
+});
+
+describe("freeNames", () => {
+  it.each<readonly [string, string]>([
+    ["arguments of a non-arrow function", "(function () { return arguments.length; })"],
+    ["a labelled break", "a: for (;;) { break a; }"],
+    ["a labelled continue", "a: for (;;) { continue a; }"],
+    ["object and method keys", "({ a: 1, b() {} })"],
+    ["a destructuring key", "const { a: b } = {}; b;"],
+    ["a named function expression", "(function f() { return f; })"],
+    ["a catch parameter", "try {} catch (e) { e; }"],
+    [
+      "params, locals and nested-function locals",
+      "(function (a, { b }, ...c) { let d = a; function inner(e) { const f = e; return f + b + c + d; } return inner; })",
+    ],
+    ["a use before a local let", "(() => { x; let x = 1; })"],
+  ])("returns no names for %s", (_name, code) => {
+    expect(freeNames(code)).toEqual([]);
+  });
+
+  it.each<readonly [string, string, ReadonlyArray<string>]>([
+    ["an assignment target", "(e) => { seen = e; }", ["seen"]],
+    ["an update operand", "() => count++", ["count"]],
+    ["a shorthand property value", "() => ({ flag })", ["flag"]],
+    ["a name from outside an enclosing function", "(function () { return () => x; })", ["x"]],
+    ["arguments in an arrow without an enclosing function", "() => arguments", ["arguments"]],
+    ["a member expression's object", "() => o.p", ["o"]],
+    ["globals, which it does not filter", "() => { globalThis; console; }", ["globalThis", "console"]],
+  ])("returns %s", (_name, code, expected) => {
+    expect(freeNames(code)).toEqual(expected);
+  });
+
+  it("returns undefined for a source that does not parse", () => {
+    expect(freeNames("(")).toBeUndefined();
+  });
+
+  it("returns undefined for a source longer than 65536 UTF-16 code units", () => {
+    expect(freeNames(oversizedSource())).toBeUndefined();
   });
 });
