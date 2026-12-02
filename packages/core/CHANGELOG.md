@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.11.0
+
+### Minor Changes
+
+- 076b706: A mod may import `claude-code/<subpath>`: the build leaves it external and the sandbox check accepts it. Core exports `isNeverBundled`, and the rejection message now names the subpaths.
+
 ## 0.10.1
 
 ### Patch Changes
