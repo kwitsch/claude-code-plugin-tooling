@@ -111,56 +111,79 @@ const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
 const isReference = (parent: AstNode, key: string): boolean =>
   parent["computed"] === true || !(NON_REFERENCE.get(parent.type)?.includes(key) ?? false);
 
-const collectReferences = (node: AstNode, found: Array<AstNode>): void => {
-  for (const [key, child] of childrenOf(node)) {
-    if (isSkipped(child)) {
-      continue;
+const collectReferences = (root: AstNode, found: Array<AstNode>): void => {
+  const stack: Array<readonly [AstNode, boolean]> = [[root, false]];
+
+  for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
+    const [node, isHit] = entry;
+
+    if (isHit) {
+      found.push(node);
     }
 
-    const name = child["name"];
+    const children = childrenOf(node);
 
-    if (child.type === "Identifier" && typeof name === "string" && WATCHED.has(name) && isReference(node, key)) {
-      found.push(child);
-    }
+    for (let i = children.length - 1; i >= 0; i--) {
+      const pair = children[i];
 
-    collectReferences(child, found);
-  }
-};
+      if (pair !== undefined && !isSkipped(pair[1])) {
+        const [key, child] = pair;
+        const name = child["name"];
 
-const collectBindingNames = (node: AstNode, names: Set<string>): void => {
-  const name = node["name"];
-
-  if (node.type === "Identifier" && typeof name === "string") {
-    names.add(name);
-  }
-
-  for (const [key, child] of childrenOf(node)) {
-    const isDefaultValue = node.type === "AssignmentPattern" && key === "right";
-    const isPropertyKey = node.type === "Property" && key === "key";
-
-    if (!isSkipped(child) && !isDefaultValue && !isPropertyKey && key !== "decorators") {
-      collectBindingNames(child, names);
+        stack.push([
+          child,
+          child.type === "Identifier"
+          && typeof name === "string"
+          && WATCHED.has(name)
+          && isReference(node, key),
+        ]);
+      }
     }
   }
 };
 
-const collectDeclarations = (node: AstNode, names: Set<string>): void => {
-  if (AMBIENT.has(node.type) && node["declare"] === true) {
-    return;
+const collectBindingNames = (root: AstNode, names: Set<string>): void => {
+  const stack: Array<AstNode> = [root];
+
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    const name = node["name"];
+
+    if (node.type === "Identifier" && typeof name === "string") {
+      names.add(name);
+    }
+
+    for (const [key, child] of childrenOf(node)) {
+      const isDefaultValue = node.type === "AssignmentPattern" && key === "right";
+      const isPropertyKey = node.type === "Property" && key === "key";
+
+      if (!isSkipped(child) && !isDefaultValue && !isPropertyKey && key !== "decorators") {
+        stack.push(child);
+      }
+    }
   }
+};
 
-  const roots = BINDING_ROOTS.get(node.type) ?? [];
+const collectDeclarations = (root: AstNode, names: Set<string>): void => {
+  const stack: Array<AstNode> = [root];
 
-  for (const [key, child] of childrenOf(node)) {
-    if (isSkipped(child)) {
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (AMBIENT.has(node.type) && node["declare"] === true) {
       continue;
     }
 
-    if (roots.includes(key)) {
-      collectBindingNames(child, names);
-    }
+    const roots = BINDING_ROOTS.get(node.type) ?? [];
 
-    collectDeclarations(child, names);
+    for (const [key, child] of childrenOf(node)) {
+      if (isSkipped(child)) {
+        continue;
+      }
+
+      if (roots.includes(key)) {
+        collectBindingNames(child, names);
+      }
+
+      stack.push(child);
+    }
   }
 };
 
