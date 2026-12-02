@@ -3,9 +3,12 @@ import { checkMod } from "@kwitsch/claude-code-plugin-core";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { Writable } from "node:stream";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { ConfigEnv, Plugin, UserConfig } from "vite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createVitest } from "vitest/node";
+import type { ClaudeCodeModOptions } from "./index.js";
 import claudeCodeModDefault, { claudeCodeMod } from "./index.js";
 import { inlinePattern } from "./inline-pattern.js";
 
@@ -166,9 +169,312 @@ describe("claudeCodeMod", () => {
     expect(claudeCodeModDefault).toBe(claudeCodeMod);
   });
 
-  it("ships a conformance mod that passes the core mod check", async () => {
+  it("ships a conformance mod that passes the core mod check with the sandbox rules on", async () => {
     const code = await readFile(new URL("../conformance/hooks/register.js", import.meta.url), "utf8");
 
-    expect(checkMod(code, "register.js").issues).toEqual([]);
+    expect(checkMod(code, "register.js", { rules: { globals: true, timers: true } }).issues).toEqual([]);
+  });
+
+  it.each<{ strictSandbox: unknown }>([
+    { strictSandbox: "yes" },
+    { strictSandbox: { unknown: true } },
+    { strictSandbox: { timers: 1 } },
+    { strictSandbox: null },
+  ])("rejects the strictSandbox $strictSandbox", ({ strictSandbox }) => {
+    expect(() => {
+      // @ts-expect-error the input is invalid on purpose
+      return claudeCodeMod({ mod: "m.js", strictSandbox });
+    }).toThrow(
+      "claudeCodeMod: strictSandbox must be a boolean or an object of boolean switches for imports, computedImport, globals and timers",
+    );
+  });
+
+  it.each<{ strictSandbox: ClaudeCodeModOptions["strictSandbox"] }>([
+    { strictSandbox: true },
+    { strictSandbox: false },
+    { strictSandbox: { timers: false } },
+  ])("accepts the strictSandbox $strictSandbox", ({ strictSandbox }) => {
+    expect(() => claudeCodeMod({ mod: "m.js", strictSandbox })).not.toThrow();
+  });
+});
+
+const fakeContext = (cached = false) => ({
+  warn: vi.fn<(message: string) => void>(),
+  resolve: async (source: string, importer: string) => ({
+    id: join(dirname(importer.split("?", 1)[0]), source),
+    external: false,
+  }),
+  environment: { mode: "dev", moduleGraph: { getModuleById: () => (cached ? {} : undefined) } },
+});
+
+type FakeContext = ReturnType<typeof fakeContext>;
+
+interface ObjectHook {
+  readonly handler: (this: FakeContext, ...args: ReadonlyArray<unknown>) => Promise<object | null> | object | null;
+}
+
+const isObjectHook = (hook: unknown): hook is ObjectHook =>
+  typeof hook === "object" && hook !== null && "handler" in hook && typeof hook.handler === "function";
+
+const callHook = async (
+  plugin: Plugin,
+  name: "resolveId" | "transform",
+  ctx: FakeContext,
+  ...args: Array<unknown>
+): Promise<object | null> => {
+  const hook: unknown = plugin[name];
+
+  if (!isObjectHook(hook)) {
+    throw new Error(`${name} hook missing`);
+  }
+
+  const out: unknown = await hook.handler.call(ctx, ...args);
+
+  if (typeof out !== "object") {
+    throw new TypeError(`${name} returned ${typeof out}`);
+  }
+
+  return out;
+};
+
+const TIMER = "timer \"setTimeout\" is not available in a mod; use $.clock instead";
+const TIMER_MOD = "export function register() {}\nsetTimeout(() => {}, 0);\n";
+
+const sandboxPlugin = async (code: string, extra: Partial<ClaudeCodeModOptions> = {}) => {
+  await writeFile(join(root, "package.json"), JSON.stringify({ name: "my-mod" }));
+
+  await mkdir(join(root, "hooks"), { recursive: true });
+
+  await writeFile(join(root, "hooks/register.js"), code);
+
+  const plugin = claudeCodeMod({ mod: "hooks/register.js", ...extra });
+
+  await runConfig(plugin);
+
+  return plugin;
+};
+
+describe("claudeCodeMod sandbox hooks", () => {
+  it("fails a strict violation with the file and line", async () => {
+    const path = join(root, "hooks/register.js");
+
+    const plugin = await sandboxPlugin(TIMER_MOD);
+
+    await expect(callHook(plugin, "transform", fakeContext(), TIMER_MOD, `${path}?claude-code-mod=0`)).rejects
+      .toThrow(`claudeCodeMod: the mod breaks the Claude Code sandbox:\n${path}:2: ${TIMER}`);
+  });
+
+  it("fails a node:* import with its line", async () => {
+    const path = join(root, "hooks/register.js");
+    const code = "export function register() {}\nimport { readFileSync } from \"node:fs\";\nexport { readFileSync };\n";
+
+    const plugin = await sandboxPlugin(code);
+
+    await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
+      `${path}:2: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"`,
+    );
+  });
+
+  it("only warns with strictSandbox: false", async () => {
+    const path = join(root, "hooks/register.js");
+
+    const plugin = await sandboxPlugin(TIMER_MOD, { strictSandbox: false });
+
+    const ctx = fakeContext();
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, path)).resolves.toBeNull();
+
+    expect(ctx.warn).toHaveBeenCalledWith(`${path}:2: ${TIMER}`);
+  });
+
+  it("only warns for a rule switched to false and keeps the others strict", async () => {
+    const path = join(root, "hooks/register.js");
+    const code = `${TIMER_MOD}export const env = process.env;\n`;
+
+    const plugin = await sandboxPlugin(code, { strictSandbox: { timers: false } });
+
+    const ctx = fakeContext();
+
+    const error: unknown = await callHook(plugin, "transform", ctx, code, path).catch((error_: unknown) => error_);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(String(error)).toContain(`${path}:3: global "process" is not available in a mod`);
+    expect(String(error)).not.toContain("setTimeout");
+    expect(ctx.warn).toHaveBeenCalledWith(`${path}:2: ${TIMER}`);
+  });
+
+  it("does not check a module outside the mod's graph", async () => {
+    const plugin = await sandboxPlugin("export function register() {}\n");
+
+    const ctx = fakeContext();
+
+    await expect(
+      callHook(plugin, "transform", ctx, "import { readFileSync } from \"node:fs\";\n", join(root, "mod.test.js")),
+    ).resolves.toBeNull();
+
+    expect(ctx.warn).not.toHaveBeenCalled();
+  });
+
+  it("checks a module the mod reaches by a relative import", async () => {
+    const entry = join(root, "hooks/register.js");
+    const helper = join(root, "hooks/helper.js");
+    const helperCode = "export const x = 1;\nsetInterval(() => {}, 5);\n";
+
+    const plugin = await sandboxPlugin(
+      "import { x } from \"./helper.js\";\nexport { x };\nexport function register() {}\n",
+    );
+
+    const ctx = fakeContext();
+
+    await writeFile(helper, helperCode);
+
+    await expect(callHook(plugin, "transform", ctx, helperCode, helper)).resolves.toBeNull();
+
+    await expect(callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {})).resolves
+      .toEqual({ id: helper, external: false });
+
+    await expect(callHook(plugin, "transform", ctx, helperCode, helper)).rejects.toThrow(
+      `${helper}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+    );
+  });
+
+  it("checks a module from disk when Vite already has it when it joins the graph", async () => {
+    const entry = join(root, "hooks/register.js");
+    const helper = join(root, "hooks/helper.js");
+
+    const plugin = await sandboxPlugin(
+      "import { x } from \"./helper.js\";\nexport { x };\nexport function register() {}\n",
+    );
+
+    await writeFile(helper, "export const x = 1;\nsetInterval(() => {}, 5);\n");
+
+    await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", entry, {})).rejects.toThrow(
+      `${helper}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+    );
+  });
+
+  it.each([
+    ["an id with a query", (path: string) => `${path}?claude-code-mod=0`],
+    ["a file URL with a query", (path: string) => `${pathToFileURL(path).href}?claude-code-mod=0`],
+  ])("recognises the entry as %s", async (_name, toId) => {
+    const path = join(root, "hooks/register.js");
+
+    const plugin = await sandboxPlugin(TIMER_MOD);
+
+    await expect(callHook(plugin, "transform", fakeContext(), TIMER_MOD, toId(path))).rejects.toThrow(
+      `${path}:2: ${TIMER}`,
+    );
+  });
+});
+
+type Early = "timer" | "helper" | undefined;
+
+interface Run {
+  readonly state: string | undefined;
+  readonly messages: ReadonlyArray<string>;
+  readonly stderr: string;
+}
+
+const writeRunProject = async (dir: string, first: Early) => {
+  await mkdir(join(dir, "hooks"), { recursive: true });
+
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "sandbox-run" }));
+
+  await writeFile(
+    join(dir, "hooks/register.js"),
+    "import { tick } from \"./helper.js\";\nexport function register(on) {\n  on(\"command.run\", { command: \"go\" }, () => ({ text: String(tick) }));\n}\n",
+  );
+
+  await writeFile(join(dir, "hooks/helper.js"), "export { tick } from \"./timer.js\";\n");
+
+  await writeFile(join(dir, "hooks/timer.js"), "export const tick = 1;\nsetTimeout(() => {}, 0);\n");
+
+  await writeFile(
+    join(dir, "mod.test.js"),
+    [
+      ...(first === undefined ? [] : [`import { tick as early } from "./hooks/${first}.js";`]),
+      "import { expect, test } from \"claude-code/testing\";",
+      "test(\"loads the mod\", async ($) => {",
+      "  expect((await $.command.run({ command: \"go\" })).text).toBe(\"1\");",
+      "});",
+      "",
+    ].join("\n"),
+  );
+};
+
+const runProject = async (first: Early, extra: Partial<ClaudeCodeModOptions> = {}): Promise<Run> => {
+  const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-run-"));
+
+  await writeRunProject(dir, first);
+
+  let stderr = "";
+
+  const sink = new Writable({
+    write(chunk: unknown, _encoding, callback) {
+      stderr += String(chunk);
+
+      callback();
+    },
+  });
+
+  const exitCode = process.exitCode;
+
+  const vitest = await createVitest(
+    { root: dir, config: false, watch: false, include: ["mod.test.js"], reporters: [] },
+    { root: dir, plugins: [claudeCodeMod({ mod: "hooks/register.js", ...extra })] },
+    { stderr: sink },
+  );
+
+  try {
+    const { testModules } = await vitest.start();
+
+    const tests = [...(testModules[0]?.children.allTests() ?? [])];
+    const result = tests.length === 1 ? tests[0]?.result() : undefined;
+
+    return {
+      state: result?.state,
+      messages: result?.state === "failed" ? result.errors.map((error) => error.message) : [],
+      stderr,
+    };
+  } finally {
+    await vitest.close();
+
+    process.exitCode = exitCode;
+
+    await rm(dir, { recursive: true, force: true });
+  }
+};
+
+const TIMER_AT = /hooks\/timer\.js:2: timer "setTimeout"/;
+
+describe("claudeCodeMod sandbox check in a real Vitest run", () => {
+  const runs = new Map<string, Run>();
+
+  const EARLY: ReadonlyArray<readonly [string, Early]> = [
+    ["no early import", undefined],
+    ["an early import of timer.js", "timer"],
+    ["an early import of helper.js", "helper"],
+  ];
+
+  beforeAll(async () => {
+    for (const [name, first] of EARLY) {
+      runs.set(name, await runProject(first));
+    }
+
+    runs.set("warn", await runProject(undefined, { strictSandbox: false }));
+  }, 120_000);
+
+  it.each(EARLY)("fails the test that loads the mod with %s", (name) => {
+    const run = runs.get(name);
+
+    expect(run?.state).toBe("failed");
+    expect(run?.messages).toContainEqual(expect.stringMatching(TIMER_AT));
+  });
+
+  it("passes and warns with file and line under strictSandbox: false", () => {
+    const run = runs.get("warn");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.stderr).toMatch(TIMER_AT);
   });
 });
