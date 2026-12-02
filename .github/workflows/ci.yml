@@ -115,3 +115,21 @@ jobs:
           require-lockfile: true
       - name: "Changeset status"
         run: pnpm changeset status --since=origin/main
+
+  vitest-mod-windows:
+    name: "Vitest mod tests on Windows"
+    runs-on: windows-latest
+    steps:
+      - name: "Repo checkout"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: "Setup pnpm"
+        uses: pnpm/setup@v3
+        with:
+          cache: true
+          require-lockfile: true
+      - name: "Build the vitest mod and its dependencies"
+        run: pnpm --filter "@kwitsch/vitest-plugin-claude-code-mod..." build
+      - name: "Test the vitest mod"
+        run: pnpm --filter @kwitsch/vitest-plugin-claude-code-mod test

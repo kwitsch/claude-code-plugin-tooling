@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Writable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import type { ExpectStatic } from "vitest";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
@@ -434,6 +435,8 @@ describe("portable chai chains", () => {
   });
 });
 
+const FILE = resolve("/a/b c.ts");
+
 describe("portable stack frames", () => {
   it("keeps portable.ts out of a failing official matcher's stack", () => {
     const check = portableExpect(expect, true, () => {});
@@ -446,13 +449,13 @@ describe("portable stack frames", () => {
       stack = error instanceof Error ? String(error.stack) : "";
     }
 
-    expect(stack).not.toMatch(/testing\/portable\.ts/);
+    expect(stack).not.toMatch(/testing[\\/]portable\.ts/);
   });
 
   it.each([
     ["a plain path", "    at /a/b.ts:5:3", "/a/b.ts:5"],
     ["a named frame", "    at fn (/a/b.ts:5:3)", "/a/b.ts:5"],
-    ["a file URL", "    at file:///a/b%20c.ts:5:3", "/a/b c.ts:5"],
+    ["a file URL", `    at ${pathToFileURL(FILE).href}:5:3`, `${FILE}:5`],
     ["a path with a space", "    at fn (/my mods/x.test.ts:12:1)", "/my mods/x.test.ts:12"],
     ["parentheses in an anonymous frame", "    at /p (copy)/x.test.ts:5:3", "/p (copy)/x.test.ts:5"],
     ["an unmatched frame", "  garbage ", "garbage"],
