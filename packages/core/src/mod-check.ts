@@ -291,6 +291,22 @@ const bindIdentifier = (id: unknown, scope: Scope): void => {
   }
 };
 
+const TYPE_DECLARATIONS: ReadonlySet<string> = new Set(["TSInterfaceDeclaration", "TSTypeAliasDeclaration"]);
+
+const isTypeOnlyNamespace = (node: AstNode): boolean => {
+  const body = node["body"];
+
+  return isNode(body) && listOf(body["body"]).every((item) => {
+    const inner = isNode(item) && item.type === "ExportNamedDeclaration" ? item["declaration"] : item;
+
+    return isNode(inner) && TYPE_DECLARATIONS.has(inner.type);
+  });
+};
+
+const isDeferredInitializer = (node: AstNode, key: string): boolean =>
+  key === "value" && (node.type === "PropertyDefinition" || node.type === "AccessorProperty")
+  && node["static"] !== true;
+
 const enter = (node: AstNode, scope: Scope): Scope => {
   if (node.type === "VariableDeclaration") {
     const isVar = node["kind"] === "var";
@@ -344,7 +360,7 @@ const enter = (node: AstNode, scope: Scope): Scope => {
 
   if (
     node.type === "TSEnumDeclaration"
-    || node.type === "TSModuleDeclaration"
+    || (node.type === "TSModuleDeclaration" && !isTypeOnlyNamespace(node))
     || node.type === "TSImportEqualsDeclaration"
   ) {
     bindIdentifier(node["id"], scope);
@@ -410,7 +426,7 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
 
         stack.push([
           child,
-          inner,
+          isDeferredInitializer(node, key) ? newScope(inner, true) : inner,
           child.type === "Identifier"
           && typeof name === "string"
           && WATCHED.has(name)

@@ -413,6 +413,18 @@ describe("checkMod", () => {
     expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
   });
 
+  it.each([
+    ["a type-only namespace", "namespace process { export type T = 1 }\nprocess.env;\n", 1],
+    ["a qualified namespace id", "namespace A.process { export const x = 1 }\nprocess.env;\n", 1],
+    ["a value namespace", "namespace fetch { export const x = 1 }\nfetch.x;\n", 0],
+    ["a later const in an instance field", "class A { p = fetch; }\nconst fetch = 1;\n", 0],
+    ["a later const in a static field", "class A { static p = fetch; }\nconst fetch = 1;\n", 1],
+  ])("resolves %s", (_name, code, count) => {
+    const found = checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES }).issues.filter((i) => i.rule === "globals");
+
+    expect(found).toHaveLength(count);
+  });
+
   it("flags a watched global in an enum member initializer", () => {
     const code = `enum E {\n  A = fetch.length,\n}\n${REGISTER}`;
 
