@@ -64,13 +64,13 @@ For type checking, map `claude-code/testing` to the kit's types when no generate
 
 ## Options
 
-| Option          | Default               | Meaning                                                                                                                                                                                                                    |
-| --------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mod`           | required              | The mod's register module, relative to the Vite root or absolute. An array loads several modules in order, as one plugin.                                                                                                  |
-| `userConfig`    | `userConfig` defaults | The `options` handed to `register`, merged shallowly over the `package.json` defaults. Must be JSON-serializable.                                                                                                          |
-| `alias`         | `true`                | Map the `claude-code/testing` import to this package's kit.                                                                                                                                                                |
-| `strictSandbox` | `true`                | Check the mod's modules against the Claude Code mod sandbox and fail the test that loads a violating module. `false`, or `false` for a single rule (`{ timers: false }`), only warns. See [Sandbox check](#sandbox-check). |
-| `portable`      | `false`               | Warns, with file and line, when a test calls an `expect` matcher that is not among the eight the official kit documents; `"error"` fails the test instead. See [Portable mode](#portable-mode).                            |
+| Option          | Default               | Meaning                                                                                                                                                                                                                                                                                                       |
+| --------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mod`           | required              | The mod's register module, relative to the Vite root or absolute. An array loads several modules in order, as one plugin.                                                                                                                                                                                     |
+| `userConfig`    | `userConfig` defaults | The `options` handed to `register`, merged shallowly over the `package.json` defaults. Must be JSON-serializable.                                                                                                                                                                                             |
+| `alias`         | `true`                | Map the `claude-code/testing` import to this package's kit.                                                                                                                                                                                                                                                   |
+| `strictSandbox` | `true`                | Check the mod's modules against the Claude Code mod sandbox and fail the test that loads a violating module. `false`, or `false` for a single rule (`{ timers: false }`), only warns. See [Sandbox check](#sandbox-check).                                                                                    |
+| `portable`      | `false`               | Warns, with file and line, when a test calls an `expect` matcher that is not among the eight the official kit documents, and when an inline plugin's `register` uses a variable of the test file; `"error"` fails the test instead. The default `false` reports nothing. See [Portable mode](#portable-mode). |
 
 Invalid options and an unreadable `package.json`, a missing `name` or a missing mod file stop Vitest with a `claudeCodeMod:` error before any test runs.
 
@@ -143,6 +143,14 @@ A test that calls `expect(list).toHaveLength(1)` then logs a warning and still r
 
 `portable: "error"` throws the same message instead, so the test fails and CI can gate on it. A call site in a loop warns once per matcher.
 
+`portable` also checks the inline plugins of a test's `plugins` option. `claude plugin test` serializes each `register`, so a variable of the test file is not defined there; a `register` that uses one is reported with the line of its `test(...)` call:
+
+```text
+/home/me/my-mod/src/hooks/register.test.ts:8: portable: inline plugin "above" register() uses abandonNext from outside its own source, which claude plugin test does not provide because it serializes register
+```
+
+The default (`portable: false`) checks nothing, so a project must turn `portable` on to find these.
+
 Rules:
 
 - Only calls through the `expect` of `claude-code/testing` are checked. `expect.soft`, `expect.poll` and tests that import `expect` from `"vitest"` are not checked.
@@ -150,12 +158,19 @@ Rules:
 - `vi.*` is not flagged directly. Its assertions, such as `toHaveBeenCalled`, are, and a test file that imports `vitest` fails to load under `claude plugin test`.
 - `toMatchInlineSnapshot` and `toThrowErrorMatchingInlineSnapshot` write their snapshot into the test file as without `portable` (`toMatchInlineSnapshot` is also verified behind `.resolves` and `.rejects`); like every matcher outside the eight they are reported, because the official kit does not document them. These two are reported when the property is accessed, not when the matcher is called, so merely reading `expect(x).toMatchInlineSnapshot` warns (or throws under `"error"`).
 - The eight are what the official kit documents, not a runtime limit: `claude plugin test` currently also runs others, such as `toHaveLength`, but that wider set is undocumented and may change.
+- Only the `register` functions of the `plugins` option are checked. The reported line is the `test(...)` call, not the `register` itself. Under `"error"` the message fails only that test, before its body runs; `true` warns once per message.
+- A name that `register` only writes (`seen = e`, `count++`) is reported like one it reads.
+- An imported binding used inside `register` is reported as "an imported binding", because Vitest's transform renames it.
+- Globals inside `register` are not checked: names on the test process's `globalThis` are ignored, and `process`, `setTimeout` and the like exist there but not in the engine sandbox.
+- Runner globals (`vi`, `expect`, `describe`, `test`, `it`) used inside `register` are reported as an imported binding when the test file imports them. They are not detected when Vitest's `globals: true` puts them on `globalThis`.
+- A `register` whose source cannot be read (a bound or native function, a source the parser rejects) is not checked and gets a "was not checked" warning in both modes; it never fails the test.
+- Under `coverage.provider: "istanbul"`, a `register` in an instrumented file carries istanbul's counter calls, which are reported as names from outside its source. Test files are excluded from coverage by default. For such coverage runs, use the v8 provider or leave `portable` off.
 
 ## Kit
 
 `claude-code/testing` exports `test`, `mock`, `expect`, `describe` and `tier`:
 
-- `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`: each test loads fresh instances of the mod's modules at its first call on `$` and calls `register(on, options)`. `timeoutMs` defaults to 5000.
+- `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`: each test loads fresh instances of the mod's modules at its first call on `$` and calls `register(on, options)`. `timeoutMs` defaults to 5000. An inline plugin's `register` must not use variables of the test file, because `claude plugin test` serializes it; see [Portable mode](#portable-mode).
 - `$.<namespace>.<event>(input)` fires an event as Claude Code through every plugin's hooks, then the test's stubs (except under `claude plugin test`, which skips a test-level stub for the UI controls; see [Deviations from the official kit](#deviations-from-the-official-kit)). `on(event, [matcher], stub)` registers a stub; register every stub before the first call on `$`.
 - `mock.clock(on, { now })`, `mock.store(on, entries)`, `mock.env(on, variables)` and `mock.session(on)` answer parts of the mods API through stubs on the test's own `on`. `mock.env` answers `$.env.get` only.
 - `tier(name)` sets the tier (`prepend`, `user`, `append`, `builtin`) of the mod under test; call it once, at the top of the test file.
@@ -186,6 +201,7 @@ export default defineConfig({
 ## Deviations from the official kit
 
 - Assertions come from Vitest's `expect`, so every Vitest matcher works here; `claude plugin test` documents `toBe`, `toEqual`, `toMatch`, `toMatchObject`, `toContain`, `toBeDefined`, `toBeUndefined` and `toThrow`. Stick to those for tests that must pass under both, and set `portable` to find the others (see [Portable mode](#portable-mode)).
+- An inline plugin's `register` is an ordinary closure here, so it can use variables of the test file. `claude plugin test` (Claude Code 2.1.334) serializes `register`: such a variable is not defined there, and the hook is skipped with `<plugin>'s <event> hook was skipped: <plugin>: <name> is not defined`. Set `portable` to find these (see [Portable mode](#portable-mode)); the default reports nothing.
 - Not implemented: `$.classic.*` beyond plain event dispatch, `plugin.register` refusals, `engine.create`, `on("!x")` patterns, minting `tool_use_id` and `/clear` (so `$.state` lives exactly as long as a test).
 - `$.store` is a mods API call answered by stubs or `mock.store`; it is not machine-wide.
 - Budgets apply to the mod's hooks and `.catch` handlers. The test's own stubs and streaming hooks (`turn.step`, `process.spawn`) run without a budget (`next.budget` reports `ms` 0 and `remainingMs` `Infinity` there).
