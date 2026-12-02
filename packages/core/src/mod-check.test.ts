@@ -91,8 +91,10 @@ describe("checkMod", () => {
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
 
-  it("does not parse an oversized source when the syntax rule is off", () => {
-    expect(checkMod(oversizedSource(), FILE, { rules: { ...SANDBOX, syntax: false } })).toEqual({ issues: [] });
+  it("reports an oversized source even when the syntax rule is off", () => {
+    expect(checkMod(oversizedSource(), FILE, { rules: { ...SANDBOX, syntax: false } })).toEqual({
+      issues: [issue("syntax", OVERSIZED_MESSAGE)],
+    });
   });
 
   it("checks imports of TypeScript source", () => {
