@@ -76,7 +76,7 @@ Invalid options and an unreadable `package.json`, a missing `name` or a missing 
 
 ## Sandbox check
 
-Before Vitest runs a module of the mod, the plugin checks its source against what Claude Code's mod sandbox provides. Checked are the `mod` modules and every module they reach by relative imports, including a module a test file imported first. Test files and the kit are not checked.
+Before Vitest runs a module of the mod, the plugin checks its source against what Claude Code's mod sandbox provides. Checked are the `mod` modules and every module they reach by relative imports, including a module a test file imported first. Test files and the kit are not checked. The code of bundled npm dependencies is not checked in tests either: the build-time check catches their imports and globals, but not timers.
 
 | Rule             | Rejects                                                                                                                                                                                                                  |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
