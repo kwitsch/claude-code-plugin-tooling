@@ -1,6 +1,7 @@
 ---
 "@kwitsch/claude-code-plugin-core": minor
 "@kwitsch/rolldown-plugin-claude-code": minor
+"@kwitsch/tsdown-preset-claude-code": minor
 "@kwitsch/claude-code-plugin-cli": minor
 "@kwitsch/vitest-plugin-claude-code-mod": minor
 ---
