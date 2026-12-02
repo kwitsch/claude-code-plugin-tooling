@@ -18,7 +18,8 @@ const issue = (rule: ModRule, message: string, line?: number, file: string = FIL
 const globalMessage = (name: string) =>
   `global "${name}" is not available in a mod; a mod runs without process, Buffer, fetch and require`;
 
-const timerMessage = (name: string) => `timer "${name}" is not available in a mod; use $.clock instead`;
+const timerMessage = (name: string) =>
+  `timer "${name}" is not documented for a mod and may stop working; use $.clock instead`;
 
 describe("checkMod", () => {
   it.each([

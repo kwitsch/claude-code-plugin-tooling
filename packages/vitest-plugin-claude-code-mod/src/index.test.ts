@@ -285,7 +285,7 @@ const fireChange = (plugin: Plugin, file: string, event: "update" | "create" | "
   hook.call({}, file, { event });
 };
 
-const TIMER = "timer \"setTimeout\" is not available in a mod; use $.clock instead";
+const TIMER = "timer \"setTimeout\" is not documented for a mod and may stop working; use $.clock instead";
 const TIMER_MOD = "export function register() {}\nsetTimeout(() => {}, 0);\n";
 
 const sandboxPlugin = async (code: string, extra: Partial<ClaudeCodeModOptions> = {}) => {
@@ -444,7 +444,7 @@ describe("claudeCodeMod sandbox hooks", () => {
       .toEqual({ id: helper, external: false });
 
     await expect(callHook(plugin, "transform", ctx, helperCode, helper)).rejects.toThrow(
-      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not documented for a mod and may stop working; use $.clock instead`,
     );
   });
 
@@ -459,7 +459,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await writeFile(helper, "export const x = 1;\nsetInterval(() => {}, 5);\n");
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", entry, {})).rejects.toThrow(
-      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not documented for a mod and may stop working; use $.clock instead`,
     );
   });
 
