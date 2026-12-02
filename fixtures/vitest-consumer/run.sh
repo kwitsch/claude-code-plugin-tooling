@@ -24,13 +24,21 @@ else
   done
 fi
 
+one() { # one <glob>: print the single matching tarball or fail naming it
+  local m=("$T"/$1)
+  [ ${#m[@]} -eq 1 ] && [ -e "${m[0]}" ] || { echo "expected exactly one $1 in $T, found: ${m[*]}" >&2; exit 1; }
+  printf '%s' "${m[0]}"
+}
+core_tgz=$(one 'kwitsch-claude-code-plugin-core-*.tgz')
+plugin_tgz=$(one 'kwitsch-vitest-plugin-claude-code-mod-*.tgz')
+
 cp -r "$here/project/." "$C/"
 printf '%s\n' '{"name":"vitest-consumer","private":true,"type":"module"}' > "$C/package.json"
 cat > "$C/pnpm-workspace.yaml" <<EOF
 overrides:
-  "@kwitsch/claude-code-plugin-core": "file:$(ls "$T"/kwitsch-claude-code-plugin-core-*.tgz)"
+  "@kwitsch/claude-code-plugin-core": "file:$core_tgz"
 EOF
 
 cd "$C"
-pnpm add -D "$(ls "$T"/kwitsch-vitest-plugin-claude-code-mod-*.tgz)" "vitest@$vt" "vite@$vi"
+pnpm add -D "$plugin_tgz" "vitest@$vt" "vite@$vi"
 pnpm exec vitest run
