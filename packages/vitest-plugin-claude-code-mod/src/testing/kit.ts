@@ -624,6 +624,9 @@ const inputOf = (event: string, args: Array<unknown>) => {
 
 let loads = 0;
 
+const forwarded = (f: Data | undefined, fallback: unknown): unknown =>
+  f !== undefined && f !== null && "value" in f ? f["value"] : fallback;
+
 class Engine {
   cfg: EngineConfig;
   hooks: Array<Hook> = [];
@@ -1255,14 +1258,11 @@ class Engine {
           "ui.input",
           "Input",
           key,
-          (
-            n,
-            f,
-          ) => (kind === "change" ? handle(n, "onInput", f?.value ?? text) : handle(n, "onSubmit", f?.value ?? text)),
+          (n, f) => handle(n, kind === "change" ? "onInput" : "onSubmit", forwarded(f, text)),
           { kind: kind ?? "submit", value: text },
         ),
       select: ({ key, value }) =>
-        drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", f?.value ?? value), { value }),
+        drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", forwarded(f, value)), { value }),
       unmount: async () => {
         await site.drawing;
 
