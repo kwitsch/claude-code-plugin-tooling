@@ -334,10 +334,13 @@ describe("portable mode inline snapshots in a real Vitest run", () => {
 
   it("reports the inline matchers with the test file location", () => {
     const line = INLINE_SOURCE.indexOf(INLINE_CALL) + 1;
+    const throwLine = INLINE_SOURCE.indexOf("  }).toThrowErrorMatchingInlineSnapshot();") + 1;
 
     expect(run?.output).toContain("toMatchInlineSnapshot()");
     expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${line}: portable: toMatchInlineSnapshot\(\)`));
-    expect(run?.output).toMatch(/mod\.test\.js:\d+: portable: toThrowErrorMatchingInlineSnapshot\(\)/);
+    expect(run?.output).toMatch(
+      new RegExp(String.raw`mod\.test\.js:${throwLine}: portable: toThrowErrorMatchingInlineSnapshot\(\)`),
+    );
   });
 });
 
