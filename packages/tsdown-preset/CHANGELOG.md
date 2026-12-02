@@ -1,5 +1,17 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.11.0
+
+### Minor Changes
+
+- 22f4da1: BREAKING: the `globals` and `timers` rules of `checkMod` now also report a watched global reached through a template-literal key, a comma expression, destructuring from `globalThis`, `import x = <name>.…`, a parameter default that a body `var` hides, or a `switch` discriminant that a function declared in a case hides.
+
+### Patch Changes
+
+- Updated dependencies [22f4da1]
+  - @kwitsch/claude-code-plugin-core@0.15.0
+  - @kwitsch/rolldown-plugin-claude-code@0.12.0
+
 ## 0.10.0
 
 ### Minor Changes
