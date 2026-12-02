@@ -5,6 +5,10 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 catalog() { sed -n "s/^  $1: //p" "$root/pnpm-workspace.yaml"; }
 
+vt=$(catalog vitest)
+vi=$(catalog vite)
+[ -n "$vt" ] && [ -n "$vi" ] || { echo 'catalog lookup failed' >&2; exit 1; }
+
 made=""
 C=$(mktemp -d)
 trap 'rm -rf "$C" "$made"' EXIT
@@ -28,5 +32,5 @@ overrides:
 EOF
 
 cd "$C"
-pnpm add -D "$(ls "$T"/kwitsch-vitest-plugin-claude-code-mod-*.tgz)" "vitest@$(catalog vitest)" "vite@$(catalog vite)"
+pnpm add -D "$(ls "$T"/kwitsch-vitest-plugin-claude-code-mod-*.tgz)" "vitest@$vt" "vite@$vi"
 pnpm exec vitest run
