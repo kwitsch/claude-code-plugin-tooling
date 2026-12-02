@@ -325,6 +325,12 @@ describe("checkMod", () => {
     },
   );
 
+  it("returns a result for a deeply nested destructuring pattern with the globals rule on", () => {
+    const code = `${REGISTER}export const ${"{a:".repeat(3000)}x${"}".repeat(3000)} = {};\n`;
+
+    expect(checkMod(code, FILE, { rules: { globals: true } })).toEqual({ issues: [] });
+  });
+
   it("reports several disallowed literal imports in source order", () => {
     const code = `export const a = () => import("node:fs");\nexport const b = () => import("node:os");\n${REGISTER}`;
     const messages = checkMod(code, FILE).issues.map((found) => found.message);
