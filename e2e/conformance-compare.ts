@@ -48,6 +48,10 @@ export function diff(vitest: Map<string, Status>, binary: Map<string, Status>): 
   const files = new Set([...binary.keys()].map((k) => k.split("::")[0]));
   const rows: Array<string> = [];
 
+  if (binary.size === 0) {
+    return ["the claude plugin test output has no test result"];
+  }
+
   for (const [k, s] of vitest) {
     if (files.has(k.split("::")[0]) && binary.get(k) !== s) {
       rows.push(`${k}: vitest ${s}, binary ${binary.get(k) ?? "missing"}`);

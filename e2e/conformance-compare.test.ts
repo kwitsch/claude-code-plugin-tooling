@@ -21,6 +21,12 @@ test("a test that differs or is missing in the binary run is reported", () => {
   ]);
 });
 
+test("an output without any test result is a difference", () => {
+  expect(diff(vitest, parseBinary("claude: command crashed\n"))).toEqual([
+    "the claude plugin test output has no test result",
+  ]);
+});
+
 test("equal runs have no difference", () => {
   expect(diff(vitest, new Map(vitest))).toEqual([]);
 });

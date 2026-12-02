@@ -17,6 +17,7 @@ jobs:
     if: vars.RELEASE_APP_CLIENT_ID != ''
     permissions:
       contents: read
+      issues: write
     uses: ./.github/workflows/conformance.yml
 
   release:
