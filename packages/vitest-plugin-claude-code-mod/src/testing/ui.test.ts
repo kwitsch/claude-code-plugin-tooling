@@ -156,3 +156,63 @@ test("a select carries the value and acts on the value a hook forwards", async (
 
   expect(JSON.parse(String(saved.get("seen:select")))).toMatchObject({ element: "pick", value: "a" });
 });
+
+test(
+  "a forwarded null, undefined, missing, number or object value falls back to the original value",
+  async ($, on) => {
+    const saved = new Map<unknown, unknown>();
+
+    on("store.get", (_$, e) => ({ value: saved.get(e.key) }));
+
+    on("store.set", (_$, e) => {
+      saved.set(e.key, e.value);
+
+      return { value: undefined };
+    });
+
+    for (const mode of ["null", "undefined", "missing", "number", "object"]) {
+      saved.clear();
+
+      const ui = await $.ui.mount({ ...CONTROLS, requestId: `conformance-forward-${mode}` });
+
+      await ui.input({ key: "name", text: "hello", kind: "change" });
+
+      await ui.input({ key: "name", text: "bye" });
+
+      await ui.select({ key: "pick", value: "a" });
+
+      expect([mode, saved.get("changed"), saved.get("submitted"), saved.get("picked")]).toEqual([
+        mode,
+        "hello",
+        "bye",
+        "a",
+      ]);
+
+      await ui.unmount();
+    }
+  },
+);
+
+test("a forwarded empty string value still reaches the closure", async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+
+  on("store.get", (_$, e) => ({ value: saved.get(e.key) }));
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  const ui = await $.ui.mount({ ...CONTROLS, requestId: "conformance-forward-empty" });
+
+  await ui.input({ key: "name", text: "hello", kind: "change" });
+
+  await ui.input({ key: "name", text: "bye" });
+
+  await ui.select({ key: "pick", value: "b" });
+
+  expect([saved.get("changed"), saved.get("submitted"), saved.get("picked")]).toEqual(["", "", ""]);
+
+  await ui.unmount();
+});
