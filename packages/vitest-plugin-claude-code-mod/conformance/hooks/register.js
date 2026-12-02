@@ -10,6 +10,7 @@ const FORWARDS = {
   "conformance-forward-missing": ({ value: _value, ...rest }) => rest,
   "conformance-forward-number": (e) => ({ ...e, value: 42 }),
   "conformance-forward-object": (e) => ({ ...e, value: { a: 1 } }),
+  "conformance-forward-empty": (e) => ({ ...e, value: "" }),
 };
 
 function renderControls($, e) {
