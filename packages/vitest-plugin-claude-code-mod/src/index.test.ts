@@ -237,6 +237,16 @@ const callHook = async (
   return out;
 };
 
+const fireChange = (plugin: Plugin, file: string, event: "update" | "create" | "delete" = "update"): void => {
+  const hook: unknown = plugin.watchChange;
+
+  if (typeof hook !== "function") {
+    throw new TypeError("watchChange hook missing");
+  }
+
+  hook.call({}, file, { event });
+};
+
 const TIMER = "timer \"setTimeout\" is not available in a mod; use $.clock instead";
 const TIMER_MOD = "export function register() {}\nsetTimeout(() => {}, 0);\n";
 
@@ -383,6 +393,8 @@ describe("claudeCodeMod sandbox hooks", () => {
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(`${helper}:2: ${TIMER}`);
 
+    fireChange(plugin, entry);
+
     await expect(
       callHook(plugin, "transform", ctx, "export function register() {}\n", `${entry}?claude-code-mod=1`),
     ).resolves.toBeNull();
@@ -402,6 +414,8 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
 
     await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {});
+
+    fireChange(plugin, entry);
 
     await callHook(plugin, "transform", ctx, `${importing}export const y = 2;\n`, `${entry}?claude-code-mod=1`);
 
@@ -429,6 +443,8 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "resolveId", ctx, "./b.js", a, {});
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, b)).rejects.toThrow(`${b}:2: ${TIMER}`);
+
+    fireChange(plugin, entry);
 
     await callHook(plugin, "transform", ctx, "export function register() {}\n", `${entry}?claude-code-mod=1`);
 
@@ -478,12 +494,57 @@ describe("claudeCodeMod sandbox hooks", () => {
 
     await callHook(plugin, "resolveId", ctx, "./grandchild.js", child, {});
 
-    await callHook(plugin, "transform", ctx, `${importing}export const y = 2;\n`, `${entry}?claude-code-mod=1`);
+    fireChange(plugin, entry);
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, grandchild)).resolves.toBeNull();
 
+    await callHook(plugin, "transform", ctx, `${importing}export const y = 2;\n`, `${entry}?claude-code-mod=1`);
+
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./child.js", `${entry}?claude-code-mod=1`, {}))
       .rejects.toThrow(`${grandchild}:2: ${TIMER}`);
+  });
+
+  it("does not fail a helper the test imports first after the mod's file changed", async () => {
+    const entry = join(root, "hooks/register.js");
+    const helper = join(root, "hooks/helper.js");
+    const importing = "import \"./helper.js\";\nexport function register() {}\n";
+
+    const plugin = await sandboxPlugin(importing);
+
+    const ctx = fakeContext();
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
+
+    await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {});
+
+    fireChange(plugin, entry);
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).resolves.toBeNull();
+  });
+
+  it("reports the helper again once the changed mod still imports it", async () => {
+    const entry = join(root, "hooks/register.js");
+    const helper = join(root, "hooks/helper.js");
+    const importing = "import \"./helper.js\";\nexport function register() {}\n";
+
+    const plugin = await sandboxPlugin(importing);
+
+    await writeFile(helper, TIMER_MOD);
+
+    const ctx = fakeContext();
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
+
+    await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {});
+
+    fireChange(plugin, entry);
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).resolves.toBeNull();
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=1`);
+
+    await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", `${entry}?claude-code-mod=1`, {}))
+      .rejects.toThrow(`${helper}:2: ${TIMER}`);
   });
 
   it("terminates when two members import each other", async () => {

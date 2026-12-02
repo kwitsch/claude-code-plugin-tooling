@@ -121,7 +121,6 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   const graph = new Set<string>();
   const roots = new Set<string>();
   const edges = new Map<string, Set<string>>();
-  const sources = new Map<string, string>();
 
   const check = (ctx: HookContext, code: string, path: string): void => {
     if (!SOURCE_FILE.test(path)) {
@@ -280,16 +279,21 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         return resolved;
       },
     },
+    watchChange(id) {
+      const path = toKey(id);
+
+      edges.delete(path);
+
+      try {
+        edges.delete(toKey(realpathSync(id)));
+      } catch {
+        edges.delete(path);
+      }
+    },
     transform: {
       order: "pre",
       handler(code, id) {
         const path = toKey(id);
-
-        if (sources.get(path) !== code) {
-          sources.set(path, code);
-
-          edges.delete(path);
-        }
 
         if (graph.has(path) && !reaches(path)) {
           graph.delete(path);
