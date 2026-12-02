@@ -50,6 +50,9 @@ const DEFAULT_ON: Readonly<Record<ModRule, boolean>> = {
   timers: false,
 };
 
+// WARNING: oxc-parser segfaults on long flat binary chains (`1+1+...` between 100000 and 140000 chars, `"a"+` around 50000 terms); for those 65536 keeps >= 1.5x margin, so do not raise it. Deeply nested sources (thousands of nested brackets) also crash the parser and are not covered by this guard.
+const MAX_SOURCE_LENGTH = 65_536;
+
 const WATCHED: ReadonlyMap<string, "globals" | "timers"> = new Map<string, "globals" | "timers">([
   ["process", "globals"],
   ["Buffer", "globals"],
@@ -265,6 +268,15 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
 
   if (code.startsWith("#!")) {
     add("shebang", "a mod must not start with a shebang", 0);
+  }
+
+  if (code.length > MAX_SOURCE_LENGTH) {
+    messages.set(
+      `source is longer than ${MAX_SOURCE_LENGTH} UTF-16 code units and is not parsed; split the mod into modules`,
+      { rule: "syntax", line: undefined },
+    );
+
+    return result();
   }
 
   const parserResult = parseSync(file, code, { sourceType: "module" });

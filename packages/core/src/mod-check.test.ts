@@ -21,6 +21,11 @@ const globalMessage = (name: string) =>
 const timerMessage = (name: string) =>
   `timer "${name}" is not documented for a mod and may stop working; use $.clock instead`;
 
+const OVERSIZED_MESSAGE = "source is longer than 65536 UTF-16 code units and is not parsed; split the mod into modules";
+
+const oversizedSource = (): string =>
+  `export const s = ${Array.from({ length: 100_000 }, () => "\"a\"").join(" + ")};\n${REGISTER}`;
+
 describe("checkMod", () => {
   it.each([
     ["a node:* static import", "import { readFileSync } from \"node:fs\";\nexport { readFileSync };\n", "node:fs"],
@@ -68,6 +73,27 @@ describe("checkMod", () => {
   it("rejects a template literal without expressions that names a bare module", () => {
     expect(checkMod(`export const load = () => import(\`node:fs\`);\n${REGISTER}`, FILE)).toEqual({
       issues: [issue("imports", `import "node:fs" is not allowed; ${ALLOWED}`, 1)],
+    });
+  });
+
+  it("reports a source over the size limit without parsing it", () => {
+    expect(checkMod(oversizedSource(), FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("syntax", OVERSIZED_MESSAGE)],
+    });
+  });
+
+  it("still parses a source exactly at the size limit", () => {
+    const statements = Array.from({ length: 2000 }, (_, i) => `export const a${i} = 1;`).join("\n");
+    const body = `${statements}\n${REGISTER}`;
+    const code = `${body}//${" ".repeat(65_536 - body.length - 2)}`;
+
+    expect(code.length).toBe(65_536);
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it("reports an oversized source even when the syntax rule is off", () => {
+    expect(checkMod(oversizedSource(), FILE, { rules: { ...SANDBOX, syntax: false } })).toEqual({
+      issues: [issue("syntax", OVERSIZED_MESSAGE)],
     });
   });
 
@@ -302,7 +328,7 @@ describe("checkMod", () => {
   });
 
   it("returns a result for a very long string concatenation", () => {
-    const code = `${REGISTER}export const s = ${Array.from({ length: 20_000 }, () => "\"a\"").join(" + ")};\n`;
+    const code = `${REGISTER}export const s = ${Array.from({ length: 5000 }, () => "\"a\"").join(" + ")};\n`;
 
     expect(checkMod(code, FILE)).toEqual({ issues: [] });
   });
@@ -318,7 +344,7 @@ describe("checkMod", () => {
   it.each(["globals", "timers"] as const)(
     "returns a result for a very long string concatenation with the %s rule on",
     (rule) => {
-      const code = `${REGISTER}export const s = ${Array.from({ length: 20_000 }, () => "\"a\"").join(" + ")};\n`;
+      const code = `${REGISTER}export const s = ${Array.from({ length: 5000 }, () => "\"a\"").join(" + ")};\n`;
 
       expect(checkMod(code, FILE, { rules: { globals: rule === "globals", timers: rule === "timers" } })).toEqual({
         issues: [],
