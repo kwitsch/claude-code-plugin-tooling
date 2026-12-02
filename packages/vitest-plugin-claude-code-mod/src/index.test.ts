@@ -302,6 +302,8 @@ const sandboxPlugin = async (code: string, extra: Partial<ClaudeCodeModOptions> 
   return plugin;
 };
 
+const posix = (p: string): string => p.replaceAll("\\", "/");
+
 describe("claudeCodeMod sandbox hooks", () => {
   it("fails a strict violation with the file and line", async () => {
     const path = join(root, "hooks/register.js");
@@ -384,7 +386,7 @@ describe("claudeCodeMod sandbox hooks", () => {
       .toEqual({ id: helper, external: false });
 
     await expect(callHook(plugin, "transform", ctx, helperCode, helper)).rejects.toThrow(
-      `${helper.replaceAll("\\", "/")}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
     );
   });
 
@@ -399,7 +401,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await writeFile(helper, "export const x = 1;\nsetInterval(() => {}, 5);\n");
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", entry, {})).rejects.toThrow(
-      `${helper.replaceAll("\\", "/")}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
     );
   });
 
@@ -430,7 +432,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {});
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(
-      `${helper.replaceAll("\\", "/")}:2: ${TIMER}`,
+      `${posix(helper)}:2: ${TIMER}`,
     );
 
     fireChange(plugin, entry);
@@ -462,7 +464,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=1`, {});
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(
-      `${helper.replaceAll("\\", "/")}:2: ${TIMER}`,
+      `${posix(helper)}:2: ${TIMER}`,
     );
   });
 
@@ -586,7 +588,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=1`);
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", `${entry}?claude-code-mod=1`, {}))
-      .rejects.toThrow(`${helper.replaceAll("\\", "/")}:2: ${TIMER}`);
+      .rejects.toThrow(`${posix(helper)}:2: ${TIMER}`);
   });
 
   it("terminates when two members import each other", async () => {
