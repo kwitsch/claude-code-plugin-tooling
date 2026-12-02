@@ -1232,8 +1232,13 @@ class Engine {
       return nodes(site.tree);
     };
 
-    const drive = (event: string, type: string, key: string, act: (n: UiElement) => unknown) =>
-      this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site);
+    const drive = (
+      event: string,
+      type: string,
+      key: string,
+      act: (n: UiElement, e: Data) => unknown,
+      extra?: Data,
+    ) => this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site, extra);
 
     return {
       surface,
@@ -1250,9 +1255,11 @@ class Engine {
           "ui.input",
           "Input",
           key,
-          (n) => (kind === "change" ? handle(n, "onInput", text) : handle(n, "onSubmit", text)),
+          (n, f) => (kind === "change" ? handle(n, "onInput", f.value) : handle(n, "onSubmit", f.value)),
+          { kind: kind ?? "submit", value: text },
         ),
-      select: ({ key, value }) => drive("ui.select", "Select", key, (n) => handle(n, "onSelect", value)),
+      select: ({ key, value }) =>
+        drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", f.value), { value }),
       unmount: async () => {
         await site.drawing;
 
@@ -1267,8 +1274,9 @@ class Engine {
     event: string,
     target: { plugin: unknown; requestId?: unknown; key: string },
     type: string,
-    act: (n: UiElement) => unknown,
+    act: (n: UiElement, e: Data) => unknown,
     site?: Site,
+    extra: Data = {},
   ) {
     const sites = site
       ? [site]
@@ -1292,9 +1300,16 @@ class Engine {
       );
     }
 
-    const e = { plugin: target.plugin, requestId: target.requestId ?? found[0].s.e.requestId, key: target.key };
+    const e = {
+      plugin: target.plugin,
+      element: target.key,
+      component: found[0].s.e.component,
+      requestId: target.requestId ?? found[0].s.e.requestId,
+      surface: found[0].s.e.surface,
+      ...extra,
+    };
 
-    const r = await this.dispatch(event, e, { origin: ENGINE, bottom: () => act(found[0].n) });
+    const r = await this.dispatch(event, e, { origin: ENGINE, bottom: (fwd) => act(found[0].n, fwd) });
 
     await Promise.all(sites.map((s) => s.drawing));
 

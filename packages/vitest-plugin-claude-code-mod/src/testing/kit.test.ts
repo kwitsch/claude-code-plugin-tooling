@@ -519,3 +519,125 @@ test("a ui.render result holding an escape sequence fails the mount", {
   await expect($.ui.mount({ plugin: "painter", surface: "terminal", component: "Pane", requestId: "paint" })).rejects
     .toThrow("painter's ui.render hook drew an escape sequence");
 });
+
+test("a mounted input and select dispatch the engine's payload and act on the value a hook forwards", {
+  plugins: [{
+    name: "forms",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "form" }, ($, e) => {
+        const { Box, Input, Select } = $.ui.resolve(e);
+
+        return Box({
+          children: [
+            Input({
+              key: "name",
+              value: "",
+              onInput: (v: unknown) => $.store.set("changed", String(v)),
+              onSubmit: (v: unknown) => $.store.set("submitted", String(v)),
+            }),
+            Select({
+              key: "pick",
+              value: "a",
+              options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
+              onSelect: (v: unknown) => $.store.set("picked", String(v)),
+            }),
+          ],
+        });
+      });
+
+      on("ui.input", async ($, e, next) => {
+        await $.store.set("seen:input", JSON.stringify(e));
+
+        return next({ ...e, value: String(e.value).toUpperCase() });
+      });
+
+      on("ui.select", async ($, e, next) => {
+        await $.store.set("seen:select", JSON.stringify(e));
+
+        return next({ ...e, value: "b" });
+      });
+    },
+  }],
+}, async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  const ui = await $.ui.mount({ plugin: "forms", surface: "terminal", component: "Pane", requestId: "form" });
+
+  await ui.input({ key: "name", text: "hello", kind: "change" });
+
+  expect(saved.get("changed")).toBe("HELLO");
+
+  expect(JSON.parse(String(saved.get("seen:input")))).toEqual({
+    plugin: "forms",
+    element: "name",
+    component: "Pane",
+    requestId: "form",
+    surface: "terminal",
+    kind: "change",
+    value: "hello",
+  });
+
+  await ui.input({ key: "name", text: "bye" });
+
+  expect(saved.get("submitted")).toBe("BYE");
+
+  expect(JSON.parse(String(saved.get("seen:input")))).toMatchObject({ kind: "submit", value: "bye" });
+
+  await ui.select({ key: "pick", value: "a" });
+
+  expect(saved.get("picked")).toBe("b");
+
+  expect(JSON.parse(String(saved.get("seen:select")))).toMatchObject({ element: "pick", value: "a" });
+});
+
+test("the top-level $.ui.press dispatches the engine's payload and ignores an element a hook rewrites", {
+  plugins: [{
+    name: "deck",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "deck" }, ($, e) => {
+        const { Box, Button } = $.ui.resolve(e);
+
+        return Box({
+          children: [
+            Button({ key: "a", label: "A", onPress: () => $.store.set("pressed", "a") }),
+            Button({ key: "b", label: "B", onPress: () => $.store.set("pressed", "b") }),
+          ],
+        });
+      });
+
+      on("ui.press", async ($, e, next) => {
+        await $.store.set("seen:press", JSON.stringify(e));
+
+        return next({ ...e, element: "b" });
+      });
+    },
+  }],
+}, async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  await $.ui.mount({ plugin: "deck", surface: "terminal", component: "Pane", requestId: "deck" });
+
+  await $.ui.press({ plugin: "deck", key: "a" });
+
+  expect(saved.get("pressed")).toBe("a");
+
+  expect(JSON.parse(String(saved.get("seen:press")))).toEqual({
+    plugin: "deck",
+    element: "a",
+    component: "Pane",
+    requestId: "deck",
+    surface: "terminal",
+  });
+});
