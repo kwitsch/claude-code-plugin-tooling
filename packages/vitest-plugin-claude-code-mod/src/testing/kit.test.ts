@@ -1,7 +1,7 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
+import type { On } from "./hooks.js";
 import { tier } from "./index.js";
-import type { On } from "./kit.js";
 import { createKit } from "./kit.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);

@@ -1,4 +1,4 @@
-import type { On } from "../kit.js";
+import type { On } from "../hooks.js";
 
 let count = 0;
 
