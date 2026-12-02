@@ -144,24 +144,31 @@ describe("portableExpect", () => {
 
 interface PortableRun {
   readonly state: string | undefined;
+  readonly states: ReadonlyArray<string | undefined>;
   readonly messages: ReadonlyArray<string>;
   readonly output: string;
   readonly line: number;
+  readonly file: string;
+  readonly snapshotFile: string | undefined;
 }
 
 const CALL = "  expect([1]).toHaveLength(1);";
 
-const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<PortableRun> => {
-  const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-portable-"));
+const SOURCE: ReadonlyArray<string> = [
+  "import { expect, test } from \"claude-code/testing\";",
+  "",
+  "test(\"calls an unofficial matcher\", async () => {",
+  CALL,
+  "});",
+  "",
+];
 
-  const source = [
-    "import { expect, test } from \"claude-code/testing\";",
-    "",
-    "test(\"calls an unofficial matcher\", async () => {",
-    CALL,
-    "});",
-    "",
-  ];
+const runPortable = async (
+  extra: Partial<ClaudeCodeModOptions>,
+  lines: ReadonlyArray<string> = SOURCE,
+  update = false,
+): Promise<PortableRun> => {
+  const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-portable-"));
 
   await mkdir(join(dir, "hooks"), { recursive: true });
 
@@ -169,7 +176,7 @@ const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<Portab
 
   await writeFile(join(dir, "hooks/register.js"), "export function register() {}\n");
 
-  await writeFile(join(dir, "mod.test.js"), source.join("\n"));
+  await writeFile(join(dir, "mod.test.js"), lines.join("\n"));
 
   let output = "";
 
@@ -186,6 +193,7 @@ const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<Portab
       root: dir,
       config: false,
       watch: false,
+      update,
       include: ["mod.test.js"],
       reporters: [{
         onUserConsoleLog(log: { readonly content: string }) {
@@ -205,9 +213,12 @@ const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<Portab
 
     return {
       state: result?.state,
+      states: tests.map((test) => test.result().state),
       messages: result?.state === "failed" ? result.errors.map((error) => error.message) : [],
       output,
-      line: source.indexOf(CALL) + 1,
+      line: lines.indexOf(CALL) + 1,
+      file: await readFile(join(dir, "mod.test.js"), "utf8"),
+      snapshotFile: await readFile(join(dir, "__snapshots__/mod.test.js.snap"), "utf8").catch(() => undefined),
     };
   } finally {
     await vitest.close();
@@ -235,6 +246,9 @@ describe("portable mode in a real Vitest run", () => {
     expect(run?.state).toBe("passed");
     expect(run?.output).toContain("toHaveLength()");
     expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: `));
+    expect(run?.states).toEqual(["passed"]);
+    expect(run?.file).toContain("expect([1]).toHaveLength(1);");
+    expect(run?.snapshotFile).toBeUndefined();
   });
 
   it("fails the test with the same location under portable: \"error\"", () => {
