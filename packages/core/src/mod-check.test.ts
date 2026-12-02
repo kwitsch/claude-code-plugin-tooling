@@ -400,9 +400,12 @@ describe("checkMod", () => {
     expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
   });
 
-  it("reports nothing for a destructured parameter named globalThis", () => {
-    const code = "export function register(globalThis) {\n  const { fetch } = globalThis;\n  return fetch;\n}\n";
-
+  it.each([
+    [
+      "a destructured parameter named globalThis",
+      "export function register(globalThis) {\n  const { fetch } = globalThis;\n  return fetch;\n}\n",
+    ],
+  ])("reports nothing for %s", (_label, code) => {
     expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
   });
 
