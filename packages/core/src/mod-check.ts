@@ -233,6 +233,34 @@ const isBound = (scope: Scope, name: string, at: number): boolean => {
   return false;
 };
 
+const TRANSPARENT: ReadonlySet<string> = new Set([
+  "ParenthesizedExpression",
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSNonNullExpression",
+  "TSTypeAssertion",
+]);
+
+const watchedMember = (node: AstNode): string | undefined => {
+  let object: unknown = node["object"];
+
+  while (isNode(object) && TRANSPARENT.has(object.type)) {
+    object = object["expression"];
+  }
+
+  const property = node["property"];
+
+  if (!isNode(object) || object.type !== "Identifier" || object["name"] !== "globalThis" || !isNode(property)) {
+    return undefined;
+  }
+
+  const isLiteralKey = node["computed"] === true && property.type === "Literal";
+  const isNamedKey = node["computed"] !== true && property.type === "Identifier";
+  const key = isLiteralKey ? property["value"] : isNamedKey ? property["name"] : undefined;
+
+  return typeof key === "string" && WATCHED.has(key) ? key : undefined;
+};
+
 const enter = (node: AstNode, scope: Scope): Scope => {
   if (node.type === "VariableDeclaration") {
     const isVar = node["kind"] === "var";
@@ -299,6 +327,15 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
     }
 
     const inner = enter(node, scope);
+
+    if (node.type === "MemberExpression") {
+      const member = watchedMember(node);
+
+      if (member !== undefined) {
+        uses.push({ node, name: member, via: "globalThis", scope: inner });
+      }
+    }
+
     const children = childrenOf(node);
 
     for (let i = children.length - 1; i >= 0; i--) {

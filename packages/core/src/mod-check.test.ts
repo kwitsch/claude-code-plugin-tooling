@@ -8,6 +8,7 @@ const TS_FILE = "hooks/register.ts";
 const REGISTER = "export function register() {}\n";
 const NO_REGISTER = "no export named register (export function register(on, options) {...})";
 const SANDBOX = { globals: true, timers: true } as const;
+const TS_RULES = { fileName: false, ...SANDBOX } as const;
 
 const issue = (rule: ModRule, message: string, line?: number, file: string = FILE) => {
   const base = { severity: "error", code: "mod-invalid", file, message, rule };
@@ -325,6 +326,44 @@ describe("checkMod", () => {
 
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
       issues: [issue("globals", globalMessage("fetch"), 1)],
+    });
+  });
+
+  it.each([
+    ["fetch", "export const a = globalThis.fetch(\"x\");\n", FILE, "fetch"],
+    ["a computed process", "export const a = globalThis[\"process\"];\n", FILE, "process"],
+    ["an optional-chain Buffer", "export const a = globalThis?.Buffer;\n", FILE, "Buffer"],
+    ["require", "export const a = globalThis.require(\"x\");\n", FILE, "require"],
+    ["fetch through as", "export const a = (globalThis as object).fetch;\n", TS_FILE, "fetch"],
+    ["fetch through a non-null assertion", "export const a = globalThis!.fetch;\n", TS_FILE, "fetch"],
+  ])("flags globalThis.%s", (_name, use, file, name) => {
+    expect(checkMod(`export const x = 1;\n${use}${REGISTER}`, file, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage(name), 2, file)],
+    });
+  });
+
+  it("flags globalThis.setTimeout with the timers rule", () => {
+    const code = `export const x = 1;\nglobalThis.setTimeout(() => {}, 0);\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: { timers: true } })).toEqual({
+      issues: [issue("timers", timerMessage("setTimeout"), 2)],
+    });
+  });
+
+  it.each([
+    ["globalThis.name", "export const a = globalThis.name;\n"],
+    ["a computed other name", "export const a = globalThis[\"other\"];\n"],
+    ["a shadowing const", "const globalThis = {};\nexport const a = globalThis.fetch;\n"],
+    ["a shadowing parameter", "export const f = (globalThis) => globalThis.fetch;\n"],
+  ])("does not flag %s", (_name, code) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it("reports globalThis.process and process once, at the first line", () => {
+    const code = `export const a = 1;\nexport const b = globalThis.process;\nexport const c = process;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 2)],
     });
   });
 
