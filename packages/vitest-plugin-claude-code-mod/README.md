@@ -114,7 +114,7 @@ No setting switches a rule off without a warning.
 
 The `imports` rule checks the source, so it rejects every bare npm import, although the tsdown preset bundles all imports except `claude-code` into a built mod. Set `strictSandbox: { imports: false }` to report those imports as warnings.
 
-Limits: a declaration of a watched name anywhere in a module (for example a parameter named `fetch`) exempts every use of that name in the module; `globalThis.fetch` and `import x = require()` are not detected. In warning mode the warnings repeat for each test, because each test loads fresh instances of the mod's modules.
+Limits: a declaration of a watched name anywhere in a module (for example a parameter named `fetch`) exempts every use of that name in the module; `globalThis.fetch` and `import x = require()` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
 
 ## Kit
 

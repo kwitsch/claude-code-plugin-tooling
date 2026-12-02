@@ -94,7 +94,9 @@ export const isRelativeSpecifier: (id: string) => boolean = (id) => id.startsWit
 const isNode = (value: unknown): value is AstNode =>
   isRecord(value) && typeof value["type"] === "string" && typeof value["start"] === "number";
 
-const isSkipped = (node: AstNode): boolean => node.type.startsWith("TS") && !RUNTIME_TS.has(node.type);
+const isSkipped = (node: AstNode): boolean =>
+  (node.type.startsWith("TS") && !RUNTIME_TS.has(node.type))
+  || (node.type === "ExportNamedDeclaration" && (node["source"] != null || node["exportKind"] === "type"));
 
 const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
   (visitorKeys[node.type] ?? []).flatMap((key) => {

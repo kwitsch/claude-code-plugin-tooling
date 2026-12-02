@@ -261,7 +261,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     const plugin = await sandboxPlugin(TIMER_MOD);
 
     await expect(callHook(plugin, "transform", fakeContext(), TIMER_MOD, `${path}?claude-code-mod=0`)).rejects
-      .toThrow(`claudeCodeMod: the mod breaks the Claude Code sandbox:\n${path}:2: ${TIMER}`);
+      .toThrow(`claudeCodeMod: the mod breaks the Claude Code sandbox:\n${path.replaceAll("\\", "/")}:2: ${TIMER}`);
   });
 
   it("fails a node:* import with its line", async () => {
@@ -271,7 +271,9 @@ describe("claudeCodeMod sandbox hooks", () => {
     const plugin = await sandboxPlugin(code);
 
     await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
-      `${path}:2: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"`,
+      `${
+        path.replaceAll("\\", "/")
+      }:2: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"`,
     );
   });
 
@@ -284,7 +286,7 @@ describe("claudeCodeMod sandbox hooks", () => {
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, path)).resolves.toBeNull();
 
-    expect(ctx.warn).toHaveBeenCalledWith(`${path}:2: ${TIMER}`);
+    expect(ctx.warn).toHaveBeenCalledWith(`${path.replaceAll("\\", "/")}:2: ${TIMER}`);
   });
 
   it("only warns for a rule switched to false and keeps the others strict", async () => {
@@ -298,9 +300,9 @@ describe("claudeCodeMod sandbox hooks", () => {
     const error: unknown = await callHook(plugin, "transform", ctx, code, path).catch((error_: unknown) => error_);
 
     expect(error).toBeInstanceOf(Error);
-    expect(String(error)).toContain(`${path}:3: global "process" is not available in a mod`);
+    expect(String(error)).toContain(`${path.replaceAll("\\", "/")}:3: global "process" is not available in a mod`);
     expect(String(error)).not.toContain("setTimeout");
-    expect(ctx.warn).toHaveBeenCalledWith(`${path}:2: ${TIMER}`);
+    expect(ctx.warn).toHaveBeenCalledWith(`${path.replaceAll("\\", "/")}:2: ${TIMER}`);
   });
 
   it("does not check a module outside the mod's graph", async () => {
@@ -362,7 +364,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     const plugin = await sandboxPlugin(TIMER_MOD);
 
     await expect(callHook(plugin, "transform", fakeContext(), TIMER_MOD, toId(path))).rejects.toThrow(
-      `${path}:2: ${TIMER}`,
+      `${path.replaceAll("\\", "/")}:2: ${TIMER}`,
     );
   });
 });

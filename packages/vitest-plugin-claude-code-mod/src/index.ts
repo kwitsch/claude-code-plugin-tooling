@@ -3,7 +3,7 @@ import type { ModRule, PackageJson } from "@kwitsch/claude-code-plugin-core";
 import { checkMod, isRelativeSpecifier, pluginManifest } from "@kwitsch/claude-code-plugin-core";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Environment, Plugin, UserConfig } from "vite";
@@ -58,11 +58,15 @@ const isSerializable = (v: unknown) => {
   }
 };
 
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const toKey = (id: string): string => {
   const path = id.split("?", 1)[0];
-  const file = path.startsWith("file://") ? fileURLToPath(path) : path.replace(/^\/@fs\//, "/");
+  const file = path.startsWith("file://")
+    ? fileURLToPath(path)
+    : path.replace(/^\/@fs\/(?=[A-Za-z]:)/, "").replace(/^\/@fs\//, "/");
 
   return file.replaceAll("\\", "/");
 };
@@ -117,7 +121,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   const edges = new Map<string, Set<string>>();
 
   const check = (ctx: HookContext, code: string, path: string): void => {
-    if (!/\.[cm]?[jt]sx?$/.test(path)) {
+    if (!SOURCE_FILE.test(path)) {
       return;
     }
 
@@ -145,7 +149,10 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
 
     seen.add(key);
 
-    if (ctx.environment.mode === "dev" && ctx.environment.moduleGraph.getModuleById(key) !== undefined) {
+    if (
+      ctx.environment.mode === "dev" && SOURCE_FILE.test(key) && isAbsolute(key)
+      && ctx.environment.moduleGraph.getModuleById(key) !== undefined
+    ) {
       check(ctx, await readFile(key, "utf8"), key);
 
       await Promise.all([...(edges.get(key) ?? [])].map((child) => joinGraph(ctx, child, seen)));
