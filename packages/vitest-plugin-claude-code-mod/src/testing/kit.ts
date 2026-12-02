@@ -162,9 +162,9 @@ export interface Mounted {
   findAll(q: Query): Promise<Array<FoundElement>>;
   /** Presses the drawn Button `key`; dispatches the engine's payload and runs that Button (an `element` a hook rewrites is ignored). */
   press(t: { key: string }): Promise<unknown>;
-  /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit); acts on the `value` the hooks forward, else `text`. */
+  /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit); acts on the string `value` the hooks forward, else `text`. */
   input(t: { key: string; text: string; kind?: string }): Promise<unknown>;
-  /** Selects `value` in the drawn Select `key`; acts on the `value` the hooks forward, else `value`. */
+  /** Selects `value` in the drawn Select `key`; acts on the string `value` the hooks forward, else `value`. */
   select(t: { key: string; value: unknown }): Promise<unknown>;
   /** Unmounts the site after its last draw. */
   unmount(): Promise<void>;
@@ -624,8 +624,11 @@ const inputOf = (event: string, args: Array<unknown>) => {
 
 let loads = 0;
 
-const forwarded = (f: Data | undefined, fallback: unknown): unknown =>
-  f !== undefined && f !== null && "value" in f ? f["value"] : fallback;
+const forwarded = (f: Data | undefined, fallback: unknown): unknown => {
+  const value = f?.["value"];
+
+  return typeof value === "string" ? value : fallback;
+};
 
 class Engine {
   cfg: EngineConfig;
