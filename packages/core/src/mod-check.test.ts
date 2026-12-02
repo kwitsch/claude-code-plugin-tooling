@@ -237,6 +237,12 @@ describe("checkMod", () => {
     });
   });
 
+  it("does not flag an export clause naming a later local declaration", () => {
+    const code = `export { fetch };\nconst fetch = () => 1;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
   it("does not flag a use before a later declaration of the same name", () => {
     const code = `export const early = () => process;\nconst process = 1;\n${REGISTER}`;
 

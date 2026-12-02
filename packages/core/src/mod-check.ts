@@ -108,7 +108,7 @@ const NON_REFERENCE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["BreakStatement", ["label"]],
   ["ContinueStatement", ["label"]],
   ["ImportSpecifier", ["imported"]],
-  ["ExportSpecifier", ["exported", "local"]],
+  ["ExportSpecifier", ["exported"]],
   ["ExportAllDeclaration", ["exported"]],
   ["MetaProperty", ["meta", "property"]],
   ["TSEnumDeclaration", ["id"]],
@@ -181,6 +181,7 @@ interface Use {
   readonly name: string;
   readonly via: string;
   readonly scope: Scope;
+  readonly hoisted?: true;
 }
 
 const FUNCTION_NODES: ReadonlySet<string> = new Set([
@@ -354,6 +355,7 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
   }
 
   const uses: Array<Use> = [];
+  const exportLocals = new Set<AstNode>();
   const stack: Array<readonly [AstNode, Scope, boolean]> = [[program, root, false]];
 
   for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
@@ -362,7 +364,15 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
     if (isHit) {
       const name = String(node["name"]);
 
-      uses.push({ node, name, via: name, scope });
+      uses.push(
+        exportLocals.has(node) ? { node, name, via: name, scope, hoisted: true } : { node, name, via: name, scope },
+      );
+    }
+
+    const local = node["local"];
+
+    if (node.type === "ExportSpecifier" && isNode(local)) {
+      exportLocals.add(local);
     }
 
     const inner = enter(node, scope);
@@ -567,7 +577,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     for (const use of collectUses(parserResult.program, imported)) {
       const rule = WATCHED.get(use.name);
 
-      if (rule !== undefined && !isBound(use.scope, use.via, use.node.start)) {
+      if (rule !== undefined && !isBound(use.scope, use.via, use.hoisted === true ? Infinity : use.node.start)) {
         add(rule, sandboxMessage(rule, use.name), use.node.start);
       }
     }
