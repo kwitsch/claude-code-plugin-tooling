@@ -1,5 +1,5 @@
 import { parseSync, visitorKeys } from "oxc-parser";
-import { MOD_NEVER_BUNDLE } from "./bundle-entries.js";
+import { isNeverBundled } from "./bundle-entries.js";
 import type { Issue } from "./issue.js";
 import type { JsonRecord } from "./json-guards.js";
 import { isRecord } from "./json-guards.js";
@@ -19,7 +19,7 @@ export type ModRule =
 export interface ModCheckOptions {
   /** Switches rules on or off; omitted rules keep their default (all on except `globals` and `timers`). */
   readonly rules?: Readonly<Partial<Record<ModRule, boolean>>>;
-  /** Accepts, besides relative paths and "claude-code", every specifier this returns true for (default: none). */
+  /** Accepts, besides relative paths, "claude-code" and its subpaths, every specifier this returns true for (default: none). */
   readonly allowImport?: (specifier: string) => boolean;
 }
 
@@ -35,8 +35,9 @@ export interface ModCheckResult {
 
 type AstNode = JsonRecord & { readonly type: string; readonly start: number };
 
-const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
-const ALLOWED_BUNDLED = "a mod may import only relative paths, \"claude-code\" and packages the build bundles";
+const ALLOWED = "a mod may import only relative paths, \"claude-code\" and its subpaths";
+const ALLOWED_BUNDLED =
+  "a mod may import only relative paths, \"claude-code\", its subpaths and packages the build bundles";
 
 const DEFAULT_ON: Readonly<Record<ModRule, boolean>> = {
   fileName: true,
@@ -281,7 +282,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
 
   const checkSpecifier = (specifier: string, offset: number) => {
     if (
-      !MOD_NEVER_BUNDLE.includes(specifier) && !isRelativeSpecifier(specifier) && !options?.allowImport?.(specifier)
+      !isNeverBundled(specifier) && !isRelativeSpecifier(specifier) && !options?.allowImport?.(specifier)
     ) {
       add(
         "imports",

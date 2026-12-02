@@ -1,0 +1,346 @@
+/* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
+import type { Caller, Mounted, Site, TestApi } from "./api-types.js";
+import { EngineCore } from "./engine-core.js";
+import type { Hook, HookApi, UiElement } from "./hooks.js";
+import type { Meter } from "./meter.js";
+import type { Data } from "./payload.js";
+import { answers, message } from "./payload.js";
+import { ENGINE, OPS, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
+import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "./ui-tree.js";
+
+export class Engine extends EngineCore {
+  engine(): TestApi {
+    const fire = (event: string, input: Data) => {
+      if (STREAMING.has(event)) {
+        return async function*(this: Engine) {
+          await this.load();
+
+          return yield* this.dispatch(event, input, { origin: ENGINE }) as AsyncGenerator<unknown, unknown>;
+        }.call(this);
+      }
+
+      return this.load().then(() => this.dispatch(event, input, { origin: ENGINE }));
+    };
+
+    return new Proxy(
+      {},
+      {
+        get: (_, ns) =>
+          !answers(ns) ? undefined : new Proxy(
+            {},
+            {
+              get: (_2, v) => {
+                if (!answers(v)) {
+                  return undefined;
+                }
+
+                if (ns === "ui" && v === "mount") {
+                  return (e: Data) => this.load().then(() => this.mount(e));
+                }
+
+                if (ns === "ui" && v === "press") {
+                  return (t: { plugin: string; requestId?: string; key: string }) =>
+                    this.load().then(() => this.control("ui.press", t, "Button", (b) => handle(b, "onPress")));
+                }
+
+                const event = `${String(ns)}.${String(v)}`;
+
+                if (OPS.has(event)) {
+                  return undefined;
+                }
+
+                return (input: Data = {}) => fire(event, input);
+              },
+            },
+          ),
+      },
+    ) as TestApi;
+  }
+
+  api(hook: Hook, path: ReadonlyArray<Hook>, meter: () => Meter): { $: HookApi; end: () => boolean } {
+    let running = true;
+    const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running };
+    const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
+
+    const call = async (event: string, input: Data, signal?: AbortSignal) => {
+      await this.load();
+
+      const refuse = (reason: unknown) => new Error(`${hook.plugin}: $.${event}: ${message(reason)}`);
+
+      if (event === "store.set") {
+        const size = (JSON.stringify(input.value) ?? "").length;
+
+        if (size > STORE_LIMIT) {
+          throw refuse(`the value is ${size} characters, over the ${STORE_LIMIT} limit`);
+        }
+      }
+
+      const sent = this.dispatch(event, input, { origin, caller, signal });
+
+      if (STREAMING.has(event)) {
+        return sent;
+      }
+
+      const r: unknown = await sent;
+
+      if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) {
+        throw refuse(r.deny);
+      }
+
+      if (r && typeof r === "object" && "value" in r) {
+        return r.value;
+      }
+
+      const err = new Error(`${event}: returned neither { value } nor { deny }`);
+
+      this.fatal.push(err);
+
+      throw err;
+    };
+
+    const timer = (event: string, ms: number, fn: () => unknown, repeat: boolean) => {
+      const ctl = new AbortController();
+
+      (async () => {
+        do {
+          await call(event, { ms }, ctl.signal);
+
+          if (ctl.signal.aborted) {
+            return;
+          }
+
+          try {
+            await fn();
+          } catch (error) {
+            if (ctl.signal.aborted) {
+              return;
+            }
+
+            this.report(hook, error);
+          }
+        } while (repeat);
+      })().catch((error: unknown) => ctl.signal.aborted || this.report(hook, error));
+
+      return { cancel: () => ctl.abort() };
+    };
+
+    const $ = new Proxy(
+      {},
+      {
+        get: (_, ns) =>
+          !answers(ns) ? undefined : new Proxy(
+            {},
+            {
+              get: (_2, v) => {
+                if (!answers(v)) {
+                  return undefined;
+                }
+
+                const event = `${String(ns)}.${String(v)}`;
+
+                if (event === "ui.resolve") {
+                  return () => elements;
+                }
+
+                if (event === "clock.every") {
+                  return (ms: number, fn: () => unknown) => timer(event, ms, fn, true);
+                }
+
+                if (event === "clock.after") {
+                  return (ms: number, fn: () => unknown) => timer(event, ms, fn, false);
+                }
+
+                if (event === "ui.invalidate" || event === "ui.log") {
+                  return (...args: Array<unknown>) =>
+                    void call(event, inputOf(event, args)).catch((error: unknown) => this.report(hook, error));
+                }
+
+                if (STREAMING.has(event)) {
+                  return (...args: Array<unknown>) =>
+                    async function*(this: Engine) {
+                      await this.load();
+
+                      return yield* this.dispatch(event, inputOf(event, args), { origin, caller }) as AsyncGenerator<
+                        unknown,
+                        unknown
+                      >;
+                    }.call(this);
+                }
+
+                return (...args: Array<unknown>) => {
+                  const sent = call(event, inputOf(event, args));
+                  const p = event === "clock.sleep" ? sent : meter().held(sent);
+
+                  p.catch((error: unknown) =>
+                    this.reported.push(`in ${hook.plugin}'s ${hook.event} hook: $.${event} rejected: ${message(error)}`)
+                  );
+
+                  return p;
+                };
+              },
+            },
+          ),
+      },
+    ) as HookApi;
+
+    return { $, end: (): boolean => (running = false) };
+  }
+
+  async mount(e: Data): Promise<Mounted> {
+    if (typeof e.surface !== "string" || !SURFACES.includes(e.surface)) {
+      throw new Error(`$.ui.mount: surface must be one of ${SURFACES.join(", ")}`);
+    }
+
+    const surface = e.surface;
+    const site: Site = { e, tree: undefined, drawing: Promise.resolve(), mounted: true, redraw: () => undefined };
+
+    const render = async () => {
+      if (!site.mounted) {
+        return;
+      }
+
+      this.activity++;
+
+      const tree = await this.dispatch("ui.render", e, { origin: ENGINE });
+
+      if (hasEscape(tree)) {
+        throw new Error(
+          `${typeof e.plugin === "string" ? e.plugin : this.cfg.plugin}'s ui.render hook drew an escape sequence`,
+        );
+      }
+
+      site.tree = tree;
+
+      this.activity++;
+    };
+
+    site.redraw = () => (site.drawing = site.drawing.then(render).catch((error: unknown) => {
+      this.reported.push(`ui.render: ${message(error)}`);
+
+      this.fatal.push(error);
+    }));
+
+    this.mounts.add(site);
+
+    const first = render();
+
+    site.drawing = first.catch(() => undefined);
+
+    try {
+      await first;
+    } catch (error) {
+      site.mounted = false;
+
+      this.mounts.delete(site);
+
+      throw error;
+    }
+
+    const drawn = async () => {
+      await site.drawing;
+
+      return nodes(site.tree);
+    };
+
+    const drive = (
+      event: string,
+      type: string,
+      key: string,
+      act: (n: UiElement, e: Data) => unknown,
+      extra?: Data,
+    ) => this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site, extra);
+
+    return {
+      surface,
+      drawn: async () => (await site.drawing, site.tree),
+      find: async (q) => {
+        const n = (await drawn()).find((x) => matches(x, q));
+
+        return n && found(n);
+      },
+      findAll: async (q) => (await drawn()).filter((n) => matches(n, q)).map(found),
+      press: ({ key }) => drive("ui.press", "Button", key, (b) => handle(b, "onPress")),
+      input: ({ key, text, kind }) =>
+        drive(
+          "ui.input",
+          "Input",
+          key,
+          (n, f) => handle(n, kind === "change" ? "onInput" : "onSubmit", forwarded(f, text)),
+          { kind: kind ?? "submit", value: text },
+        ),
+      select: ({ key, value }) =>
+        drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", forwarded(f, value)), { value }),
+      unmount: async () => {
+        await site.drawing;
+
+        site.mounted = false;
+
+        this.mounts.delete(site);
+      },
+    } satisfies Mounted;
+  }
+
+  async control(
+    event: string,
+    target: { plugin: unknown; requestId?: unknown; key: string },
+    type: string,
+    act: (n: UiElement, e: Data) => unknown,
+    site?: Site,
+    extra: Data = {},
+  ): Promise<unknown> {
+    const sites = site
+      ? [site]
+      : [...this.mounts].filter((s) =>
+        s.e.plugin === target.plugin && (target.requestId === undefined || s.e.requestId === target.requestId)
+      );
+
+    await Promise.all(sites.map((s) => s.drawing));
+
+    const found = sites.flatMap((s) =>
+      nodes(s.tree).filter((n) => n.type === type && n.props?.key === target.key).map((n) => ({ n, s }))
+    );
+
+    if (found.length !== 1) {
+      const where = site ? ` in this ${String(site.e.component)} on the ${String(site.e.surface)} surface` : "";
+
+      throw new Error(
+        `${event.slice(3)}: ${found.length ? "several" : "no"} ${type} of ${
+          String(target.plugin)
+        } keyed "${target.key}" is drawn${where}`,
+      );
+    }
+
+    const e = {
+      plugin: target.plugin,
+      element: target.key,
+      component: found[0].s.e.component,
+      requestId: target.requestId ?? found[0].s.e.requestId,
+      surface: found[0].s.e.surface,
+      ...extra,
+    };
+
+    const r = await this.dispatch(event, e, { origin: ENGINE, bottom: (fwd) => act(found[0].n, fwd) });
+
+    await Promise.all(sites.map((s) => s.drawing));
+
+    return r;
+  }
+
+  async settle(): Promise<void> {
+    for (let n = 0;; n++) {
+      if (n > 10_000) {
+        throw new Error("settle: work never stops (a zero-period timer?)");
+      }
+
+      const before = this.activity;
+
+      await new Promise((r) => {
+        setImmediate(r);
+      });
+
+      if (this.activity === before) {
+        return;
+      }
+    }
+  }
+}

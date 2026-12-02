@@ -1,0 +1,55 @@
+name: conformance
+description: Run the conformance tests under Vitest and under a given `claude plugin test` version and compare them per test.
+
+inputs:
+  version:
+    description: Claude Code version to install, or "latest".
+    required: true
+
+outputs:
+  version:
+    description: Version string reported by the installed claude binary.
+    value: ${{ steps.version.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: "Setup pnpm"
+      uses: pnpm/setup@v3
+      with:
+        cache: true
+        require-lockfile: true
+    - name: "Build"
+      shell: bash
+      run: pnpm build
+    # Official native installer (https://code.claude.com/docs/en/setup); launcher lands in ~/.local/bin.
+    - name: "Install Claude Code"
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -o pipefail
+        curl -fsSL https://claude.ai/install.sh | bash -s "$VERSION"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+    - id: version
+      shell: bash
+      run: echo "version=$(claude --version)" >> "$GITHUB_OUTPUT"
+    - name: "Run the conformance tests under Vitest"
+      shell: bash
+      run: pnpm --filter ./packages/vitest-plugin-claude-code-mod exec vitest run --reporter=json --outputFile="$RUNNER_TEMP/vitest.json"
+    # The tests that import only claude-code/testing run under both runners.
+    - name: "Run the conformance tests under claude plugin test and compare"
+      shell: bash
+      run: |
+        P=packages/vitest-plugin-claude-code-mod
+        D="$RUNNER_TEMP/conformance"
+        mkdir -p "$D"
+        cp -r "$P/conformance/." "$D/"
+        grep -L 'from "vitest"' "$P"/src/testing/*.test.ts | xargs -I{} cp {} "$D/"
+        # The 5 s per-test limit makes a red run without a real deviation likely under load: retry once.
+        for i in 1 2; do
+          (cd "$D" && claude plugin test .) > "$RUNNER_TEMP/binary.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/binary.txt"
+          node e2e/conformance-compare.ts "$RUNNER_TEMP/vitest.json" "$RUNNER_TEMP/binary.txt" && exit 0
+        done
+        exit 1

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModRule } from "./index.js";
 import { bundlesModImport, checkMod, MOD_NEVER_BUNDLE } from "./index.js";
 
-const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
+const ALLOWED = "a mod may import only relative paths, \"claude-code\" and its subpaths";
 const FILE = "hooks/register.js";
 const TS_FILE = "hooks/register.ts";
 const REGISTER = "export function register() {}\n";
@@ -25,7 +25,6 @@ describe("checkMod", () => {
   it.each([
     ["a node:* static import", "import { readFileSync } from \"node:fs\";\nexport { readFileSync };\n", "node:fs"],
     ["a bare import", "import { readFileSync } from \"fs\";\nexport { readFileSync };\n", "fs"],
-    ["a claude-code subpath", "import { on } from \"claude-code/x\";\nexport { on };\n", "claude-code/x"],
     ["an export from", "export * from \"lodash\";\n", "lodash"],
     ["a literal dynamic import", "export const load = () => import(\"node:fs\");\n", "node:fs"],
   ])("rejects %s", (_name, code, specifier) => {
@@ -254,14 +253,15 @@ describe("checkMod", () => {
     expect(issues[0]).not.toHaveProperty("line");
   });
 
-  it("accepts relative paths, claude-code and import.meta", () => {
+  it("accepts relative paths, claude-code, its subpaths and import.meta", () => {
     const code = [
       "import { a } from \"./a.js\";",
       "import { b } from \"../b.js\";",
       "import { on } from \"claude-code\";",
+      "import { t } from \"claude-code/testing\";",
       "export const url = import.meta.url;",
       "export const lazy = () => import(\"./c.js\");",
-      "export { a, b, on };",
+      "export { a, b, on, t };",
       REGISTER,
     ].join("\n");
 
@@ -361,7 +361,7 @@ describe("checkMod allowImport", () => {
       issues: [
         issue(
           "imports",
-          `import "lodash" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
+          `import "lodash" is not allowed; a mod may import only relative paths, "claude-code", its subpaths and packages the build bundles`,
           1,
         ),
       ],

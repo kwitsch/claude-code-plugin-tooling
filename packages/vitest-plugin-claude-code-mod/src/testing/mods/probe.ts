@@ -1,4 +1,4 @@
-import type { On } from "../kit.js";
+import type { On } from "../hooks.js";
 
 export const register: (on: On, options?: unknown) => void = (on, options) => {
   on("command.run", { command: "origin" }, (_$, _e, next) => ({ text: JSON.stringify(next.origin) }));

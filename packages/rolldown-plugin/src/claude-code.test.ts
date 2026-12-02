@@ -239,7 +239,7 @@ describe("output checks", () => {
     });
 
     await expect(build(root, TEMPLATE)).rejects.toThrow(
-      /import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"/,
+      /import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and its subpaths/,
     );
   });
 
@@ -318,7 +318,7 @@ describe("output checks", () => {
     });
 
     await expect(build(root, TEMPLATE)).rejects.toThrow(
-      /import "fs" is not allowed; a mod may import only relative paths and "claude-code"/,
+      /import "fs" is not allowed; a mod may import only relative paths, "claude-code" and its subpaths/,
     );
   });
 

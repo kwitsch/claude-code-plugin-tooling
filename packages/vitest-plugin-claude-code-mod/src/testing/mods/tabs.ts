@@ -1,4 +1,4 @@
-import type { On } from "../kit.js";
+import type { On } from "../hooks.js";
 
 export const register: (on: On) => void = (on) => {
   let tab = "one";

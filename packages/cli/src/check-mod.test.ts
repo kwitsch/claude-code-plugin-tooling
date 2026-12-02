@@ -6,7 +6,8 @@ import { checkModPath } from "./check-mod.js";
 
 const VALID = "function register(_on, _options) {}\nexport { register };\n";
 const INVALID = "import \"node:fs\";\nexport function register() {}\n";
-const NODE_FS = "import \"node:fs\" is not allowed; a mod may import only relative paths and \"claude-code\"";
+const NODE_FS =
+  "import \"node:fs\" is not allowed; a mod may import only relative paths, \"claude-code\" and its subpaths";
 
 async function dir(files: Record<string, string>) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "cch-")));
