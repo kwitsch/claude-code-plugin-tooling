@@ -33,6 +33,8 @@ export { checkMod, isRelativeSpecifier } from "./mod-check.js";
 
 export type { ModCheckOptions, ModCheckResult, ModIssue, ModRule } from "./mod-check.js";
 
+export { bundlesModImport, MOD_NEVER_BUNDLE } from "./mod-imports.js";
+
 export type { PackageAuthor, PackageJson, PackageRepository } from "./package-json.js";
 
 export type { PluginConfig } from "./plugin-config.js";

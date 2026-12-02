@@ -2,6 +2,7 @@ import { parseSync, visitorKeys } from "oxc-parser";
 import type { Issue } from "./issue.js";
 import type { JsonRecord } from "./json-guards.js";
 import { isRecord } from "./json-guards.js";
+import { MOD_NEVER_BUNDLE } from "./mod-imports.js";
 
 /** A rule of `checkMod`; every issue names the rule that produced it. */
 export type ModRule =
@@ -18,6 +19,8 @@ export type ModRule =
 export interface ModCheckOptions {
   /** Switches rules on or off; omitted rules keep their default (all on except `globals` and `timers`). */
   readonly rules?: Readonly<Partial<Record<ModRule, boolean>>>;
+  /** Accepts, besides relative paths and "claude-code", every specifier this returns true for (default: none). */
+  readonly allowImport?: (specifier: string) => boolean;
 }
 
 /** An issue found by `checkMod`: the rule that produced it and, where known, its 1-based line. */
@@ -276,7 +279,9 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
   const { staticImports, staticExports } = parserResult.module;
 
   const checkSpecifier = (specifier: string, offset: number) => {
-    if (specifier !== "claude-code" && !isRelativeSpecifier(specifier)) {
+    if (
+      !MOD_NEVER_BUNDLE.includes(specifier) && !isRelativeSpecifier(specifier) && !options?.allowImport?.(specifier)
+    ) {
       add("imports", `import "${specifier}" is not allowed; ${ALLOWED}`, offset);
     }
   };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModRule } from "./index.js";
-import { checkMod } from "./index.js";
+import { bundlesModImport, checkMod, MOD_NEVER_BUNDLE } from "./index.js";
 
 const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
 const FILE = "hooks/register.js";
@@ -339,5 +339,62 @@ describe("checkMod", () => {
       expect.stringContaining("node:fs"),
       expect.stringContaining("node:os"),
     ]);
+  });
+});
+
+describe("checkMod allowImport", () => {
+  const allowLeftPad = { allowImport: (specifier: string) => specifier === "left-pad" };
+
+  it.each([
+    ["a static import", "import { pad } from \"left-pad\";\nexport { pad };\n"],
+    ["an export from", "export { pad } from \"left-pad\";\n"],
+    ["a literal dynamic import", "export const load = () => import(\"left-pad\");\n"],
+  ])("accepts %s that the hook allows", (_name, code) => {
+    expect(checkMod(code + REGISTER, FILE, allowLeftPad)).toEqual({ issues: [] });
+  });
+
+  it("reports a specifier the hook refuses once, with the unchanged message", () => {
+    const code = `import { a } from "lodash";\nexport { a };\nexport const load = () => import("lodash");\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, allowLeftPad)).toEqual({
+      issues: [issue("imports", `import "lodash" is not allowed; ${ALLOWED}`, 1)],
+    });
+  });
+
+  it("keeps relative and claude-code imports allowed when the hook refuses everything", () => {
+    const code = `import { on } from "claude-code";\nimport "./x.js";\nexport { on };\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { allowImport: () => false })).toEqual({ issues: [] });
+  });
+
+  it("rejects the same specifier without the option", () => {
+    expect(checkMod(`import { pad } from "left-pad";\nexport { pad };\n${REGISTER}`, FILE)).toEqual({
+      issues: [issue("imports", `import "left-pad" is not allowed; ${ALLOWED}`, 1)],
+    });
+  });
+});
+
+describe("bundlesModImport", () => {
+  it("lists claude-code as the only never-bundled specifier", () => {
+    expect(MOD_NEVER_BUNDLE).toEqual(["claude-code"]);
+  });
+
+  it.each(["left-pad", "@scope/pkg", "@scope/pkg/sub", "pkg/sub"])("is true for %s", (specifier) => {
+    expect(bundlesModImport(specifier)).toBe(true);
+  });
+
+  it.each([
+    "claude-code",
+    "node:fs",
+    "node:test",
+    "fs",
+    "fs/promises",
+    "https://x/y.js",
+    "data:text/javascript,x",
+    "#internal",
+    "/abs/path.js",
+    "./x.js",
+  ])("is false for %s", (specifier) => {
+    expect(bundlesModImport(specifier)).toBe(false);
   });
 });
