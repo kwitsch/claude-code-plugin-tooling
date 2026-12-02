@@ -306,6 +306,17 @@ describe("checkMod", () => {
     expect(checkMod(code, FILE)).toEqual({ issues: [] });
   });
 
+  it.each(["globals", "timers"] as const)(
+    "returns a result for a very long string concatenation with the %s rule on",
+    (rule) => {
+      const code = `${REGISTER}export const s = ${Array.from({ length: 20_000 }, () => "\"a\"").join(" + ")};\n`;
+
+      expect(checkMod(code, FILE, { rules: { globals: rule === "globals", timers: rule === "timers" } })).toEqual({
+        issues: [],
+      });
+    },
+  );
+
   it("reports several disallowed literal imports in source order", () => {
     const code = `export const a = () => import("node:fs");\nexport const b = () => import("node:os");\n${REGISTER}`;
     const messages = checkMod(code, FILE).issues.map((found) => found.message);
