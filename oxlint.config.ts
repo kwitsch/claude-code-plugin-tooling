@@ -20,6 +20,7 @@ export default defineConfig({
     "fixtures/*/expected",
     "fixtures/*/plugin",
     "fixtures/*/src/hook-types.d.ts",
+    "fixtures/*/src/hook-types.ts",
     ".claude/worktrees",
   ],
 });

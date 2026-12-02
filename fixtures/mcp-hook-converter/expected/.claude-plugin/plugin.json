@@ -1,0 +1,9 @@
+{
+  "name": "mcp-hook-converter",
+  "version": "0.0.0",
+  "description": "Fixture: a plugin with a mod and mcp_tool hooks whose placeholder strings the generated converter types, built with tsdown and the preset.",
+  "author": {
+    "name": "Kwitsch"
+  },
+  "license": "MIT"
+}

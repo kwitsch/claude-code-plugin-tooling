@@ -9,7 +9,7 @@ Run from the repository root (or the current worktree), in this order, stopping 
 
 1. `pnpm format:check` (on failure: `pnpm format`, then re-run it)
 2. `pnpm build`
-3. `pnpm hook-types:check` (on failure: run `node packages/cli/dist/index.mjs fixtures/mcp-hook/hooks.template.json` only when the template change was intended)
+3. `pnpm hook-types:check` (checks both mcp-hook templates; on failure: run `node packages/cli/dist/index.mjs fixtures/mcp-hook/hooks.template.json` and/or `node packages/cli/dist/index.mjs fixtures/mcp-hook-converter/hooks.template.json` only when the template change was intended)
 4. `pnpm mod:check` (checks the `mod-and-script` golden mod against the Claude Code mod rules)
 5. `pnpm lint`
 6. `pnpm typecheck`

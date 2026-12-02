@@ -6,7 +6,8 @@
     "fixtures/*/expected",
     "fixtures/*/plugin",
     ".claude/worktrees",
-    "fixtures/mcp-hook/src/hook-types.d.ts"
+    "fixtures/mcp-hook/src/hook-types.d.ts",
+    "fixtures/mcp-hook-converter/src/hook-types.ts"
   ],
   "plugins": [
     "npm:@dprint/typescript@0.101.0",

@@ -1,0 +1,40 @@
+{
+  "mod": "./src/register.ts",
+  "hookTypes": { "file": "src/hook-types.ts", "converter": true },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:mcp-hook-converter:checker",
+            "tool": "check",
+            "input": {
+              "duration": "${duration_ms}",
+              "timeout": "${tool_input.timeout}",
+              "background": "${tool_input.run_in_background}",
+              "payload": "${tool_input}",
+              "command": "${tool_input.command}",
+              "label": "bash-${tool_input.description}",
+              "retries": 5
+            }
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:mcp-hook-converter:checker",
+            "tool": "check",
+            "input": { "duration": "${duration_ms}", "interrupted": "${is_interrupt}" }
+          }
+        ]
+      }
+    ]
+  }
+}
