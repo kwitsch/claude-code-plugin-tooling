@@ -1,5 +1,14 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.7.1
+
+### Patch Changes
+
+- 5cb41c7: Build the mod `neverBundle` list from the core constant `MOD_NEVER_BUNDLE`; the build output does not change.
+- Updated dependencies [57dc8b4]
+  - @kwitsch/claude-code-plugin-core@0.9.0
+  - @kwitsch/rolldown-plugin-claude-code@0.7.1
+
 ## 0.7.0
 
 ### Minor Changes
