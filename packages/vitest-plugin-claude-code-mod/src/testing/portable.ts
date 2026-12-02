@@ -1,4 +1,4 @@
-/* oxlint-disable quality/no-reflect-get, quality/no-reflect-apply, quality/no-unknown-returns -- a transparent Proxy over vitest's assertion object forwards arbitrary properties and matcher results it does not own */
+/* oxlint-disable quality/no-reflect-get, quality/no-reflect-apply, quality/no-unknown-returns, typescript/no-unsafe-function-type -- a transparent Proxy over vitest's assertion object forwards arbitrary properties and matcher results it does not own */
 import { fileURLToPath } from "node:url";
 import type { ExpectStatic } from "vitest";
 
@@ -16,20 +16,40 @@ export const OFFICIAL_MATCHERS: ReadonlyArray<string> = [
 
 const SELF = import.meta.filename;
 
+const SELF_URL = import.meta.url;
+
+const isOwnFrame = (line: string): boolean => line.includes(SELF) || line.includes(SELF_URL);
+
 const OFFICIAL: ReadonlySet<string> = new Set(OFFICIAL_MATCHERS);
 
-const FRAME_LOCATION = /^\s*at (?:.*? \()?(.+?):(\d+):\d+\)?$/;
+const FRAME_LOCATION = /^\s*at (?:.*? \((.+?):(\d+):\d+\)|(.+?):(\d+):\d+)$/;
 
-const locate = (frame: string | undefined): string => {
+const run = (fn: Function, target: unknown, args: Array<unknown>): unknown => {
+  try {
+    return Reflect.apply(fn, target, args);
+  } catch (error) {
+    if (error instanceof Error && error.stack !== undefined) {
+      error.stack = error.stack.split("\n").filter((line) => !isOwnFrame(line)).join("\n");
+    }
+
+    throw error;
+  }
+};
+
+export const locate: (frame: string | undefined) => string = (frame) => {
   if (frame === undefined) {
     return "unknown location";
   }
 
   const match = FRAME_LOCATION.exec(frame);
 
-  return match === null
-    ? frame.trim()
-    : `${match[1].startsWith("file://") ? fileURLToPath(match[1]) : match[1]}:${match[2]}`;
+  if (match === null) {
+    return frame.trim();
+  }
+
+  const path = match[1] ?? match[3] ?? "";
+
+  return `${path.startsWith("file://") ? fileURLToPath(path) : path}:${match[2] ?? match[4]}`;
 };
 
 /**
@@ -65,17 +85,7 @@ export const portableExpect: (
         }
 
         if (OFFICIAL.has(key)) {
-          return (...args: Array<unknown>): unknown => {
-            try {
-              return Reflect.apply(value, target, args);
-            } catch (error) {
-              if (error instanceof Error && error.stack !== undefined) {
-                error.stack = error.stack.split("\n").filter((line) => !line.includes(SELF)).join("\n");
-              }
-
-              throw error;
-            }
-          };
+          return (...args: Array<unknown>): unknown => run(value, target, args);
         }
 
         return (...args: Array<unknown>): unknown => {
@@ -96,7 +106,7 @@ export const portableExpect: (
             warn(message);
           }
 
-          return Reflect.apply(value, target, args);
+          return run(value, target, args);
         };
       },
     });

@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import type { ClaudeCodeModOptions } from "../index.js";
 import { claudeCodeMod } from "../index.js";
-import { OFFICIAL_MATCHERS, portableExpect } from "./portable.js";
+import { locate, OFFICIAL_MATCHERS, portableExpect } from "./portable.js";
 
 const EIGHT = ["toBe", "toEqual", "toMatch", "toMatchObject", "toContain", "toBeDefined", "toBeUndefined", "toThrow"];
 
@@ -266,5 +266,33 @@ describe("README", () => {
     for (const name of OFFICIAL_MATCHERS) {
       expect(readme).toContain(`\`${name}\``);
     }
+  });
+});
+
+describe("portable stack frames", () => {
+  it("keeps portable.ts out of a failing official matcher's stack", () => {
+    const check = portableExpect(expect, true, () => {});
+
+    let stack = "";
+
+    try {
+      check(1).toBe(2);
+    } catch (error) {
+      stack = error instanceof Error ? String(error.stack) : "";
+    }
+
+    expect(stack).not.toMatch(/testing\/portable\.ts/);
+  });
+
+  it.each([
+    ["a plain path", "    at /a/b.ts:5:3", "/a/b.ts:5"],
+    ["a named frame", "    at fn (/a/b.ts:5:3)", "/a/b.ts:5"],
+    ["a file URL", "    at file:///a/b%20c.ts:5:3", "/a/b c.ts:5"],
+    ["a path with a space", "    at fn (/my mods/x.test.ts:12:1)", "/my mods/x.test.ts:12"],
+    ["parentheses in an anonymous frame", "    at /p (copy)/x.test.ts:5:3", "/p (copy)/x.test.ts:5"],
+    ["an unmatched frame", "  garbage ", "garbage"],
+    ["a missing frame", undefined, "unknown location"],
+  ])("locates %s", (_name, frame, expected) => {
+    expect(locate(frame)).toBe(expected);
   });
 });
