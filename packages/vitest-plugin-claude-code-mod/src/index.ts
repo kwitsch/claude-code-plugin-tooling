@@ -26,6 +26,8 @@ export interface ClaudeCodeModOptions {
   readonly strictSandbox?:
     | boolean
     | Readonly<Partial<Record<"imports" | "computedImport" | "globals" | "timers", boolean>>>;
+  /** Reports, with file and line, every `expect` matcher of `claude-code/testing` that is not among the eight the official kit documents (default false); `true` warns, `"error"` fails the test. See the README section "Portable mode". */
+  readonly portable?: boolean | "error";
 }
 
 interface HookContext {
@@ -98,6 +100,12 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
 
   if (alias !== undefined && typeof alias !== "boolean") {
     throw new Error("claudeCodeMod: alias must be a boolean");
+  }
+
+  const portable: unknown = options.portable;
+
+  if (portable !== undefined && typeof portable !== "boolean" && portable !== "error") {
+    throw new Error("claudeCodeMod: portable must be a boolean or \"error\"");
   }
 
   const givenSandbox: unknown = options.strictSandbox;
@@ -235,7 +243,12 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         }
       }
 
-      const provided: ProvidedOptions = { plugin, mods, userConfig: { ...defaults, ...options.userConfig } };
+      const provided: ProvidedOptions = {
+        plugin,
+        mods,
+        userConfig: { ...defaults, ...options.userConfig },
+        portable: options.portable ?? false,
+      };
 
       const resolved: UserConfig = {
         test: {
