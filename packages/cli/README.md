@@ -49,7 +49,7 @@ A hook of type `mcp_tool` calls a tool of an MCP server with the object in its `
 }
 ```
 
-- `hookTypes` is a path relative to the hooks template's directory and ends in `.ts`, `.mts` or `.d.ts`; anything else is `template-invalid`. It is never copied to `hooks/hooks.json`.
+- `hookTypes` is a path relative to the hooks template's directory and ends in `.ts`, `.mts` or `.d.ts`; anything else is `template-invalid`. A path that resolves outside the template's directory fails the build with `path-invalid`. It is never copied to `hooks/hooks.json`.
 - With `hookTypes` set, every `mcp_tool` hook needs a non-empty string `server`, a non-empty string `tool` and an object `input`; otherwise the build fails with `hook-input-invalid`. Without `hookTypes`, `mcp_tool` hooks are copied unchanged.
 - Types are inferred from the JSON literals: a plain string, number, boolean or `null` becomes its literal type, a string containing `${...}` becomes `string`, an array becomes a tuple and an object lists its keys sorted. Hooks that call the same server and tool with different shapes produce a union.
 
