@@ -771,7 +771,7 @@ describe("loadProject hook input types", () => {
     expect(result.issues).toEqual([]);
   });
 
-  it("still rejects an absolute hookTypes path outside the template directory", async () => {
+  it("rejects an absolute hookTypes path as template-invalid", async () => {
     const root = await project({
       "package.json": pkg(),
       "x.d.ts": SOURCE,

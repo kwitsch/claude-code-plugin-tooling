@@ -247,7 +247,7 @@ describe("hookTypes", () => {
     await expect(readFile(join(root, "x.d.ts"), "utf8")).rejects.toThrow(/ENOENT/);
   });
 
-  it("fails for an absolute hookTypes path and writes nothing", async () => {
+  it("fails for an absolute hookTypes path (invalid template field) and writes nothing", async () => {
     const root = dirname(await project({}));
 
     const target = join(root, "x.d.ts");
