@@ -50,7 +50,7 @@ const DEFAULT_ON: Readonly<Record<ModRule, boolean>> = {
   timers: false,
 };
 
-// WARNING: oxc-parser segfaults on long flat binary chains (`1+1+...` between 100000 and 140000 chars, `"a"+` around 50000 terms), where 65536 keeps >= 1.5x margin, and on deep bracket nesting (`()=>{return ` and `function f(){` between 300 and 384 levels with a 1 MB stack, near 3000 with 8 MB), where 128 keeps >= 2.3x margin down to a 1 MB stack and real mods peak at 12; non-bracket nesting is not covered; do not raise either limit.
+// WARNING: oxc-parser segfaults on long flat binary chains (`1+1+...` between 100000 and 140000 chars, `"a"+` around 50000 terms), where 65536 keeps >= 1.5x margin, and on deep bracket nesting (`()=>{return ` and `function f(){` between 300 and 384 levels with a 1 MB stack, between 2000 and 3000 with 8 MB), where 128 keeps >= 2.3x margin for those two shapes down to a 1 MB stack and real mods peak at 12; the bracket count can miss nesting and overstate it (brackets in strings count), and non-bracket nesting is not covered; do not raise either limit.
 const MAX_SOURCE_LENGTH = 65_536;
 
 const MAX_NESTING_DEPTH = 128;
