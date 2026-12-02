@@ -169,15 +169,25 @@ const sandboxMessage = (rule: "globals" | "timers", name: string): string =>
     ? `global "${name}" is not available in a mod; a mod runs without process, Buffer, fetch and require`
     : `timer "${name}" is not available in a mod; use $.clock instead`;
 
-const collectImportSources = (node: AstNode, found: Array<AstNode>): void => {
-  for (const [, child] of childrenOf(node)) {
-    const source = child["source"];
+const collectImportSources = (root: AstNode, found: Array<AstNode>): void => {
+  const stack: Array<AstNode> = [root];
 
-    if (child.type === "ImportExpression" && isNode(source)) {
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    const source = node["source"];
+
+    if (node.type === "ImportExpression" && isNode(source)) {
       found.push(source);
     }
 
-    collectImportSources(child, found);
+    const children = childrenOf(node);
+
+    for (let i = children.length - 1; i >= 0; i--) {
+      const entry = children[i];
+
+      if (entry !== undefined) {
+        stack.push(entry[1]);
+      }
+    }
   }
 };
 

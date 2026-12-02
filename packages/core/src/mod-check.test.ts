@@ -299,4 +299,20 @@ describe("checkMod", () => {
   it("skips the register rule when the mod re-exports everything from another file", () => {
     expect(checkMod("export * from \"./impl.js\";\n", FILE)).toEqual({ issues: [] });
   });
+
+  it("returns a result for a very long string concatenation", () => {
+    const code = `${REGISTER}export const s = ${Array.from({ length: 20_000 }, () => "\"a\"").join(" + ")};\n`;
+
+    expect(checkMod(code, FILE)).toEqual({ issues: [] });
+  });
+
+  it("reports several disallowed literal imports in source order", () => {
+    const code = `export const a = () => import("node:fs");\nexport const b = () => import("node:os");\n${REGISTER}`;
+    const messages = checkMod(code, FILE).issues.map((found) => found.message);
+
+    expect(messages).toEqual([
+      expect.stringContaining("node:fs"),
+      expect.stringContaining("node:os"),
+    ]);
+  });
 });
