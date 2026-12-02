@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-cli
 
+## 0.5.3
+
+### Patch Changes
+
+- a645c44: The hook types check treats a file with CRLF line endings as up to date when its content matches, like the build does.
+
 ## 0.5.2
 
 ### Patch Changes
