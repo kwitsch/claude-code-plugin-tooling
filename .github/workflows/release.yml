@@ -12,7 +12,16 @@ permissions:
   id-token: write
 
 jobs:
+  # Nothing is published without a green conformance run against the pinned claude.
+  conformance:
+    if: vars.RELEASE_APP_CLIENT_ID != ''
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/conformance.yml
+
   release:
+    needs: conformance
     # Inert until the maintainer creates the GitHub App and stores its Client ID in RELEASE_APP_CLIENT_ID.
     if: vars.RELEASE_APP_CLIENT_ID != ''
     runs-on: ubuntu-slim

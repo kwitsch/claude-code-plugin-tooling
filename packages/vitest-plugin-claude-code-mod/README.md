@@ -78,12 +78,12 @@ Invalid options and an unreadable `package.json`, a missing `name` or a missing 
 
 Before Vitest runs a module of the mod, the plugin checks its source against what Claude Code's mod sandbox provides. Checked are the `mod` modules and every module they reach by relative imports, including a module a test file imported first. Test files and the kit are not checked. The code of bundled npm dependencies is not checked in tests either: the build-time check catches their imports and globals, but not timers.
 
-| Rule             | Rejects                                                                                                                                                                                                                                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `imports`        | Any import the built mod would still contain: `node:*` modules, Node builtins such as `fs`, and other specifiers the build does not bundle. Relative paths, `claude-code` and npm packages the build bundles are allowed. Only bare package names follow the build; `#` subpath imports and absolute paths stay rejected |
-| `computedImport` | `import()` with a computed specifier                                                                                                                                                                                                                                                                                     |
-| `globals`        | The globals `process`, `Buffer`, `fetch` and `require`                                                                                                                                                                                                                                                                   |
-| `timers`         | `setTimeout` and `setInterval`; use `$.clock` instead                                                                                                                                                                                                                                                                    |
+| Rule             | Rejects                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `imports`        | Any import the built mod would still contain: `node:*` modules, Node builtins such as `fs`, and other specifiers the build does not bundle. Relative paths, `claude-code`, its subpaths such as `claude-code/testing` and npm packages the build bundles are allowed. Only bare package names follow the build; `#` subpath imports and absolute paths stay rejected |
+| `computedImport` | `import()` with a computed specifier                                                                                                                                                                                                                                                                                                                                 |
+| `globals`        | The globals `process`, `Buffer`, `fetch` and `require`                                                                                                                                                                                                                                                                                                               |
+| `timers`         | `setTimeout` and `setInterval`; use `$.clock` instead                                                                                                                                                                                                                                                                                                                |
 
 A module that starts with a shebang or cannot be parsed fails too. Type-only imports and exports are ignored, and `.ts` modules are checked as TypeScript source.
 
@@ -91,7 +91,7 @@ A module that starts with a shebang or cannot be parsed fails too. Type-only imp
 
 ```text
 claudeCodeMod: the mod breaks the Claude Code sandbox:
-/home/me/my-mod/src/hooks/timer.ts:2: timer "setTimeout" is not available in a mod; use $.clock instead
+/home/me/my-mod/src/hooks/timer.ts:2: timer "setTimeout" is not documented for a mod and may stop working; use $.clock instead
 ```
 
 `strictSandbox: false` reports every violation as a warning with the same file and line and lets the test run. An object switches single rules to warnings and keeps the others strict:
@@ -110,6 +110,8 @@ export default defineConfig({
   ],
 });
 ```
+
+`strictSandbox` is stricter than the build: the build and `claude-code-check-mod` enforce only the `globals` rule, while the `timers` rule also fails here. Timers run in a mod on Claude Code 2.1.334, but they are not documented and may stop working, so the message points to `$.clock`.
 
 No setting switches a rule off without a warning.
 

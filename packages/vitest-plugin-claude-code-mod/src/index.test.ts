@@ -285,7 +285,7 @@ const fireChange = (plugin: Plugin, file: string, event: "update" | "create" | "
   hook.call({}, file, { event });
 };
 
-const TIMER = "timer \"setTimeout\" is not available in a mod; use $.clock instead";
+const TIMER = "timer \"setTimeout\" is not documented for a mod and may stop working; use $.clock instead";
 const TIMER_MOD = "export function register() {}\nsetTimeout(() => {}, 0);\n";
 
 const sandboxPlugin = async (code: string, extra: Partial<ClaudeCodeModOptions> = {}) => {
@@ -323,7 +323,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
       `${
         path.replaceAll("\\", "/")
-      }:2: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
+      }:2: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code", its subpaths and packages the build bundles`,
     );
   });
 
@@ -342,15 +342,13 @@ describe("claudeCodeMod sandbox hooks", () => {
     expect(ctx.warn).not.toHaveBeenCalled();
   });
 
-  it("fails a claude-code subpath import with its line", async () => {
+  it("accepts a claude-code subpath import", async () => {
     const path = join(root, "hooks/register.js");
     const code = "export function register() {}\nimport { t } from \"claude-code/testing\";\nexport { t };\n";
 
     const plugin = await sandboxPlugin(code);
 
-    await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
-      `${posix(path)}:2: import "claude-code/testing" is not allowed`,
-    );
+    await expect(callHook(plugin, "transform", fakeContext(), code, path)).resolves.toBeNull();
   });
 
   it("fails a bare Node builtin import with its line", async () => {
@@ -362,7 +360,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
       `${
         posix(path)
-      }:2: import "fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
+      }:2: import "fs" is not allowed; a mod may import only relative paths, "claude-code", its subpaths and packages the build bundles`,
     );
   });
 
@@ -383,7 +381,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     expect(ctx.warn).toHaveBeenCalledWith(
       `${
         posix(path)
-      }:3: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
+      }:3: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code", its subpaths and packages the build bundles`,
     );
   });
 
@@ -446,7 +444,7 @@ describe("claudeCodeMod sandbox hooks", () => {
       .toEqual({ id: helper, external: false });
 
     await expect(callHook(plugin, "transform", ctx, helperCode, helper)).rejects.toThrow(
-      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not documented for a mod and may stop working; use $.clock instead`,
     );
   });
 
@@ -461,7 +459,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await writeFile(helper, "export const x = 1;\nsetInterval(() => {}, 5);\n");
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", entry, {})).rejects.toThrow(
-      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not documented for a mod and may stop working; use $.clock instead`,
     );
   });
 

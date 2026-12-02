@@ -239,7 +239,7 @@ describe("output checks", () => {
     });
 
     await expect(build(root, TEMPLATE)).rejects.toThrow(
-      /import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"/,
+      /import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and its subpaths/,
     );
   });
 
@@ -280,6 +280,14 @@ describe("output checks", () => {
     );
   });
 
+  it("prints a mod issue without a line as file, message and rule only", async () => {
+    const root = await project(MOD_FILES);
+
+    await expect(build(root, TEMPLATE, undefined, { entryFileNames: "[name].mjs" })).rejects.toThrow(
+      /mod-invalid {2}hooks\/register\.mjs: file name must end in "\.js" \[fileName\]/,
+    );
+  });
+
   it("rejects a non-es format", async () => {
     const root = await project(MOD_FILES);
 
@@ -310,7 +318,7 @@ describe("output checks", () => {
     });
 
     await expect(build(root, TEMPLATE)).rejects.toThrow(
-      /import "fs" is not allowed; a mod may import only relative paths and "claude-code"/,
+      /import "fs" is not allowed; a mod may import only relative paths, "claude-code" and its subpaths/,
     );
   });
 

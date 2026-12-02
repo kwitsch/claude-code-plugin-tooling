@@ -152,7 +152,7 @@ Rules, each reported as a `mod-invalid` error:
 Example output for a mod that imports `node:fs`:
 
 ```text
-error mod-invalid: plugin/hooks/register.js:1: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code" [imports]
+error mod-invalid: plugin/hooks/register.js:1: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and its subpaths [imports]
 ```
 
 [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#readme) runs the same check on every mod it builds, so the build fails before an invalid mod is written. Run the command in CI against the built plugin:

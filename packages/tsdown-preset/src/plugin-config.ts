@@ -86,7 +86,10 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
       outExtensions: () => ({ js: mod ? ".js" : ".mjs" }),
       minify: mod ? { compress: true, mangle: false } : true,
       banner: banners[i],
-      deps: { neverBundle: mod ? [...MOD_NEVER_BUNDLE] : [], alwaysBundle: [/./] },
+      deps: {
+        neverBundle: mod ? MOD_NEVER_BUNDLE.map((name) => new RegExp(`^${name}(/|$)`)) : [],
+        alwaysBundle: [/./],
+      },
       plugins: [
         claudeCode({ ...projectOptions, root: project.root, emitMetadata: i === 0, strict, output: entry.output }),
       ],
