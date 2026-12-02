@@ -306,6 +306,29 @@ const isGlobalThis = (value: unknown): boolean => {
 const watchedMember = (node: AstNode): string | undefined =>
   isGlobalThis(node["object"]) ? watchedKey(node["computed"] === true, node["property"]) : undefined;
 
+const DESTRUCTURING: ReadonlyMap<string, readonly [string, string]> = new Map([
+  ["VariableDeclarator", ["id", "init"]],
+  ["AssignmentExpression", ["left", "right"]],
+  ["AssignmentPattern", ["left", "right"]],
+]);
+
+const destructuredUses = (node: AstNode, scope: Scope): ReadonlyArray<Use> => {
+  const keys = DESTRUCTURING.get(node.type);
+  const target = keys === undefined ? undefined : node[keys[0]];
+
+  if (keys === undefined || !isNode(target) || target.type !== "ObjectPattern" || !isGlobalThis(node[keys[1]])) {
+    return [];
+  }
+
+  return listOf(target["properties"]).flatMap((property): ReadonlyArray<Use> => {
+    const name = isNode(property) && property.type === "Property"
+      ? watchedKey(property["computed"] === true, property["key"])
+      : undefined;
+
+    return isNode(property) && name !== undefined ? [{ node: property, name, via: "globalThis", scope }] : [];
+  });
+};
+
 const bindIdentifier = (id: unknown, scope: Scope): void => {
   if (isNode(id) && id.type === "Identifier") {
     bindPattern(id, scope, 0);
@@ -427,6 +450,8 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
         uses.push({ node, name: member, via: "globalThis", scope: inner });
       }
     }
+
+    uses.push(...destructuredUses(node, inner));
 
     const reference = node["moduleReference"];
 

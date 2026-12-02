@@ -370,6 +370,42 @@ describe("checkMod", () => {
     expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
 
+  it.each([
+    ["a shorthand key", "const { fetch } = globalThis;", "fetch"],
+    ["a renamed key", "const { process: p } = globalThis;", "process"],
+    ["a template key", "const { [`Buffer`]: B } = globalThis;", "Buffer"],
+    ["a quoted key", "const { \"require\": r } = globalThis;", "require"],
+    ["an assignment", "let f; ({ fetch: f } = globalThis);", "fetch"],
+    ["a parameter default", "export const f = ({ fetch: g } = globalThis) => g;", "fetch"],
+  ])("flags destructuring from globalThis (%s)", (_label, code, name) => {
+    expect(checkMod(`export const x = 1;\n${code}\n${REGISTER}`, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage(name), 2, TS_FILE)],
+    });
+  });
+
+  it("reports a destructured global exactly once, on its line", () => {
+    const code = `const { fetch } = globalThis;\nfetch('x');\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 1)],
+    });
+  });
+
+  it.each([
+    ["a name that is not watched", "const { name } = globalThis;\n"],
+    ["a source that is not globalThis", "declare const deps: object;\nconst { fetch } = deps;\n"],
+    ["a shadowed globalThis", "const globalThis = {};\nconst { fetch } = globalThis;\n"],
+    ["a rest pattern (not tracked)", "const { ...rest } = globalThis;\n"],
+  ])("does not flag destructuring of %s", (_label, code) => {
+    expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
+  });
+
+  it("reports nothing for a destructured parameter named globalThis", () => {
+    const code = "export function register(globalThis) {\n  const { fetch } = globalThis;\n  return fetch;\n}\n";
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
+  });
+
   it("reports globalThis.process and process once, at the first line", () => {
     const code = `export const a = 1;\nexport const b = globalThis.process;\nexport const c = process;\n${REGISTER}`;
 
