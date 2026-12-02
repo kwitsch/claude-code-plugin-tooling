@@ -1,7 +1,7 @@
 /* oxlint-disable landmines/max-exports-per-module -- the package entry point re-exports the whole public API */
 export type { BuildEntry } from "./build-entry.js";
 
-export { bundleEntries } from "./bundle-entries.js";
+export { bundleEntries, bundlesModImport, MOD_NEVER_BUNDLE } from "./bundle-entries.js";
 
 export type { BundleEntriesResult, FileCopy } from "./bundle-entries.js";
 
