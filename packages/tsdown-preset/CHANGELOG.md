@@ -1,5 +1,18 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.7.0
+
+### Minor Changes
+
+- dc357f5: BREAKING: the mod build check and `claude-code-check-mod` now also reject mods that use `process`, `Buffer`, `fetch` or `require` (the `globals` rule), and each mod issue now names its rule and, where known, its line.
+
+### Patch Changes
+
+- Updated dependencies [aae337d]
+- Updated dependencies [dc357f5]
+  - @kwitsch/claude-code-plugin-core@0.8.3
+  - @kwitsch/rolldown-plugin-claude-code@0.7.0
+
 ## 0.6.4
 
 ### Patch Changes

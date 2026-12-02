@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.8.3
+
+### Patch Changes
+
+- aae337d: Document the `globals` mod rule in the core README.
+
 ## 0.8.2
 
 ### Patch Changes
