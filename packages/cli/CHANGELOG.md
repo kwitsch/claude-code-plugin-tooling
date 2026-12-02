@@ -1,5 +1,16 @@
 # @kwitsch/claude-code-plugin-cli
 
+## 0.7.0
+
+### Minor Changes
+
+- 14bff4f: BREAKING: `checkMod` now reports a mod source longer than 65536 characters as a `syntax` issue instead of crashing the process in the parser, so a built mod over that size now fails the build, the CLI check and the vitest plugin.
+
+### Patch Changes
+
+- Updated dependencies [14bff4f]
+  - @kwitsch/claude-code-plugin-core@0.12.0
+
 ## 0.6.0
 
 ### Minor Changes
