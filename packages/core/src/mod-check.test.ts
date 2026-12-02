@@ -47,6 +47,30 @@ describe("checkMod", () => {
     });
   });
 
+  it.each([
+    ["a relative prefix", "export const load = (n) => import(\"./a/\" + n);\n"],
+    ["a prefix and a suffix", "export const load = (n) => import(\"./mods/\" + n + \".js\");\n"],
+    ["a bare module prefix", "export const load = (n) => import(\"node:\" + n);\n"],
+  ])("rejects a concatenated dynamic import (%s)", (_name, code) => {
+    expect(checkMod(code + REGISTER, FILE)).toEqual({
+      issues: [issue("computedImport", `dynamic import with a computed specifier; ${ALLOWED}`, 1)],
+    });
+  });
+
+  it("accepts a literal dynamic import with a relative specifier", () => {
+    expect(checkMod(`export const load = () => import("./a/b.js");\n${REGISTER}`, FILE)).toEqual({ issues: [] });
+  });
+
+  it("accepts a template literal without expressions", () => {
+    expect(checkMod(`export const load = () => import(\`./a/b.js\`);\n${REGISTER}`, FILE)).toEqual({ issues: [] });
+  });
+
+  it("rejects a template literal without expressions that names a bare module", () => {
+    expect(checkMod(`export const load = () => import(\`node:fs\`);\n${REGISTER}`, FILE)).toEqual({
+      issues: [issue("imports", `import "node:fs" is not allowed; ${ALLOWED}`, 1)],
+    });
+  });
+
   it("checks imports of TypeScript source", () => {
     const code = `const n: number = 1;\nexport { n };\nimport { x } from "lodash";\nexport { x };\n${REGISTER}`;
 
