@@ -41,6 +41,7 @@ beforeAll(() => {
       spawnSync(process.execPath, ["--input-type=module", "-e", CHILD_SCRIPT], {
         encoding: "utf8",
         input: source,
+        timeout: 60_000,
       }),
     );
   }
@@ -49,7 +50,11 @@ beforeAll(() => {
 it.each(Object.keys(crashRepros))("reports a source with %s as a syntax issue without crashing the process", (name) => {
   const child = children.get(name);
 
-  expect(child?.status).toBe(0);
+  expect({ status: child?.status, signal: child?.signal, stderr: child?.stderr }).toEqual({
+    status: 0,
+    signal: null,
+    stderr: "",
+  });
 
   expect(JSON.parse(child?.stdout ?? "null")).toEqual({
     issues: [{

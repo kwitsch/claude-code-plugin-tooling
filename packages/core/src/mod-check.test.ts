@@ -382,10 +382,10 @@ describe("checkMod", () => {
     },
   );
 
-  it("returns a result for a deeply nested destructuring pattern with the globals rule on", () => {
-    const code = `${REGISTER}export const ${"{a:".repeat(129)}x${"}".repeat(129)} = {};\n`;
+  it("returns a result for a destructuring pattern at the nesting limit with the globals rule on", () => {
+    const code = `${REGISTER}export const ${"{a:".repeat(128)}x${"}".repeat(128)} = {};\n`;
 
-    expect(checkMod(code, FILE, { rules: { globals: true } })).toEqual({ issues: [issue("syntax", NESTED_MESSAGE)] });
+    expect(checkMod(code, FILE, { rules: { globals: true } })).toEqual({ issues: [] });
   });
 
   it("reports several disallowed literal imports in source order", () => {
