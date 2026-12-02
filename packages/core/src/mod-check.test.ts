@@ -143,6 +143,19 @@ describe("checkMod", () => {
     });
   });
 
+  it.each([
+    ["a re-export with a source", "export { fetch } from \"./http.js\";\n", FILE],
+    ["a type re-export from a node module", "export type { Buffer } from \"node:buffer\";\n", TS_FILE],
+  ])("does not flag %s", (_name, code, file) => {
+    expect(checkMod(code + REGISTER, file, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
+  });
+
+  it("still flags a local export of a watched global", () => {
+    expect(checkMod(`export { process };\n${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 1)],
+    });
+  });
+
   it("does not flag a use before a later declaration of the same name", () => {
     const code = `export const early = () => process;\nconst process = 1;\n${REGISTER}`;
 
