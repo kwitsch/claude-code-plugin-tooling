@@ -119,6 +119,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     typeof sandbox === "object" ? !isSandboxRule(rule) || sandbox[rule] !== false : sandbox !== false;
 
   const graph = new Set<string>();
+  const roots = new Set<string>();
   const edges = new Map<string, Set<string>>();
 
   const check = (ctx: HookContext, code: string, path: string): void => {
@@ -144,7 +145,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   };
 
   const joinGraph = async (ctx: HookContext, key: string, seen: Set<string>): Promise<void> => {
-    if (graph.has(key) || seen.has(key)) {
+    if (seen.has(key)) {
       return;
     }
 
@@ -154,12 +155,30 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       ctx.environment.mode === "dev" && SOURCE_FILE.test(key) && isAbsolute(key)
       && ctx.environment.moduleGraph.getModuleById(key) !== undefined
     ) {
-      check(ctx, await readFile(key, "utf8"), key);
+      if (!graph.has(key)) {
+        check(ctx, await readFile(key, "utf8"), key);
+      }
 
       await Promise.all([...(edges.get(key) ?? [])].map((child) => joinGraph(ctx, child, seen)));
     }
 
     graph.add(key);
+  };
+
+  const reaches = (target: string): boolean => {
+    const seen = new Set(roots);
+
+    for (const key of seen) {
+      if (key === target) {
+        return true;
+      }
+
+      for (const child of edges.get(key) ?? []) {
+        seen.add(child);
+      }
+    }
+
+    return false;
   };
 
   return {
@@ -209,9 +228,11 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       });
 
       for (const m of mods) {
-        graph.add(toKey(m));
+        for (const key of [toKey(m), toKey(realpathSync(m))]) {
+          roots.add(key);
 
-        graph.add(toKey(realpathSync(m)));
+          graph.add(key);
+        }
       }
 
       const provided: ProvidedOptions = { plugin, mods, userConfig: { ...defaults, ...options.userConfig } };
@@ -258,10 +279,25 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         return resolved;
       },
     },
+    watchChange(id) {
+      const path = toKey(id);
+
+      edges.delete(path);
+
+      try {
+        edges.delete(toKey(realpathSync(id)));
+      } catch {
+        edges.delete(path);
+      }
+    },
     transform: {
       order: "pre",
       handler(code, id) {
         const path = toKey(id);
+
+        if (graph.has(path) && !reaches(path)) {
+          graph.delete(path);
+        }
 
         if (graph.has(path)) {
           check(this, code, path);
