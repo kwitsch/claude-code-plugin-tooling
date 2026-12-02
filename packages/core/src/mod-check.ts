@@ -50,6 +50,9 @@ const DEFAULT_ON: Readonly<Record<ModRule, boolean>> = {
   timers: false,
 };
 
+// WARNING: oxc-parser segfaults on long flat chains (`1+1+...` between 100000 and 140000 chars, `"a"+` around 50000 terms); 65536 keeps >= 1.5x margin, so do not raise it.
+const MAX_SOURCE_LENGTH = 65_536;
+
 const WATCHED: ReadonlyMap<string, "globals" | "timers"> = new Map<string, "globals" | "timers">([
   ["process", "globals"],
   ["Buffer", "globals"],
@@ -265,6 +268,15 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
 
   if (code.startsWith("#!")) {
     add("shebang", "a mod must not start with a shebang", 0);
+  }
+
+  if (code.length > MAX_SOURCE_LENGTH) {
+    add(
+      "syntax",
+      `source is longer than ${MAX_SOURCE_LENGTH} characters and is not parsed; split the mod into modules`,
+    );
+
+    return result();
   }
 
   const parserResult = parseSync(file, code, { sourceType: "module" });
