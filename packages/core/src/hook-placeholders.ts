@@ -1,6 +1,6 @@
-import { mcpToolHooks } from "./hook-input-types.js";
 import type { Issue } from "./issue.js";
 import { isRecord } from "./json-guards.js";
+import { mcpToolHooks } from "./mcp-tool-hooks.js";
 import type { IssuePath } from "./validate-manifest.js";
 
 export interface HookPlaceholdersResult {
