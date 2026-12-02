@@ -285,6 +285,12 @@ const watchedMember = (node: AstNode): string | undefined => {
   return typeof key === "string" && WATCHED.has(key) ? key : undefined;
 };
 
+const bindIdentifier = (id: unknown, scope: Scope): void => {
+  if (isNode(id) && id.type === "Identifier") {
+    bindPattern(id, scope, 0);
+  }
+};
+
 const enter = (node: AstNode, scope: Scope): Scope => {
   if (node.type === "VariableDeclaration") {
     const isVar = node["kind"] === "var";
@@ -328,7 +334,7 @@ const enter = (node: AstNode, scope: Scope): Scope => {
     if (node.type === "TSEnumBody") {
       for (const member of listOf(node["members"])) {
         if (isNode(member)) {
-          bindPattern(member["id"], inner, 0);
+          bindIdentifier(member["id"], inner);
         }
       }
     }
@@ -341,7 +347,7 @@ const enter = (node: AstNode, scope: Scope): Scope => {
     || node.type === "TSModuleDeclaration"
     || node.type === "TSImportEqualsDeclaration"
   ) {
-    bindPattern(node["id"], scope, 0);
+    bindIdentifier(node["id"], scope);
   }
 
   return scope;
