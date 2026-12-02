@@ -16,6 +16,54 @@ export interface HooksTemplateResult {
 
 const MOD_EXTENSION = /\.(ts|mts|tsx)$/;
 const HOOK_TYPES_EXTENSION = /\.m?ts$/;
+const DECLARATION_FILE = /\.d\.m?ts$/;
+const HOOK_TYPES_FILE = "must be a relative path to a .ts, .mts or .d.ts file";
+
+export interface HookTypesOption {
+  readonly file: string | undefined;
+  readonly converter: boolean;
+  readonly issues: ReadonlyArray<Issue>;
+}
+
+const isHookTypesFile = (value: unknown): value is string =>
+  typeof value === "string" && !isAbsolute(value) && HOOK_TYPES_EXTENSION.test(value);
+
+export function hookTypesOption(value: unknown): HookTypesOption {
+  if (typeof value === "string") {
+    return isHookTypesFile(value)
+      ? { file: posix.normalize(value), converter: false, issues: [] }
+      : { file: undefined, converter: false, issues: [invalid(["hookTypes"], value, HOOK_TYPES_FILE)] };
+  }
+
+  if (!isRecord(value)) {
+    return { file: undefined, converter: false, issues: [invalid(["hookTypes"], value, HOOK_TYPES_FILE)] };
+  }
+
+  const issues: Array<Issue> = [];
+  const { file, converter } = value;
+
+  for (const [key, option] of Object.entries(value)) {
+    if (key !== "file" && key !== "converter") {
+      issues.push(invalid(["hookTypes", key], option, "is not a known option"));
+    }
+  }
+
+  if (!isHookTypesFile(file)) {
+    issues.push(invalid(["hookTypes", "file"], file, HOOK_TYPES_FILE));
+  } else if (converter === true && DECLARATION_FILE.test(file)) {
+    issues.push(invalid(["hookTypes", "file"], file, `must be a .ts or .mts file when "converter" is true`));
+  }
+
+  if (converter !== undefined && typeof converter !== "boolean") {
+    issues.push(invalid(["hookTypes", "converter"], converter, "must be a boolean"));
+  }
+
+  if (issues.length > 0 || !isHookTypesFile(file)) {
+    return { file: undefined, converter: false, issues };
+  }
+
+  return { file: posix.normalize(file), converter: converter === true, issues };
+}
 
 function renderHook(hook: unknown, path: IssuePath, entries: Array<BuildEntry>, issues: Array<Issue>) {
   if (!isRecord(hook) || hook["type"] !== "command") {
@@ -82,11 +130,11 @@ export function renderHooksTemplate(template: unknown): HooksTemplateResult {
     } else if (key === "modules") {
       issues.push(invalid(["modules"], value, `is generated from "mod"; remove it`));
     } else if (key === "hookTypes") {
-      if (typeof value === "string" && !isAbsolute(value) && HOOK_TYPES_EXTENSION.test(value)) {
-        hookTypes = posix.normalize(value);
-      } else {
-        issues.push(invalid(["hookTypes"], value, "must be a relative path to a .ts, .mts or .d.ts file"));
-      }
+      const option = hookTypesOption(value);
+
+      hookTypes = option.file;
+
+      issues.push(...option.issues);
     }
   }
 

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { hookTypesOption } from "./hooks-template.js";
 import type { HooksTemplateResult, IssueCode, IssueSeverity } from "./index.js";
 import { renderHooksTemplate } from "./index.js";
 
@@ -500,4 +501,83 @@ it.each([1, "/abs/types.ts", "src/types.js"])("reports the invalid hookTypes %j 
 it("returns hookTypes undefined for a template without it and for a non-object template", () => {
   expect(renderHooksTemplate(example()).hookTypes).toBeUndefined();
   expect(renderHooksTemplate(null).hookTypes).toBeUndefined();
+});
+
+const FILE_RULE = "must be a relative path to a .ts, .mts or .d.ts file";
+
+const fileIssue = (value: unknown, reason: string) =>
+  issue("error", "template-invalid", `hookTypes.file ${JSON.stringify(value)}: ${reason}`, ["hookTypes", "file"]);
+
+it.each([
+  ["src/hook-types.ts", "src/hook-types.ts"],
+  ["./types/hooks.mts", "types/hooks.mts"],
+  ["src/hook-types.d.ts", "src/hook-types.d.ts"],
+])("hookTypesOption parses the string %j without a converter", (value, file) => {
+  expect(hookTypesOption(value)).toEqual({ file, converter: false, issues: [] });
+});
+
+it.each([null, 1, [], "types.js", "/abs/types.ts"])("hookTypesOption rejects the value %j", (value) => {
+  expect(hookTypesOption(value)).toEqual({
+    file: undefined,
+    converter: false,
+    issues: [issue("error", "template-invalid", `hookTypes ${JSON.stringify(value)}: ${FILE_RULE}`, ["hookTypes"])],
+  });
+});
+
+it.each([
+  [{ file: "./src/t.ts" }, "src/t.ts", false],
+  [{ file: "src/t.ts", converter: false }, "src/t.ts", false],
+  [{ file: "src/t.ts", converter: true }, "src/t.ts", true],
+  [{ file: "./src/t.mts", converter: true }, "src/t.mts", true],
+  [{ file: "src/t.d.ts", converter: false }, "src/t.d.ts", false],
+])("hookTypesOption parses the object %j", (value, file, converter) => {
+  expect(hookTypesOption(value)).toEqual({ file, converter, issues: [] });
+});
+
+it.each([
+  [
+    { file: "a.ts", extra: 1 },
+    issue("error", "template-invalid", "hookTypes.extra 1: is not a known option", ["hookTypes", "extra"]),
+  ],
+  [
+    { file: "a.ts", converter: "yes" },
+    issue("error", "template-invalid", `hookTypes.converter "yes": must be a boolean`, ["hookTypes", "converter"]),
+  ],
+  [
+    { converter: true },
+    issue("error", "template-invalid", `hookTypes.file undefined: ${FILE_RULE}`, ["hookTypes", "file"]),
+  ],
+  [{ file: "/abs/a.ts" }, fileIssue("/abs/a.ts", FILE_RULE)],
+  [{ file: "a.js" }, fileIssue("a.js", FILE_RULE)],
+  [
+    { file: "types.d.ts", converter: true },
+    fileIssue("types.d.ts", `must be a .ts or .mts file when "converter" is true`),
+  ],
+  [
+    { file: "types.d.mts", converter: true },
+    fileIssue("types.d.mts", `must be a .ts or .mts file when "converter" is true`),
+  ],
+])("hookTypesOption reports the invalid object %j", (value, expected) => {
+  expect(hookTypesOption(value)).toEqual({ file: undefined, converter: false, issues: [expected] });
+});
+
+it("renderHooksTemplate accepts the object form of hookTypes and drops it from hooks.json", () => {
+  const result = renderHooksTemplate({ hookTypes: { file: "./src/hook-types.ts", converter: true }, hooks: {} });
+
+  expect(result.hookTypes).toBe("src/hook-types.ts");
+  expect(result.issues).toEqual([]);
+
+  expectJson(result, { hooks: {} });
+});
+
+it("renderHooksTemplate reports a declaration file combined with the converter and drops hookTypes", () => {
+  const result = renderHooksTemplate({ hookTypes: { file: "src/hook-types.d.ts", converter: true }, hooks: {} });
+
+  expect(result.hookTypes).toBeUndefined();
+
+  expect(result.issues).toEqual([
+    fileIssue("src/hook-types.d.ts", `must be a .ts or .mts file when "converter" is true`),
+  ]);
+
+  expectJson(result, { hooks: {} });
 });
