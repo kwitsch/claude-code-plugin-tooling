@@ -271,7 +271,6 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
   }
 
   if (code.length > MAX_SOURCE_LENGTH) {
-    // set directly: reported even with the syntax rule off, because the parser must not run on this source
     messages.set(
       `source is longer than ${MAX_SOURCE_LENGTH} UTF-16 code units and is not parsed; split the mod into modules`,
       { rule: "syntax", line: undefined },
