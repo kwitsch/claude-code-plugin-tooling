@@ -140,28 +140,58 @@ describe("portableExpect", () => {
 
     expect(warn).toHaveBeenCalledTimes(2);
   });
+
+  it("reports an inline snapshot matcher at the user line and still matches", () => {
+    const { warn, check } = setup();
+
+    check({ a: 1 }).toMatchInlineSnapshot(`
+      {
+        "a": 1,
+      }
+    `);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/portable\.test\.ts:\d+: portable: toMatchInlineSnapshot\(\)/);
+  });
+
+  it("throws at the property access for an inline snapshot matcher under error mode", () => {
+    const { warn, check } = setup("error");
+
+    expect(() => check({ a: 1 }).toMatchInlineSnapshot()).toThrow(
+      /portable\.test\.ts:\d+: portable: toMatchInlineSnapshot\(\)/,
+    );
+
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 interface PortableRun {
   readonly state: string | undefined;
+  readonly states: ReadonlyArray<string | undefined>;
   readonly messages: ReadonlyArray<string>;
   readonly output: string;
   readonly line: number;
+  readonly file: string;
+  readonly snapshotFile: string | undefined;
 }
 
 const CALL = "  expect([1]).toHaveLength(1);";
 
-const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<PortableRun> => {
-  const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-portable-"));
+const SOURCE: ReadonlyArray<string> = [
+  "import { expect, test } from \"claude-code/testing\";",
+  "",
+  "test(\"calls an unofficial matcher\", async () => {",
+  CALL,
+  "});",
+  "",
+];
 
-  const source = [
-    "import { expect, test } from \"claude-code/testing\";",
-    "",
-    "test(\"calls an unofficial matcher\", async () => {",
-    CALL,
-    "});",
-    "",
-  ];
+const runPortable = async (
+  extra: Partial<ClaudeCodeModOptions>,
+  lines: ReadonlyArray<string> = SOURCE,
+  update = false,
+): Promise<PortableRun> => {
+  const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-portable-"));
 
   await mkdir(join(dir, "hooks"), { recursive: true });
 
@@ -169,7 +199,7 @@ const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<Portab
 
   await writeFile(join(dir, "hooks/register.js"), "export function register() {}\n");
 
-  await writeFile(join(dir, "mod.test.js"), source.join("\n"));
+  await writeFile(join(dir, "mod.test.js"), lines.join("\n"));
 
   let output = "";
 
@@ -186,6 +216,7 @@ const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<Portab
       root: dir,
       config: false,
       watch: false,
+      update,
       include: ["mod.test.js"],
       reporters: [{
         onUserConsoleLog(log: { readonly content: string }) {
@@ -205,9 +236,12 @@ const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<Portab
 
     return {
       state: result?.state,
+      states: tests.map((test) => test.result().state),
       messages: result?.state === "failed" ? result.errors.map((error) => error.message) : [],
       output,
-      line: source.indexOf(CALL) + 1,
+      line: lines.indexOf(CALL) + 1,
+      file: await readFile(join(dir, "mod.test.js"), "utf8"),
+      snapshotFile: await readFile(join(dir, "__snapshots__/mod.test.js.snap"), "utf8").catch(() => undefined),
     };
   } finally {
     await vitest.close();
@@ -235,6 +269,9 @@ describe("portable mode in a real Vitest run", () => {
     expect(run?.state).toBe("passed");
     expect(run?.output).toContain("toHaveLength()");
     expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: `));
+    expect(run?.states).toEqual(["passed"]);
+    expect(run?.file).toContain("expect([1]).toHaveLength(1);");
+    expect(run?.snapshotFile).toBeUndefined();
   });
 
   it("fails the test with the same location under portable: \"error\"", () => {
@@ -255,6 +292,60 @@ describe("portable mode in a real Vitest run", () => {
   });
 });
 
+const INLINE_CALL = "  expect({ a: 1 }).toMatchInlineSnapshot();";
+
+const INLINE_SOURCE: ReadonlyArray<string> = [
+  "import { expect, test } from \"claude-code/testing\";",
+  "",
+  "test(\"inline\", () => {",
+  INLINE_CALL,
+  "});",
+  "",
+  "test(\"throws\", () => {",
+  "  expect(() => {",
+  "    throw new Error(\"boom\");",
+  "  }).toThrowErrorMatchingInlineSnapshot();",
+  "});",
+  "",
+  "test(\"file snapshot\", () => {",
+  "  expect({ b: 2 }).toMatchSnapshot();",
+  "});",
+  "",
+];
+
+describe("portable mode inline snapshots in a real Vitest run", () => {
+  let run: PortableRun | undefined;
+
+  beforeAll(async () => {
+    run = await runPortable({ portable: true }, INLINE_SOURCE, true);
+  }, 120_000);
+
+  it("passes all three tests", () => {
+    expect(run?.states).toEqual(["passed", "passed", "passed"]);
+  });
+
+  it("writes both inline snapshots into the test file", () => {
+    expect(run?.file).toMatch(/toMatchInlineSnapshot\(`[\s\S]*"a": 1[\s\S]*`\)/);
+    expect(run?.file).toMatch(/toThrowErrorMatchingInlineSnapshot\(`[\s\S]*boom[\s\S]*`\)/);
+  });
+
+  it("writes the file snapshot into the snap file", () => {
+    expect(run?.snapshotFile).toContain("\"b\": 2");
+  });
+
+  it("reports the inline matchers with the test file location", () => {
+    const line = INLINE_SOURCE.indexOf(INLINE_CALL) + 1;
+    const throwLine = INLINE_SOURCE.indexOf("  }).toThrowErrorMatchingInlineSnapshot();") + 1;
+
+    expect(run?.output).toContain("toMatchInlineSnapshot()");
+    expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${line}: portable: toMatchInlineSnapshot\(\)`));
+
+    expect(run?.output).toMatch(
+      new RegExp(String.raw`mod\.test\.js:${throwLine}: portable: toThrowErrorMatchingInlineSnapshot\(\)`),
+    );
+  });
+});
+
 describe("README", () => {
   it("documents portable mode and keeps the deviation bullet in line with OFFICIAL_MATCHERS", async () => {
     const readme = await readFile(new URL("../../README.md", import.meta.url), "utf8");
@@ -262,6 +353,8 @@ describe("README", () => {
     expect(readme).toContain("## Portable mode");
     expect(readme).toContain("](#portable-mode)");
     expect(readme).toContain(WORDING);
+    expect(readme).not.toContain("are not supported in portable mode");
+    expect(readme).toContain("toMatchInlineSnapshot");
 
     for (const name of OFFICIAL_MATCHERS) {
       expect(readme).toContain(`\`${name}\``);

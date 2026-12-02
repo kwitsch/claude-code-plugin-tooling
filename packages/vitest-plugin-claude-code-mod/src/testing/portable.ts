@@ -1,4 +1,4 @@
-/* oxlint-disable quality/no-reflect-get, quality/no-reflect-apply, quality/no-unknown-returns, quality/no-known-value-widening, quality/no-object-parameters, typescript/no-unsafe-function-type -- a transparent Proxy over vitest's assertion object forwards arbitrary properties and matcher results it does not own */
+/* oxlint-disable quality/no-reflect-get, quality/no-reflect-apply, quality/no-unknown-returns, quality/no-known-value-widening, quality/no-object-parameters, typescript/no-unsafe-function-type, typescript/no-unsafe-return -- a transparent Proxy over vitest's assertion object forwards arbitrary properties and matcher results it does not own */
 import { fileURLToPath } from "node:url";
 import type { ExpectStatic } from "vitest";
 
@@ -21,6 +21,8 @@ const SELF_URL = import.meta.url;
 const isOwnFrame = (line: string): boolean => line.includes(SELF) || line.includes(SELF_URL);
 
 const OFFICIAL: ReadonlySet<string> = new Set(OFFICIAL_MATCHERS);
+
+const INLINE_SNAPSHOT: ReadonlySet<string> = new Set(["toMatchInlineSnapshot", "toThrowErrorMatchingInlineSnapshot"]);
 
 const FRAME_LOCATION = /^\s*at (?:.*? \((.+?):(\d+):\d+\)|(.+?):(\d+):\d+)$/;
 
@@ -67,9 +69,9 @@ export const portableExpect: (
 ) => ExpectStatic = (base, mode, warn) => {
   const seen = new Set<string>();
 
-  const report = (key: string, stack: string | undefined): void => {
+  const report = (key: string, stack: string | undefined, frame = 2): void => {
     const message = `${
-      locate(stack?.split("\n")[2])
+      locate(stack?.split("\n")[frame])
     }: portable: ${key}() is not among the eight matchers the official kit documents (${OFFICIAL_MATCHERS.join(", ")})`;
 
     if (mode === "error") {
@@ -94,6 +96,14 @@ export const portableExpect: (
 
     if (OFFICIAL.has(key)) {
       return (...args: Array<unknown>): unknown => run(value, target, args);
+    }
+
+    if (INLINE_SNAPSHOT.has(key)) {
+      report(key, new Error().stack, 3);
+
+      return new Proxy(value, {
+        get: (fn, prop) => (prop === "length" ? 0 : Reflect.get(fn, prop, fn)),
+      }).bind(target);
     }
 
     return new Proxy(value, {
