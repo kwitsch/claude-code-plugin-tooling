@@ -1,5 +1,17 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.7.0
+
+### Minor Changes
+
+- 076b706: A mod may import `claude-code/<subpath>`: the build leaves it external and the sandbox check accepts it. Core exports `isNeverBundled`, and the rejection message now names the subpaths.
+
+### Patch Changes
+
+- 89b8b8d: Internal refactor: the testing kit is split into smaller modules; the `claude-code/testing` exports and behavior are unchanged.
+- Updated dependencies [076b706]
+  - @kwitsch/claude-code-plugin-core@0.11.0
+
 ## 0.6.2
 
 ### Patch Changes
