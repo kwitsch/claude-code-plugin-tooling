@@ -160,7 +160,7 @@ export interface Mounted {
   find(q: Query): Promise<FoundElement | undefined>;
   /** Every drawn element matching `q`. */
   findAll(q: Query): Promise<Array<FoundElement>>;
-  /** Presses the drawn Button `key`; dispatches the engine's payload and acts on the element the hooks forward. */
+  /** Presses the drawn Button `key`; dispatches the engine's payload and runs that Button (an `element` a hook rewrites is ignored). */
   press(t: { key: string }): Promise<unknown>;
   /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit); acts on the `value` the hooks forward, else `text`. */
   input(t: { key: string; text: string; kind?: string }): Promise<unknown>;
