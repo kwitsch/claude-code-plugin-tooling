@@ -310,6 +310,14 @@ describe("checkMod", () => {
       "a body var next to a plain parameter default",
       "export function f(a = 1) {\n  var process;\n  return process;\n}\n",
     ],
+    [
+      "a function declared in a case, used in a case",
+      "switch (1) {\n  case 1:\n    function fetch() {}\n    fetch();\n}\n",
+    ],
+    [
+      "a parameter used as the discriminant",
+      "export function f(fetch) {\n  switch (fetch) {\n    case 1:\n      return 1;\n  }\n}\n",
+    ],
   ])("resolves %s as a binding", (_name, code) => {
     expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
@@ -345,6 +353,20 @@ describe("checkMod", () => {
   ])("reports a default parameter value that a body var would hide (%s)", (_label, code) => {
     expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({
       issues: [issue("globals", globalMessage("process"), 1)],
+    });
+  });
+
+  it.each([
+    ["a call at top level", "switch (fetch()) {\n  default:\n    function fetch() {}\n}\n", 2],
+    ["a plain use at top level", "switch (fetch) {\n  case 1:\n    function fetch() {}\n}\n", 2],
+    [
+      "a use inside a function",
+      "export function f() {\n  switch (fetch) {\n    case 1:\n      function fetch() {}\n  }\n}\n",
+      3,
+    ],
+  ])("reports a switch discriminant that a case declaration would hide (%s)", (_label, code, line) => {
+    expect(checkMod(`export const x = 1;\n${code}${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), line)],
     });
   });
 
