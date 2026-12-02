@@ -1,12 +1,12 @@
 /* oxlint-disable quality/no-unsafe-dictionary-type -- `userConfig` values are arbitrary JSON the mod author declares; the plugin only checks that they serialise */
-import type { PackageJson } from "@kwitsch/claude-code-plugin-core";
-import { pluginManifest } from "@kwitsch/claude-code-plugin-core";
-import { existsSync } from "node:fs";
+import type { ModRule, PackageJson } from "@kwitsch/claude-code-plugin-core";
+import { checkMod, isRelativeSpecifier, pluginManifest } from "@kwitsch/claude-code-plugin-core";
+import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import type { Plugin, UserConfig } from "vite";
+import type { Environment, Plugin, UserConfig } from "vite";
 import type {} from "vitest/config";
 import { inlinePattern } from "./inline-pattern.js";
 import type { ProvidedOptions } from "./provided.js";
@@ -22,11 +22,27 @@ export interface ClaudeCodeModOptions {
   readonly userConfig?: Readonly<Record<string, unknown>>;
   /** Maps the `claude-code/testing` import to this package's kit (default true). */
   readonly alias?: boolean;
+  /** Checks the mod's modules against the Claude Code mod sandbox (default true); `false`, or `false` for a single rule, reports violations as warnings instead of failing the run. */
+  readonly strictSandbox?:
+    | boolean
+    | Readonly<Partial<Record<"imports" | "computedImport" | "globals" | "timers", boolean>>>;
+}
+
+interface HookContext {
+  readonly environment: Environment;
+  readonly warn: (message: string) => void;
 }
 
 const TESTING_ENTRY = fileURLToPath(
   new URL(import.meta.url.endsWith(".ts") ? "./testing/index.ts" : "./testing.mjs", import.meta.url),
 );
+
+const SANDBOX_RULES = ["imports", "computedImport", "globals", "timers"] as const;
+
+const SANDBOX_CHECK = { rules: { fileName: false, register: false, globals: true, timers: true } } as const;
+
+const isSandboxRule = (key: string): key is (typeof SANDBOX_RULES)[number] =>
+  SANDBOX_RULES.some((rule) => rule === key);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -42,12 +58,24 @@ const isSerializable = (v: unknown) => {
   }
 };
 
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const toKey = (id: string): string => {
+  const path = id.split("?", 1)[0];
+
+  const file = path.startsWith("file://")
+    ? fileURLToPath(path)
+    : path.replace(/^\/@fs\/(?=[A-Za-z]:)/, "").replace(/^\/@fs\//, "/");
+
+  return file.replaceAll("\\", "/");
+};
 
 /**
  * The Vite plugin that runs `claude-code/testing` tests of a Claude Code mod under Vitest.
  *
- * @param options - The mod under test, its `userConfig` and whether to alias `claude-code/testing`.
+ * @param options - The mod under test, its `userConfig`, whether to alias `claude-code/testing` and how strictly to check the sandbox.
  * @returns The Vite plugin.
  */
 export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options) => {
@@ -71,6 +99,68 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   if (alias !== undefined && typeof alias !== "boolean") {
     throw new Error("claudeCodeMod: alias must be a boolean");
   }
+
+  const givenSandbox: unknown = options.strictSandbox;
+
+  if (
+    givenSandbox !== undefined
+    && typeof givenSandbox !== "boolean"
+    && !(isPlainObject(givenSandbox)
+      && Object.entries(givenSandbox).every(([key, value]) => isSandboxRule(key) && typeof value === "boolean"))
+  ) {
+    throw new Error(
+      "claudeCodeMod: strictSandbox must be a boolean or an object of boolean switches for imports, computedImport, globals and timers",
+    );
+  }
+
+  const sandbox = options.strictSandbox;
+
+  const isStrict = (rule: ModRule): boolean =>
+    typeof sandbox === "object" ? !isSandboxRule(rule) || sandbox[rule] !== false : sandbox !== false;
+
+  const graph = new Set<string>();
+  const edges = new Map<string, Set<string>>();
+
+  const check = (ctx: HookContext, code: string, path: string): void => {
+    if (!SOURCE_FILE.test(path)) {
+      return;
+    }
+
+    const failures: Array<string> = [];
+
+    for (const issue of checkMod(code, path, SANDBOX_CHECK).issues) {
+      const line = `${path}${issue.line === undefined ? "" : `:${issue.line}`}: ${issue.message}`;
+
+      if (isStrict(issue.rule)) {
+        failures.push(line);
+      } else {
+        ctx.warn(line);
+      }
+    }
+
+    if (failures.length > 0) {
+      throw new Error(`claudeCodeMod: the mod breaks the Claude Code sandbox:\n${failures.join("\n")}`);
+    }
+  };
+
+  const joinGraph = async (ctx: HookContext, key: string, seen: Set<string>): Promise<void> => {
+    if (graph.has(key) || seen.has(key)) {
+      return;
+    }
+
+    seen.add(key);
+
+    if (
+      ctx.environment.mode === "dev" && SOURCE_FILE.test(key) && isAbsolute(key)
+      && ctx.environment.moduleGraph.getModuleById(key) !== undefined
+    ) {
+      check(ctx, await readFile(key, "utf8"), key);
+
+      await Promise.all([...(edges.get(key) ?? [])].map((child) => joinGraph(ctx, child, seen)));
+    }
+
+    graph.add(key);
+  };
 
   return {
     name: "claude-code-mod",
@@ -118,6 +208,12 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         return path;
       });
 
+      for (const m of mods) {
+        graph.add(toKey(m));
+
+        graph.add(toKey(realpathSync(m)));
+      }
+
       const provided: ProvidedOptions = { plugin, mods, userConfig: { ...defaults, ...options.userConfig } };
 
       const resolved: UserConfig = {
@@ -136,6 +232,43 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       }
 
       return resolved;
+    },
+    resolveId: {
+      order: "pre",
+      async handler(source, importer, opts) {
+        if (importer === undefined || !isRelativeSpecifier(source)) {
+          return null;
+        }
+
+        const resolved = await this.resolve(source, importer, { ...opts, skipSelf: true });
+
+        if (resolved === null || resolved.external === true || typeof resolved.external === "string") {
+          return resolved;
+        }
+
+        const from = toKey(importer);
+        const to = toKey(resolved.id);
+
+        edges.set(from, (edges.get(from) ?? new Set<string>()).add(to));
+
+        if (graph.has(from)) {
+          await joinGraph(this, to, new Set());
+        }
+
+        return resolved;
+      },
+    },
+    transform: {
+      order: "pre",
+      handler(code, id) {
+        const path = toKey(id);
+
+        if (graph.has(path)) {
+          check(this, code, path);
+        }
+
+        return null;
+      },
     },
   };
 };

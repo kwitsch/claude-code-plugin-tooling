@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
+import type { ModRule } from "./index.js";
 import { checkMod } from "./index.js";
 
 const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
 const FILE = "hooks/register.js";
+const TS_FILE = "hooks/register.ts";
 const REGISTER = "export function register() {}\n";
 const NO_REGISTER = "no export named register (export function register(on, options) {...})";
+const SANDBOX = { globals: true, timers: true } as const;
 
-const issue = (message: string, file: string = FILE) => ({
-  severity: "error",
-  code: "mod-invalid",
-  file,
-  message,
-});
+const issue = (rule: ModRule, message: string, line?: number, file: string = FILE) => {
+  const base = { severity: "error", code: "mod-invalid", file, message, rule };
+
+  return line === undefined ? base : { ...base, line };
+};
+
+const globalMessage = (name: string) =>
+  `global "${name}" is not available in a mod; a mod runs without process, Buffer, fetch and require`;
+
+const timerMessage = (name: string) => `timer "${name}" is not available in a mod; use $.clock instead`;
 
 describe("checkMod", () => {
   it.each([
@@ -22,25 +29,192 @@ describe("checkMod", () => {
     ["a literal dynamic import", "export const load = () => import(\"node:fs\");\n", "node:fs"],
   ])("rejects %s", (_name, code, specifier) => {
     expect(checkMod(code + REGISTER, FILE)).toEqual({
-      issues: [issue(`import "${specifier}" is not allowed; ${ALLOWED}`)],
+      issues: [issue("imports", `import "${specifier}" is not allowed; ${ALLOWED}`, 1)],
+    });
+  });
+
+  it("rejects a node:* import", () => {
+    const code = `export const a = 1;\nimport { readFileSync } from "node:fs";\nexport { readFileSync };\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false } })).toEqual({
+      issues: [issue("imports", `import "node:fs" is not allowed; ${ALLOWED}`, 2, TS_FILE)],
     });
   });
 
   it("rejects a computed dynamic import", () => {
     expect(checkMod(`export const load = (name) => import(name);\n${REGISTER}`, FILE)).toEqual({
-      issues: [issue(`dynamic import with a computed specifier; ${ALLOWED}`)],
+      issues: [issue("computedImport", `dynamic import with a computed specifier; ${ALLOWED}`, 1)],
+    });
+  });
+
+  it("checks imports of TypeScript source", () => {
+    const code = `const n: number = 1;\nexport { n };\nimport { x } from "lodash";\nexport { x };\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false } })).toEqual({
+      issues: [issue("imports", `import "lodash" is not allowed; ${ALLOWED}`, 3, TS_FILE)],
+    });
+  });
+
+  it("checks computed imports of TypeScript source", () => {
+    const code = `\nexport const load = (name: string) => import(\`./\${name}.js\`);\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false } })).toEqual({
+      issues: [issue("computedImport", `dynamic import with a computed specifier; ${ALLOWED}`, 2, TS_FILE)],
+    });
+  });
+
+  it("ignores type-only imports and exports", () => {
+    const code = [
+      "import type { X } from \"vitest\";",
+      "import { type Y } from \"node:fs\";",
+      "export type { Z } from \"vitest\";",
+      "export type * from \"node:path\";",
+      "export const value: X | Y | undefined = undefined;",
+      REGISTER,
+    ].join("\n");
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
+  });
+
+  it("still rejects an import that mixes a type and a value", () => {
+    const code = `import { type A, b } from "vitest";\nexport const c: A = b;\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false } })).toEqual({
+      issues: [issue("imports", `import "vitest" is not allowed; ${ALLOWED}`, 1, TS_FILE)],
+    });
+  });
+
+  it.each([
+    ["process", "export const env = process.env;"],
+    ["Buffer", "export const b = Buffer.from(\"x\");"],
+    ["fetch", "export const f = () => fetch(\"x\");"],
+    ["require", "export const r = require(\"x\");"],
+  ])("rejects the global %s when the globals rule is on", (name, use) => {
+    expect(checkMod(`export const a = 1;\n${use}\n${REGISTER}`, FILE, { rules: { globals: true } })).toEqual({
+      issues: [issue("globals", globalMessage(name), 2)],
+    });
+  });
+
+  it.each([
+    ["setTimeout", "setTimeout(() => {}, 0);"],
+    ["setInterval", "export const t = setInterval(() => {}, 10);"],
+  ])("rejects the timer %s when the timers rule is on", (name, use) => {
+    expect(checkMod(`export const a = 1;\n${use}\n${REGISTER}`, FILE, { rules: { timers: true } })).toEqual({
+      issues: [issue("timers", timerMessage(name), 2)],
+    });
+  });
+
+  it("leaves the globals and timers rules off by default", () => {
+    expect(checkMod(`export const env = process.env;\nsetTimeout(() => {}, 0);\n${REGISTER}`, FILE)).toEqual({
+      issues: [],
+    });
+  });
+
+  it("does not flag declared names, property names, keys, methods and labels", () => {
+    const code = [
+      "const process = 1;",
+      "export const p = process;",
+      "export const call = (fetch) => fetch;",
+      "export const get = (obj) => obj.fetch;",
+      "export const o = { Buffer: 1 };",
+      "export class K { require() {} }",
+      "setTimeout: for (;;) { break setTimeout; }",
+      "import { setInterval } from \"./f.js\";",
+      "export const s = setInterval;",
+      REGISTER,
+    ].join("\n");
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it("does not flag names in TypeScript types", () => {
+    const code = `let b: Buffer | undefined;\ntype T = typeof process;\nexport { b };\nexport type { T };\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
+  });
+
+  it.each([
+    ["a shorthand property", "export const o = { fetch };\n", FILE, "fetch"],
+    ["a use next to a type annotation", "export const f = (b: Buffer) => Buffer.from(b);\n", TS_FILE, "Buffer"],
+    ["a default parameter value", "export const g = (x = process) => x;\n", FILE, "process"],
+  ])("flags %s", (_name, code, file, name) => {
+    expect(checkMod(code + REGISTER, file, { rules: { fileName: false, ...SANDBOX } })).toEqual({
+      issues: [issue("globals", globalMessage(name), 1, file)],
+    });
+  });
+
+  it.each([
+    ["a re-export with a source", "export { fetch } from \"./http.js\";\n", FILE],
+    ["a type re-export from a node module", "export type { Buffer } from \"node:buffer\";\n", TS_FILE],
+  ])("does not flag %s", (_name, code, file) => {
+    expect(checkMod(code + REGISTER, file, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
+  });
+
+  it("still flags a local export of a watched global", () => {
+    expect(checkMod(`export { process };\n${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 1)],
+    });
+  });
+
+  it("does not flag a use before a later declaration of the same name", () => {
+    const code = `export const early = () => process;\nconst process = 1;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it.each([
+    [
+      "a declare const",
+      "declare const process: { env: Record<string, string> };\nexport const a = process.env.X;\n",
+      "process",
+    ],
+    ["a declare function", "declare function fetch(): void;\nexport const a = () => fetch();\n", "fetch"],
+    [
+      "a type-only import",
+      "import type { Buffer } from \"./types.js\";\nexport const a = Buffer.from(\"x\");\n",
+      "Buffer",
+    ],
+    ["a computed key in a pattern", "const { [process.platform]: v } = {};\nexport { v };\n", "process"],
+    ["a parameter decorator", "export class A { constructor(@Inject(fetch) x) {} }\n", "fetch"],
+  ])("still flags a watched global behind %s", (_name, code, name) => {
+    const result = checkMod(code + REGISTER, TS_FILE, { rules: { fileName: false, ...SANDBOX } });
+
+    expect(result.issues.map((found) => found.message)).toContain(globalMessage(name));
+  });
+
+  it.each([
+    ["const { fetch } = deps;", "fetch"],
+    ["const { a: fetch } = deps;", "fetch"],
+    ["const process = {};", "process"],
+  ])("accepts a real binding: %s", (declaration, name) => {
+    const code = `declare const deps: any;\n${declaration}\nexport const a = ${name};\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
+  });
+
+  it("switches rules off", () => {
+    expect(checkMod("export const a = 1;\n", TS_FILE, { rules: { fileName: false, register: false } })).toEqual({
+      issues: [],
+    });
+  });
+
+  it("reports the line of the violation", () => {
+    const code = `export const a = 1;\nexport const b = 2;\nimport "fs";\n${REGISTER}`;
+
+    expect(checkMod(code, FILE)).toEqual({
+      issues: [issue("imports", `import "fs" is not allowed; ${ALLOWED}`, 3)],
     });
   });
 
   it("rejects a shebang", () => {
     expect(checkMod("#!/usr/bin/env node\nexport function register() {}\n", FILE)).toEqual({
-      issues: [issue("a mod must not start with a shebang")],
+      issues: [issue("shebang", "a mod must not start with a shebang", 1)],
     });
   });
 
   it("rejects a file name that does not end in .js", () => {
     expect(checkMod("export function register() {}\n", "hooks/register.mjs")).toEqual({
-      issues: [issue("file name must end in \".js\"", "hooks/register.mjs")],
+      issues: [issue("fileName", "file name must end in \".js\"", undefined, "hooks/register.mjs")],
     });
   });
 
@@ -49,8 +223,10 @@ describe("checkMod", () => {
 
     expect(issues).toHaveLength(1);
     expect(issues[0]?.code).toBe("mod-invalid");
+    expect(issues[0]?.rule).toBe("syntax");
     expect(issues[0]?.file).toBe(FILE);
     expect(issues[0]?.message.startsWith("cannot be read as an ES module: ")).toBe(true);
+    expect(issues[0]).not.toHaveProperty("line");
   });
 
   it("accepts relative paths, claude-code and import.meta", () => {
@@ -73,9 +249,9 @@ describe("checkMod", () => {
     expect(checkMod(code, FILE)).toEqual({ issues: [] });
   });
 
-  it("reports the same specifier once", () => {
-    expect(checkMod(`import "fs";\nimport "fs";\n${REGISTER}`, FILE)).toEqual({
-      issues: [issue(`import "fs" is not allowed; ${ALLOWED}`)],
+  it("reports the same specifier once, at its first line", () => {
+    expect(checkMod(`export const a = 1;\nimport "fs";\nimport "fs";\n${REGISTER}`, FILE)).toEqual({
+      issues: [issue("imports", `import "fs" is not allowed; ${ALLOWED}`, 2)],
     });
   });
 
@@ -85,7 +261,7 @@ describe("checkMod", () => {
     ["only a default export", "export default function () {}\n"],
     ["another named export", "export const on = 1;\n"],
   ])("rejects a mod with %s", (_name, code) => {
-    expect(checkMod(code, FILE)).toEqual({ issues: [issue(NO_REGISTER)] });
+    expect(checkMod(code, FILE)).toEqual({ issues: [issue("register", NO_REGISTER)] });
   });
 
   it.each([

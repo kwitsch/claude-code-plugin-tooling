@@ -64,13 +64,59 @@ For type checking, map `claude-code/testing` to the kit's types when no generate
 
 ## Options
 
-| Option       | Default               | Meaning                                                                                                                   |
-| ------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `mod`        | required              | The mod's register module, relative to the Vite root or absolute. An array loads several modules in order, as one plugin. |
-| `userConfig` | `userConfig` defaults | The `options` handed to `register`, merged shallowly over the `package.json` defaults. Must be JSON-serializable.         |
-| `alias`      | `true`                | Map the `claude-code/testing` import to this package's kit.                                                               |
+| Option          | Default               | Meaning                                                                                                                                                                                                                    |
+| --------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mod`           | required              | The mod's register module, relative to the Vite root or absolute. An array loads several modules in order, as one plugin.                                                                                                  |
+| `userConfig`    | `userConfig` defaults | The `options` handed to `register`, merged shallowly over the `package.json` defaults. Must be JSON-serializable.                                                                                                          |
+| `alias`         | `true`                | Map the `claude-code/testing` import to this package's kit.                                                                                                                                                                |
+| `strictSandbox` | `true`                | Check the mod's modules against the Claude Code mod sandbox and fail the test that loads a violating module. `false`, or `false` for a single rule (`{ timers: false }`), only warns. See [Sandbox check](#sandbox-check). |
 
 Invalid options and an unreadable `package.json`, a missing `name` or a missing mod file stop Vitest with a `claudeCodeMod:` error before any test runs.
+
+## Sandbox check
+
+Before Vitest runs a module of the mod, the plugin checks its source against what Claude Code's mod sandbox provides. Checked are the `mod` modules and every module they reach by relative imports, including a module a test file imported first. Test files and the kit are not checked.
+
+| Rule             | Rejects                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| `imports`        | Any import other than a relative path or `claude-code`, including `node:*` modules and npm packages |
+| `computedImport` | `import()` with a computed specifier                                                                |
+| `globals`        | The globals `process`, `Buffer`, `fetch` and `require`                                              |
+| `timers`         | `setTimeout` and `setInterval`; use `$.clock` instead                                               |
+
+A module that starts with a shebang or cannot be parsed fails too. Type-only imports and exports are ignored, and `.ts` modules are checked as TypeScript source.
+
+`strictSandbox: true` (the default) fails the test that loads a violating module, with every violation of that module as `<file>:<line>: <message>`:
+
+```text
+claudeCodeMod: the mod breaks the Claude Code sandbox:
+/home/me/my-mod/src/hooks/timer.ts:2: timer "setTimeout" is not available in a mod; use $.clock instead
+```
+
+`strictSandbox: false` reports every violation as a warning with the same file and line and lets the test run. An object switches single rules to warnings and keeps the others strict:
+
+```ts
+// vitest.config.ts
+import claudeCodeMod from "@kwitsch/vitest-plugin-claude-code-mod";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  plugins: [
+    claudeCodeMod({
+      mod: "./src/hooks/register.ts",
+      strictSandbox: { timers: false },
+    }),
+  ],
+});
+```
+
+No setting switches a rule off without a warning.
+
+The `imports` rule checks the source, so it rejects every bare npm import, although the tsdown preset bundles all imports except `claude-code` into a built mod. Set `strictSandbox: { imports: false }` to report those imports as warnings.
+
+A `typeof` guard on a watched global (`typeof process !== "undefined"`) is still reported; `strictSandbox: { globals: false }` turns it into a warning.
+
+Limits: a declaration of a watched name anywhere in a module (for example a parameter named `fetch`) exempts every use of that name in the module; `globalThis.fetch` and `import x = require()` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
 
 ## Kit
 
@@ -115,7 +161,7 @@ export default defineConfig({
 - The mounted UI handle offers `surface`, `drawn()`, `find`, `findAll`, `press`, `input`, `select` and `unmount`. Not implemented: `keepsBeneath()`, `redraw()` and the client acts (`key`, `pointer`, `post`, `advance`, `setBeneath`, `resize`, `setWindowFocused`, `setMotionReduced`).
 - `$.ui.mount` without a `ui.render` stub beneath a hook that returns `next(e)` rejects with `no implementation for ui.render`; Claude Code 2.1.321 and newer let it succeed.
 - The escape-sequence message and the engine-report lines (`in <plugin>'s <event> hook: exceeded its <n> ms budget`) are the kit's own wording; Claude Code reports `<plugin>'s <event> hook was skipped: <plugin>: exceeded <n>ms budget`.
-- No load-time checks on the mod's modules: Claude Code refuses to load a module that passes `$.env.get` anything but a literal name, or that calls `next.to` from a plugin outside the `prepend` and `append` tiers; the kit loads both.
+- Load-time checks cover the sandbox rules (see [Sandbox check](#sandbox-check)) but not two more: Claude Code refuses to load a module that passes `$.env.get` anything but a literal name, or that calls `next.to` from a plugin outside the `prepend` and `append` tiers; the kit loads both.
 - No shape checks on event inputs and results: Claude Code rejects, for example, a `prompt.edit` event without `{ text, inputText }` or a `prompt.edit` result without `{ text, cursor }`; the kit passes them through.
 - The escape-sequence error names the render event's `plugin` field, or the plugin under test when the event has none.
 - A `.catch` handler's result replaces the failing hook's result; its exact semantics in the engine are unverified.
