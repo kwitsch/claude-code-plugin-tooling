@@ -7,6 +7,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @kwitsch/e2e test:e2e",
+    "test:consumer": "bash fixtures/vitest-consumer/run.sh",
     "typecheck": "pnpm -r typecheck",
     "format": "dprint fmt",
     "format:check": "dprint check",

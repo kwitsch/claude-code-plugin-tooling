@@ -92,6 +92,9 @@ jobs:
           diff -r "$F/expected" plugin
           test -x plugin/hooks/session-start.mjs && test -x plugin/hooks/stop.mjs
 
+      - name: "Run the vitest mod test in a consumer project"
+        run: bash fixtures/vitest-consumer/run.sh "$RUNNER_TEMP/tarballs"
+
   changeset:
     if: >-
       github.event_name == 'pull_request' &&
