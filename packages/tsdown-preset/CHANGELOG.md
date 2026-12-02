@@ -1,5 +1,14 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.7.3
+
+### Patch Changes
+
+- Updated dependencies [95c33e5]
+- Updated dependencies [d66ab20]
+  - @kwitsch/rolldown-plugin-claude-code@0.7.3
+  - @kwitsch/claude-code-plugin-core@0.10.0
+
 ## 0.7.2
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.10.0
+
+### Minor Changes
+
+- d66ab20: Add `checkHookTypesPath`, the shared check that a `hookTypes` path stays inside the template directory; a file name starting with two dots, such as `..types.d.ts`, is inside.
+
 ## 0.9.0
 
 ### Minor Changes

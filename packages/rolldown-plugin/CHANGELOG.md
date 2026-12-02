@@ -1,5 +1,13 @@
 # @kwitsch/rolldown-plugin-claude-code
 
+## 0.7.3
+
+### Patch Changes
+
+- 95c33e5: Accept a `hookTypes` file inside the template directory whose name starts with two dots, such as `..types.d.ts`; both now use the shared core check.
+- Updated dependencies [d66ab20]
+  - @kwitsch/claude-code-plugin-core@0.10.0
+
 ## 0.7.2
 
 ### Patch Changes
