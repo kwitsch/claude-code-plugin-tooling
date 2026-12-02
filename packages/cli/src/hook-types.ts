@@ -1,7 +1,12 @@
 import type { Issue } from "@kwitsch/claude-code-plugin-core";
-import { checkHookPlaceholders, renderHookInputTypes, renderHooksTemplate } from "@kwitsch/claude-code-plugin-core";
+import {
+  checkHookPlaceholders,
+  checkHookTypesPath,
+  renderHookInputTypes,
+  renderHooksTemplate,
+} from "@kwitsch/claude-code-plugin-core";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 
 export interface HookTypesResult {
   readonly code: 0 | 1;
@@ -58,10 +63,10 @@ export async function hookTypes(templatePath: string, check: boolean, strict = f
   }
 
   const targetPath = resolve(dirname(path), target);
-  const rel = relative(dirname(path), targetPath);
+  const invalid = checkHookTypesPath(dirname(path), target);
 
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
-    return { code: 1, lines: [...lines, `error: "hookTypes" must stay inside the template directory: "${target}"`] };
+  if (invalid) {
+    return { code: 1, lines: [...lines, `error: ${invalid.message}`] };
   }
 
   const current = await readIfExists(targetPath);
