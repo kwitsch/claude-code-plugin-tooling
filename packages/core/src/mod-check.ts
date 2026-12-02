@@ -413,6 +413,31 @@ const enter = (node: AstNode, scope: Scope): Scope => {
   return scope;
 };
 
+const qualifiedUse = (reference: AstNode, scope: Scope): Use | undefined => {
+  let level = reference;
+
+  while (isNode(level["left"]) && level["left"].type === "TSQualifiedName") {
+    level = level["left"];
+  }
+
+  const head = level["left"];
+  const right = level["right"];
+
+  if (!isNode(head) || head.type !== "Identifier") {
+    return undefined;
+  }
+
+  const name = String(head["name"]);
+
+  if (WATCHED.has(name)) {
+    return { node: head, name, via: name, scope };
+  }
+
+  const member = name === "globalThis" && isNode(right) ? watchedKey(false, right) : undefined;
+
+  return member === undefined ? undefined : { node: head, name: member, via: "globalThis", scope };
+};
+
 const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<Use> => {
   const root = newScope(undefined, true);
 
@@ -459,6 +484,14 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
       node.type === "TSImportEqualsDeclaration" && isNode(reference) && reference.type === "TSExternalModuleReference"
     ) {
       uses.push({ node, name: "require", via: "require", scope: inner });
+    }
+
+    if (node.type === "TSImportEqualsDeclaration" && isNode(reference) && reference.type === "TSQualifiedName") {
+      const use = qualifiedUse(reference, inner);
+
+      if (use !== undefined) {
+        uses.push(use);
+      }
     }
 
     const children = childrenOf(node);

@@ -405,6 +405,10 @@ describe("checkMod", () => {
       "a destructured parameter named globalThis",
       "export function register(globalThis) {\n  const { fetch } = globalThis;\n  return fetch;\n}\n",
     ],
+    [
+      "a namespace that hides the head of an import =",
+      "namespace process { export const env = 1 }\nimport p = process.env;\n" + REGISTER,
+    ],
   ])("reports nothing for %s", (_label, code) => {
     expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
   });
@@ -429,6 +433,23 @@ describe("checkMod", () => {
     expect(checkMod(`import type x = require("y");\n${REGISTER}`, TS_FILE, { rules: TS_RULES })).toEqual({
       issues: [],
     });
+  });
+
+  it.each([
+    ["a watched head", "import p = process.env;"],
+    ["globalThis and a watched name", "import p = globalThis.process;"],
+    ["globalThis, a watched name and a member", "import p = globalThis.process.env;"],
+  ])("flags import = of a watched global (%s)", (_label, code) => {
+    expect(checkMod(`export const x = 1;\n${code}\n${REGISTER}`, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 2, TS_FILE)],
+    });
+  });
+
+  it.each([
+    ["an unwatched member of globalThis", "import p = globalThis.name;\n"],
+    ["a member named like a watched global", "declare namespace a { const process: number }\nimport p = a.process;\n"],
+  ])("does not flag import = of %s", (_label, code) => {
+    expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
   });
 
   it("flags a watched global in a namespace body", () => {
