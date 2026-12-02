@@ -91,7 +91,7 @@ A module that starts with a shebang or cannot be parsed fails too. Type-only imp
 
 ```text
 claudeCodeMod: the mod breaks the Claude Code sandbox:
-/home/me/my-mod/src/hooks/timer.ts:2: timer "setTimeout" is not available in a mod; use $.clock instead
+/home/me/my-mod/src/hooks/timer.ts:2: timer "setTimeout" is not documented for a mod and may stop working; use $.clock instead
 ```
 
 `strictSandbox: false` reports every violation as a warning with the same file and line and lets the test run. An object switches single rules to warnings and keeps the others strict:
@@ -110,6 +110,8 @@ export default defineConfig({
   ],
 });
 ```
+
+`strictSandbox` is stricter than the build: the build and `claude-code-check-mod` enforce only the `globals` rule, while the `timers` rule also fails here. Timers run in a mod on Claude Code 2.1.334, but they are not documented and may stop working, so the message points to `$.clock`.
 
 No setting switches a rule off without a warning.
 
