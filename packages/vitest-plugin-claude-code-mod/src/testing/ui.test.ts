@@ -81,7 +81,7 @@ test("a drawn escape sequence fails the mount", async ($) => {
   expect(await failure($.ui.mount({ ...PANE, requestId: "conformance-escape" }))).toMatch(/escape sequence/);
 });
 
-test("a press acts on the element a hook forwards and the hook sees the engine's payload", async ($, on) => {
+test("a press dispatches the engine's payload and runs the pressed element", async ($, on) => {
   const saved = new Map<unknown, unknown>();
 
   on("store.get", (_$, e) => ({ value: saved.get(e.key) }));

@@ -596,6 +596,53 @@ test("a mounted input and select dispatch the engine's payload and act on the va
   expect(JSON.parse(String(saved.get("seen:select")))).toMatchObject({ element: "pick", value: "a" });
 });
 
+test("a mounted input and select fall back to the dispatched value when a hook calls next() with no argument", {
+  plugins: [{
+    name: "bare",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "bare" }, ($, e) => {
+        const { Box, Input, Select } = $.ui.resolve(e);
+
+        return Box({
+          children: [
+            Input({ key: "name", value: "", onSubmit: (v: unknown) => $.store.set("submitted", String(v)) }),
+            Select({
+              key: "pick",
+              value: "a",
+              options: [{ value: "a", label: "A" }],
+              onSelect: (v: unknown) => $.store.set("picked", String(v)),
+            }),
+          ],
+        });
+      });
+
+      // oxlint-disable-next-line quality/no-reflect-apply -- a plain-JS hook calls next() bare
+      on("ui.input", ($, e, next) => Reflect.apply(next, undefined, []));
+
+      // oxlint-disable-next-line quality/no-reflect-apply -- a plain-JS hook calls next() bare
+      on("ui.select", ($, e, next) => Reflect.apply(next, undefined, []));
+    },
+  }],
+}, async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  const ui = await $.ui.mount({ plugin: "bare", surface: "terminal", component: "Pane", requestId: "bare" });
+
+  await ui.input({ key: "name", text: "hi" });
+
+  await ui.select({ key: "pick", value: "a" });
+
+  expect(saved.get("submitted")).toBe("hi");
+
+  expect(saved.get("picked")).toBe("a");
+});
+
 test("the top-level $.ui.press dispatches the engine's payload and ignores an element a hook rewrites", {
   plugins: [{
     name: "deck",

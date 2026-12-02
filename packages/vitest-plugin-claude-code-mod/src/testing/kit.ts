@@ -111,7 +111,7 @@ export type TestApi = {
   ui: {
     /** Draws a render site through the ui.render chain. */
     mount: (e: Data) => Promise<Mounted>;
-    /** Presses the drawn Button `key` of a mounted site of `plugin`. */
+    /** Presses the drawn Button `key` of a mounted site of `plugin`; dispatches `{ plugin, element, component, requestId, surface }` (no `key`). */
     press: (target: { plugin: string; requestId?: string; key: string }) => Promise<unknown>;
   } & Record<string, Fire>;
   /** Turns. */
@@ -160,11 +160,11 @@ export interface Mounted {
   find(q: Query): Promise<FoundElement | undefined>;
   /** Every drawn element matching `q`. */
   findAll(q: Query): Promise<Array<FoundElement>>;
-  /** Presses the drawn Button `key`. */
+  /** Presses the drawn Button `key`; dispatches the engine's payload and acts on the element the hooks forward. */
   press(t: { key: string }): Promise<unknown>;
-  /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit). */
+  /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit); acts on the `value` the hooks forward, else `text`. */
   input(t: { key: string; text: string; kind?: string }): Promise<unknown>;
-  /** Selects `value` in the drawn Select `key`. */
+  /** Selects `value` in the drawn Select `key`; acts on the `value` the hooks forward, else `value`. */
   select(t: { key: string; value: unknown }): Promise<unknown>;
   /** Unmounts the site after its last draw. */
   unmount(): Promise<void>;
@@ -1255,11 +1255,14 @@ class Engine {
           "ui.input",
           "Input",
           key,
-          (n, f) => (kind === "change" ? handle(n, "onInput", f.value) : handle(n, "onSubmit", f.value)),
+          (
+            n,
+            f,
+          ) => (kind === "change" ? handle(n, "onInput", f?.value ?? text) : handle(n, "onSubmit", f?.value ?? text)),
           { kind: kind ?? "submit", value: text },
         ),
       select: ({ key, value }) =>
-        drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", f.value), { value }),
+        drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", f?.value ?? value), { value }),
       unmount: async () => {
         await site.drawing;
 

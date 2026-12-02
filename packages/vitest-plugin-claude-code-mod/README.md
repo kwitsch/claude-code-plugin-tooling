@@ -128,7 +128,7 @@ Limits: a declaration of a watched name anywhere in a module (for example a para
 - `tier(name)` sets the tier (`prepend`, `user`, `append`, `builtin`) of the mod under test; call it once, at the top of the test file.
 - A hook gets `next.origin`, `next.to(e, tier)`, `next.signal`, `next.budget` (`{ ms, remainingMs }`) and, in a `.catch` handler, `next.error` (`kind` `throw` or `timeout`) and `next.called`. `$.state.get(ref)` and `$.state.set(ref, value, { ifVersion })` keep one state per plugin per test.
 - Budgets: 10 s per hook, 50 ms for a `prompt.edit` hook, 1 s for a `.catch` handler, counting only the hook's own execution time. A hook past its budget is skipped like a throwing hook. A `$.store.set` whose value takes more than 4194304 characters as JSON is refused before any hook sees it. A drawn escape sequence fails the render.
-- The mounted handle's `press`, `input` and `select` dispatch `ui.press`, `ui.input` and `ui.select` with the engine's payload (`plugin`, `element`, `component`, `requestId`, `surface`; plus `kind` and `value`, the typed text, for `ui.input`; plus `value` for `ui.select`) and act on the event the hooks forward through `next`, so a hook may rewrite the `value`; a rewritten `element` or `kind` is ignored, as in Claude Code.
+- The top-level `$.ui.press` and the mounted handle's `press`, `input` and `select` dispatch `ui.press`, `ui.input` and `ui.select` with the engine's payload (`plugin`, `element`, `component`, `requestId`, `surface`; plus `kind` and `value`, the typed text, for `ui.input`; plus `value` for `ui.select`) and act on the event the hooks forward through `next`, so a hook may rewrite the `value`; a rewritten `element` or `kind` is ignored, as in Claude Code.
 
 ## Environment
 
