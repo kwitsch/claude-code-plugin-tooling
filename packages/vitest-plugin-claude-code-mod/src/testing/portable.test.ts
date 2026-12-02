@@ -406,6 +406,8 @@ describe("README", () => {
     expect(readme).toContain(WORDING);
     expect(readme).not.toContain("are not supported in portable mode");
     expect(readme).toContain("toMatchInlineSnapshot");
+    expect(readme).toContain("also behind `.resolves` and `.rejects`");
+    expect(readme).not.toContain("not verified behind");
 
     for (const name of OFFICIAL_MATCHERS) {
       expect(readme).toContain(`\`${name}\``);
