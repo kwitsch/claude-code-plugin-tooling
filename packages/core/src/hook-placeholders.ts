@@ -1,4 +1,5 @@
 import type { Issue } from "./issue.js";
+import type { JsonRecord } from "./json-guards.js";
 import { isRecord } from "./json-guards.js";
 import { mcpToolHooks } from "./mcp-tool-hooks.js";
 import type { IssuePath } from "./validate-manifest.js";
@@ -121,6 +122,35 @@ const TOOL_INPUT = new Map(Object.entries({
   Write: ["file_path", "content"],
 }));
 
+export type PlaceholderKind = "string" | "number" | "boolean" | "json";
+
+const kinds = (entries: ReadonlyArray<readonly [string, PlaceholderKind]>): ReadonlyMap<string, PlaceholderKind> =>
+  new Map(entries);
+
+const EVENT_KINDS = kinds([
+  ["duration_ms", "number"],
+  ["context_tokens", "number"],
+  ["seconds_since_last_response", "number"],
+  ["estimated_cache_write_usd", "number"],
+  ["index", "number"],
+  ["is_interrupt", "boolean"],
+  ["stop_hook_active", "boolean"],
+  ["prompt_cache_warm", "boolean"],
+  ["prompt_cache_likely_expired", "boolean"],
+  ["final", "boolean"],
+]);
+
+const TOOL_INPUT_KINDS = new Map<string, ReadonlyMap<string, PlaceholderKind>>([
+  ["Agent", kinds([["run_in_background", "boolean"]])],
+  ["Bash", kinds([["timeout", "number"], ["run_in_background", "boolean"], ["dangerouslyDisableSandbox", "boolean"]])],
+  ["Edit", kinds([["replace_all", "boolean"]])],
+  ["Read", kinds([["offset", "number"], ["limit", "number"], ["allow_large", "boolean"]])],
+  ["WebFetch", kinds([["offset", "number"]])],
+  ["WebSearch", kinds([["allowed_domains", "json"], ["blocked_domains", "json"]])],
+]);
+
+const TOOL_INPUT_FIELD = /^tool_input\.([^.]+)$/;
+
 const EXACT_LIST = /^[A-Za-z0-9_\- ,|]+$/;
 const PLACEHOLDER = /\$\{([A-Za-z_][\w.]*)\}/g;
 
@@ -135,20 +165,72 @@ const allowed = (name: string, fields: ReadonlyArray<string>) =>
     return name === root || name.startsWith(`${root}.`);
   });
 
-function narrow(event: string, matcher: string | undefined, fields: ReadonlyArray<string>) {
+function matcherOf(event: string, group: JsonRecord): string | undefined {
+  const raw = group["matcher"];
+
+  return !NO_MATCHER.has(event) && typeof raw === "string" && raw !== "" ? raw : undefined;
+}
+
+function toolNames(event: string, matcher: string | undefined): ReadonlyArray<string> | undefined {
   if (!TOOL_EVENTS.has(event) || matcher === undefined || !EXACT_LIST.test(matcher)) {
-    return fields;
+    return undefined;
   }
 
   const names = matcher.split(/[|,]/).map((name) => name.trim()).filter((name) => name !== "");
 
-  if (names.length === 0 || !names.every((name) => TOOL_INPUT.has(name))) {
+  return names.length === 0 || !names.every((name) => TOOL_INPUT.has(name)) ? undefined : names;
+}
+
+function narrow(event: string, matcher: string | undefined, fields: ReadonlyArray<string>) {
+  const names = toolNames(event, matcher);
+
+  if (names === undefined) {
     return fields;
   }
 
   const toolFields = names.flatMap((name) => (TOOL_INPUT.get(name) ?? []).map((field) => `tool_input.${field}.*`));
 
   return [...fields.filter((field) => field !== "tool_input.*"), "tool_input", ...toolFields];
+}
+
+export function placeholderKind(event: string, group: JsonRecord, name: string): PlaceholderKind {
+  const own = EVENT_FIELDS.get(event);
+
+  if (own === undefined) {
+    return "string";
+  }
+
+  const matcher = matcherOf(event, group);
+  const base = [...COMMON, ...own];
+
+  if (!allowed(name, narrow(event, matcher, base))) {
+    return "string";
+  }
+
+  if (base.includes(`${name}.*`)) {
+    return "json";
+  }
+
+  const eventKind = EVENT_KINDS.get(name);
+
+  if (eventKind !== undefined) {
+    return eventKind;
+  }
+
+  const field = TOOL_INPUT_FIELD.exec(name)?.[1];
+  const names = field === undefined ? undefined : toolNames(event, matcher);
+
+  if (field === undefined || names === undefined) {
+    return "string";
+  }
+
+  const found = names
+    .filter((tool) => TOOL_INPUT.get(tool)?.includes(field))
+    .map((tool) => TOOL_INPUT_KINDS.get(tool)?.get(field) ?? "string");
+
+  const [first] = found;
+
+  return first !== undefined && found.every((kind) => kind === first) ? first : "string";
 }
 
 function* placeholders(value: unknown, path: IssuePath): Generator<readonly [string, IssuePath]> {
@@ -181,8 +263,7 @@ export function checkHookPlaceholders(template: unknown): HookPlaceholdersResult
       continue;
     }
 
-    const raw = group["matcher"];
-    const matcher = !NO_MATCHER.has(event) && typeof raw === "string" && raw !== "" ? raw : undefined;
+    const matcher = matcherOf(event, group);
     const fields = narrow(event, matcher, [...COMMON, ...own]);
     const position = [event, matcher, `${call.server}:${call.tool}`].filter((part) => part !== undefined).join("->");
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { placeholderKind } from "./hook-placeholders.js";
 import { checkHookPlaceholders } from "./index.js";
 
 const mcp = (input: unknown, server: unknown = "plugin:server", tool: unknown = "mcp_tool") => ({
@@ -181,5 +182,61 @@ describe("checkHookPlaceholders", () => {
     for (const value of [null, [], "x", 1]) {
       expect(checkHookPlaceholders(value)).toEqual({ issues: [] });
     }
+  });
+});
+
+describe("placeholderKind", () => {
+  it.each([
+    ["PostToolUse", undefined, "duration_ms", "number"],
+    ["PostToolUseFailure", "Bash", "duration_ms", "number"],
+    ["PostToolUseFailure", undefined, "is_interrupt", "boolean"],
+    ["SessionStart", undefined, "seconds_since_last_response", "number"],
+    ["SessionStart", undefined, "context_tokens", "number"],
+    ["SessionStart", undefined, "estimated_cache_write_usd", "number"],
+    ["SessionStart", undefined, "prompt_cache_likely_expired", "boolean"],
+    ["PreModelSwitch", undefined, "prompt_cache_warm", "boolean"],
+    ["MessageDisplay", undefined, "index", "number"],
+    ["MessageDisplay", undefined, "final", "boolean"],
+    ["Stop", undefined, "stop_hook_active", "boolean"],
+    ["SubagentStop", undefined, "stop_hook_active", "boolean"],
+    ["PostToolUse", undefined, "tool_name", "string"],
+    ["PostToolUse", undefined, "session_id", "string"],
+    ["SessionStart", undefined, "model", "string"],
+    ["PostToolUse", undefined, "tool_input", "json"],
+    ["PostToolUse", "Bash", "tool_input", "json"],
+    ["PostToolUse", undefined, "tool_response", "json"],
+    ["PreToolUse", undefined, "mcp_server", "json"],
+    ["PostToolBatch", undefined, "tool_calls", "json"],
+    ["InstructionsLoaded", undefined, "globs", "json"],
+    ["Stop", undefined, "effort", "json"],
+    ["Stop", undefined, "background_tasks", "json"],
+    ["PostToolUse", undefined, "tool_response.filePath", "string"],
+    ["Stop", undefined, "effort.level", "string"],
+    ["PostToolUse", undefined, "tool_input.timeout", "string"],
+    ["PostToolUse", "*", "tool_input.timeout", "string"],
+    ["PostToolUse", "Bash|mcp__x__y", "tool_input.timeout", "string"],
+    ["PostToolUse", "Glob", "tool_input.timeout", "string"],
+    ["PostToolUse", "Bash", "tool_input.timeout", "number"],
+    ["PostToolUse", "Bash", "tool_input.run_in_background", "boolean"],
+    ["PostToolUse", "Bash", "tool_input.dangerouslyDisableSandbox", "boolean"],
+    ["PostToolUse", "Bash", "tool_input.command", "string"],
+    ["PostToolUse", "Bash", "tool_input.timeout.x", "string"],
+    ["PostToolUse", "Edit", "tool_input.replace_all", "boolean"],
+    ["PostToolUse", "Edit", "tool_input.timeout", "string"],
+    ["PostToolUse", "Edit|Bash", "tool_input.timeout", "number"],
+    ["PostToolUse", "Edit|Bash", "tool_input.replace_all", "boolean"],
+    ["PostToolUse", "Agent|Bash", "tool_input.run_in_background", "boolean"],
+    ["PostToolUse", "Read", "tool_input.offset", "number"],
+    ["PostToolUse", "Read", "tool_input.limit", "number"],
+    ["PostToolUse", "Read", "tool_input.allow_large", "boolean"],
+    ["PostToolUse", "Read|WebFetch", "tool_input.offset", "number"],
+    ["PostToolUse", "WebSearch", "tool_input.allowed_domains", "json"],
+    ["PostToolUse", "WebSearch", "tool_input.blocked_domains", "json"],
+    ["PostToolUse", "Bash", "abc", "string"],
+    ["Unknown", undefined, "duration_ms", "string"],
+    ["SessionStart", undefined, "duration_ms", "string"],
+    ["UserPromptSubmit", "Bash", "duration_ms", "string"],
+  ])("types %s (matcher %j) field %s as %s", (event, matcher, name, expected) => {
+    expect(placeholderKind(event, { matcher }, name)).toBe(expected);
   });
 });
