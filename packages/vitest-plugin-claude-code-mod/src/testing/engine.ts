@@ -9,7 +9,7 @@ import { ENGINE, OPS, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
 import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "./ui-tree.js";
 
 export class Engine extends EngineCore {
-  engine() {
+  engine(): TestApi {
     const fire = (event: string, input: Data) => {
       if (STREAMING.has(event)) {
         return async function*(this: Engine) {
