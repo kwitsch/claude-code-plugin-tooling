@@ -2,105 +2,16 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-unsafe-dictionary-type, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
 import { types } from "node:util";
 import { test as vitestTest, vi } from "vitest";
+import type { Hook, HookApi, HookFn, On, UiElement } from "./hooks.js";
+import { fits, frozen, parseOn, reTest, selects } from "./match.js";
+import { hookError, Meter, withBudget, within } from "./meter.js";
+import type { Next, Origin, TargetTier, Tier } from "./next.js";
+import type { Data } from "./payload.js";
+import { answers, isAssertion, isCallable, isData, message } from "./payload.js";
 
-/** Who fires an event: a plugin (or `engine`/`test`) and its tier. */
-interface Origin {
-  /** The plugin's name. */
-  plugin: string;
-  /** Its tier. */
-  tier: string;
-}
+export type { HookApi, On } from "./hooks.js";
 
-/** An event's input, and the fields a matcher compares. */
-type Data = Record<string, unknown>;
-
-/** What `$.clock.every` and `$.clock.after` return. */
-type Timer = {
-  /** Stops the timer: drops its held wait. */
-  cancel: () => void;
-};
-
-/** A plugin tier a mod loads in, in load order. */
-export type Tier = "prepend" | "user" | "append" | "builtin";
-
-/** Where `next.to` may continue a dispatch: a later tier, or the engine's own. */
-type TargetTier = Tier | "core";
-
-/** What `next.budget` reads: the hook's whole budget and what is left of it now, in ms. */
-export interface NextBudget {
-  /** The whole budget; 0 where nothing meters. */
-  readonly ms: number;
-  /** What is left now, never below 0; Infinity where nothing meters. */
-  readonly remainingMs: number;
-}
-
-/** Why a hook failed, as its `.catch` handler reads it on `next.error`. */
-export interface HookError {
-  /** `throw`: it threw; `timeout`: it outran its budget. */
-  readonly kind: "throw" | "timeout";
-  /** What was thrown; absent for a timeout. */
-  readonly message?: string;
-  /** The budget the handler runs under, in ms. */
-  readonly budget: number;
-}
-
-/** The `next` a hook gets: calls the rest of the chain and carries the dispatch's context. */
-export interface Next {
-  /** Runs the rest of the chain with `e`; returns its result (a Promise, or an async generator for a streaming event). */
-  (e: Data): unknown;
-  /** Continues the dispatch at a later tier, skipping every hook between (a prepend or append hook's only). */
-  to: (e: Data, tier: TargetTier) => unknown;
-  /** Who fired the event. */
-  origin: Origin;
-  /** The event name. */
-  event: string;
-  /** Aborted when the event's caller gives up (a cancelled timer, a budget that ran out). */
-  signal: AbortSignal;
-  /** The hook's budget, read fresh on each access. */
-  readonly budget: NextBudget;
-  /** Why the hook failed; set only for a `.catch` handler. */
-  error?: HookError;
-  /** Whether the failed hook had called `next`; set only for a `.catch` handler. */
-  called?: boolean;
-}
-
-/** A hook function as a mod registers it (or a test stub): its `$`, the event's input and `next`. */
-type HookFn = ($: HookApi, e: Data, next: Next) => unknown;
-
-/** What `on(...)` returns. */
-interface Registration {
-  /** Sets the handler that answers in place of the hook when it throws. */
-  catch: (handler: HookFn) => void;
-}
-
-/** The `on` a mod's `register` (and a test) gets: `on(event, fn)` or `on(event, matcher, fn)`. */
-export interface On {
-  /** Hooks `event` (a name, `ns.*` or `*`). */
-  (event: string, fn: HookFn): Registration;
-  /** Hooks `event` for inputs holding every field of `matcher`. */
-  (event: string, matcher: Data, fn: HookFn): Registration;
-}
-
-/** A mods API call or a fired event: resolves to its result. */
-type Call = (...args: Array<unknown>) => Promise<unknown>;
-
-/** The `$` a hook gets; each namespace with own members also takes every other name as a `Call`. */
-export type HookApi = {
-  /** Drawing. */
-  ui: {
-    /** The element factories of a render site. */
-    resolve: (e?: unknown) => Record<string, (props?: Data) => UiElement>;
-    /** Queues a redraw of the sites of an event. */
-    invalidate: (...args: Array<unknown>) => void;
-  } & Record<string, Call>;
-  /** Timers. */
-  clock: {
-    /** Runs `fn` every `ms`. */
-    every: (ms: number, fn: () => unknown) => Timer;
-    /** Runs `fn` once after `ms`. */
-    after: (ms: number, fn: () => unknown) => Timer;
-  } & Record<string, Call>;
-} & Record<string, Record<string, Call>>;
+export type { HookError, Next, NextBudget, Tier } from "./next.js";
 
 /** A test's `$` call: fires its event as Claude Code and resolves to the chain's result. */
 type Fire = (input?: Data) => Promise<unknown>;
@@ -240,26 +151,6 @@ interface Plugin {
   register: (on: On, options: unknown) => unknown;
 }
 
-/** A drawn element: plain `{ type, props, children }` data. */
-interface UiElement {
-  /** The element name. */
-  type: string;
-  /** Its props. */
-  props: Record<string, unknown>;
-  /** Its children. */
-  children: Array<unknown>;
-}
-
-interface Hook {
-  plugin: string;
-  tier: string;
-  idx: number;
-  event: string;
-  matcher?: Data;
-  fn: HookFn;
-  catcher?: HookFn;
-}
-
 interface Site {
   e: Data;
   tree: unknown;
@@ -340,198 +231,9 @@ const OPS = new Set([
   "model.fork",
 ]);
 
-const isData = (v: unknown): v is Data => typeof v === "object" && v !== null;
-
-const isCallable = (v: unknown): v is (...args: Array<unknown>) => unknown => typeof v === "function";
-
-const freeze = (o: unknown): void => {
-  if (isData(o) && !Object.isFrozen(o)) {
-    Object.freeze(o);
-
-    for (const k of Object.keys(o)) {
-      freeze(o[k]);
-    }
-  }
-};
-
-const cloned = <T>(v: T) => {
-  try {
-    return structuredClone(v);
-  } catch {
-    return v;
-  }
-};
-
-const frozen = <T>(v: T) => {
-  const c = cloned(v);
-
-  freeze(c);
-
-  return c;
-};
-
-const reTest = (re: RegExp, s: string) => {
-  re.lastIndex = 0;
-
-  return re.test(s);
-};
-
-const reTestable = (re: RegExp, v: unknown) =>
-  (typeof v === "string" || typeof v === "number" || typeof v === "boolean" || typeof v === "bigint" || v === null)
-  && reTest(re, String(v));
-
-const fits = (matcher: Data | undefined, e: unknown): boolean =>
-  matcher === undefined || Object.entries(matcher).every(([k, m]) => {
-    const v = isData(e) ? e[k] : undefined;
-
-    if (types.isRegExp(m)) {
-      return v !== undefined && reTestable(m, v);
-    }
-
-    if (Array.isArray(m)) {
-      return m.includes(v);
-    }
-
-    return isData(m) ? isData(v) && fits(m, v) : v === m;
-  });
-
-const selects = (pattern: string, event: string) =>
-  pattern === event || pattern === "*" || (pattern.endsWith(".*") && event.startsWith(pattern.slice(0, -1)));
-
-const parseOn = (event: string, a: HookFn | Data, b?: HookFn) => {
-  const fn = b ?? a;
-
-  if (typeof fn !== "function") {
-    throw new TypeError(`on("${event}"): no hook function`);
-  }
-
-  return { fn, matcher: b === undefined || typeof a === "function" ? undefined : a };
-};
-
-const isAssertion = (err: unknown) => isData(err) && (err.name === "AssertionError" || err.matcherResult !== undefined);
-
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
-const timeouts = new WeakSet<object>();
-
-class Timeout extends Error {
-  constructor(text: string) {
-    super(text);
-
-    timeouts.add(this);
-  }
-
-  static is(error: unknown): error is Timeout {
-    return isData(error) && timeouts.has(error);
-  }
-}
-
-class Meter {
-  readonly ms: number;
-  left: number;
-  since = 0;
-  holds = 0;
-  live = false;
-  timer: ReturnType<typeof setTimeout> | undefined;
-  expire: () => void = () => {};
-
-  constructor(ms: number) {
-    this.ms = ms;
-    this.left = ms === 0 ? Infinity : ms;
-  }
-
-  get remainingMs() {
-    return Math.max(0, this.live && this.holds === 0 ? this.left - (performance.now() - this.since) : this.left);
-  }
-
-  start(expire: () => void) {
-    if (this.ms === 0) {
-      return;
-    }
-
-    this.expire = expire;
-    this.live = true;
-
-    this.run();
-  }
-
-  run() {
-    this.since = performance.now();
-
-    this.timer = setTimeout(() => {
-      this.left = 0;
-
-      this.stop();
-
-      this.expire();
-    }, this.left);
-  }
-
-  stop() {
-    this.live = false;
-
-    clearTimeout(this.timer);
-  }
-
-  held<T>(p: Promise<T>) {
-    if (this.holds++ === 0 && this.live) {
-      this.left -= performance.now() - this.since;
-
-      clearTimeout(this.timer);
-    }
-
-    return p.finally(() => {
-      if (--this.holds === 0 && this.live) {
-        this.run();
-      }
-    });
-  }
-}
-
 const BUDGET = 10_000;
 const EDIT_BUDGET = 50;
 const CATCH_BUDGET = 1000;
-
-const within = (meter: Meter, expire: () => void, run: () => unknown) => {
-  const expired = new Promise<never>((_, reject) => {
-    meter.start(() => {
-      expire();
-
-      reject(new Timeout(`exceeded its ${meter.ms} ms budget`));
-    });
-  });
-
-  const over = () => meter.live && meter.ms !== 0 && meter.remainingMs === 0;
-
-  const timeout = (): never => {
-    expire();
-
-    throw new Timeout(`exceeded its ${meter.ms} ms budget`);
-  };
-
-  const ran = new Promise<unknown>((resolve) => {
-    resolve(run());
-  }).then(
-    (v) => (over() ? timeout() : v),
-    (error: unknown) => (over() ? timeout() : Promise.reject(error)),
-  );
-
-  return Promise.race([ran, expired]).finally(() => meter.stop());
-};
-
-const answers = (k: string | symbol): k is string => typeof k === "string" && k !== "then";
-
-const withBudget = <F extends object>(f: F, meter: Meter) =>
-  Object.defineProperty(f, "budget", {
-    get: () => ({ ms: meter.ms, remainingMs: meter.remainingMs }),
-    enumerable: true,
-    configurable: true,
-  });
-
-const hookError = (err: unknown, budget: number) =>
-  Object.freeze(
-    Timeout.is(err) ? { kind: "timeout", budget } : { kind: "throw", message: message(err), budget },
-  );
 
 const hasEscape = (n: unknown): boolean =>
   typeof n === "string"
