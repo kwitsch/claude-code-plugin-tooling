@@ -162,6 +162,36 @@ describe("checkMod", () => {
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
 
+  it.each([
+    [
+      "a declare const",
+      "declare const process: { env: Record<string, string> };\nexport const a = process.env.X;\n",
+      "process",
+    ],
+    ["a declare function", "declare function fetch(): void;\nexport const a = () => fetch();\n", "fetch"],
+    [
+      "a type-only import",
+      "import type { Buffer } from \"./types.js\";\nexport const a = Buffer.from(\"x\");\n",
+      "Buffer",
+    ],
+    ["a computed key in a pattern", "const { [process.platform]: v } = {};\nexport { v };\n", "process"],
+    ["a parameter decorator", "export class A { constructor(@Inject(fetch) x) {} }\n", "fetch"],
+  ])("still flags a watched global behind %s", (_name, code, name) => {
+    const result = checkMod(code + REGISTER, TS_FILE, { rules: { fileName: false, ...SANDBOX } });
+
+    expect(result.issues.map((found) => found.message)).toContain(globalMessage(name));
+  });
+
+  it.each([
+    ["const { fetch } = deps;", "fetch"],
+    ["const { a: fetch } = deps;", "fetch"],
+    ["const process = {};", "process"],
+  ])("accepts a real binding: %s", (declaration, name) => {
+    const code = `declare const deps: any;\n${declaration}\nexport const a = ${name};\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
+  });
+
   it("switches rules off", () => {
     expect(checkMod("export const a = 1;\n", TS_FILE, { rules: { fileName: false, register: false } })).toEqual({
       issues: [],

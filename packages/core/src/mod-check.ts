@@ -78,6 +78,8 @@ const NON_REFERENCE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["MetaProperty", ["meta", "property"]],
 ]);
 
+const AMBIENT: ReadonlySet<string> = new Set(["VariableDeclaration", "ClassDeclaration", "FunctionDeclaration"]);
+
 const BINDING_ROOTS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["VariableDeclarator", ["id"]],
   ["FunctionDeclaration", ["id", "params"]],
@@ -134,15 +136,19 @@ const collectBindingNames = (node: AstNode, names: Set<string>): void => {
 
   for (const [key, child] of childrenOf(node)) {
     const isDefaultValue = node.type === "AssignmentPattern" && key === "right";
-    const isPropertyKey = node.type === "Property" && key === "key" && node["computed"] !== true;
+    const isPropertyKey = node.type === "Property" && key === "key";
 
-    if (!isSkipped(child) && !isDefaultValue && !isPropertyKey) {
+    if (!isSkipped(child) && !isDefaultValue && !isPropertyKey && key !== "decorators") {
       collectBindingNames(child, names);
     }
   }
 };
 
 const collectDeclarations = (node: AstNode, names: Set<string>): void => {
+  if (AMBIENT.has(node.type) && node["declare"] === true) {
+    return;
+  }
+
   const roots = BINDING_ROOTS.get(node.type) ?? [];
 
   for (const [key, child] of childrenOf(node)) {
@@ -249,7 +255,9 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     const found: Array<AstNode> = [];
 
     const declared = new Set(
-      staticImports.flatMap((staticImport) => staticImport.entries.map((entry) => entry.localName.value)),
+      staticImports.flatMap((staticImport) =>
+        staticImport.entries.filter((entry) => !entry.isType).map((entry) => entry.localName.value)
+      ),
     );
 
     collectReferences(parserResult.program, found);
