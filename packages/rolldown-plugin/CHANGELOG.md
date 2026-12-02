@@ -1,5 +1,11 @@
 # @kwitsch/rolldown-plugin-claude-code
 
+## 0.7.2
+
+### Patch Changes
+
+- 41a80ba: Reject a `hookTypes` path that resolves outside the hooks template directory with `path-invalid`, as the CLI already does.
+
 ## 0.7.1
 
 ### Patch Changes
