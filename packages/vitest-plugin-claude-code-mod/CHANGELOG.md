@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.5.5
+
+### Patch Changes
+
+- 9fd954a: Fix `portable` mode on Windows, where the kit failed to recognise its own stack frames because of backslash paths.
+
 ## 0.5.4
 
 ### Patch Changes
