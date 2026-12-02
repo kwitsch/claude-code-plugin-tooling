@@ -49,7 +49,7 @@ A hook of type `mcp_tool` calls a tool of an MCP server with the object in its `
 }
 ```
 
-- `hookTypes` is a path relative to the hooks template's directory and ends in `.ts`, `.mts` or `.d.ts`; anything else is `template-invalid`. It is never copied to `hooks/hooks.json`.
+- `hookTypes` is a path relative to the hooks template's directory that ends in `.ts`, `.mts` or `.d.ts`, or an object `{ "file": "<path>", "converter": true }` (see [Typed converter](#typed-converter)); anything else is `template-invalid`. It is never copied to `hooks/hooks.json`.
 - With `hookTypes` set, every `mcp_tool` hook needs a non-empty string `server`, a non-empty string `tool` and an object `input`; otherwise the build fails with `hook-input-invalid`. Without `hookTypes`, `mcp_tool` hooks are copied unchanged.
 - Types are inferred from the JSON literals: a plain string, number, boolean or `null` becomes its literal type, a string containing `${...}` becomes `string`, an array becomes a tuple and an object lists its keys sorted. Hooks that call the same server and tool with different shapes produce a union.
 
@@ -79,6 +79,120 @@ export function checkPath(input: CheckPathInput): boolean {
 ```
 
 The build never writes this file: [`@kwitsch/tsdown-preset-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#readme) and [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#readme) fail with `hook-types-stale` when the file is missing or differs from what the template generates. Write it with the CLI.
+
+### Typed converter
+
+Claude Code substitutes every `${...}` in an `mcp_tool` hook's `input` as a string: `${duration_ms}` arrives as `"29"`, `${tool_input.replace_all}` as `"true"`, `${tool_input}` as a JSON string, and a field that is absent as `""`. Literals keep their type. To get typed values back, give `hookTypes` as an object with `converter: true`:
+
+```jsonc
+// hooks.template.json
+{
+  "hookTypes": { "file": "src/hook-types.ts", "converter": true },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:my-plugin:checker",
+            "tool": "check",
+            "input": {
+              "duration": "${duration_ms}",
+              "timeout": "${tool_input.timeout}",
+              "background": "${tool_input.run_in_background}",
+              "payload": "${tool_input}",
+              "command": "${tool_input.command}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The generated file then also exports `McpToolHookTypedInputs` and a self-contained `typedHookInput(server, tool, input)` (no import from this package):
+
+```ts
+import type { McpToolHookInputs } from "./hook-types.js";
+import { typedHookInput } from "./hook-types.js";
+
+export function check(
+  input: McpToolHookInputs["plugin:my-plugin:checker"]["check"],
+): boolean {
+  const typed = typedHookInput("plugin:my-plugin:checker", "check", input);
+
+  return typed.duration !== undefined && typed.duration > 100
+    && typed.background === false;
+}
+```
+
+| Template value                        | Field type        | Converted to                                                                      | Generated type                         |
+| :------------------------------------ | :---------------- | :-------------------------------------------------------------------------------- | :------------------------------------- |
+| `"${x}"`                              | number            | `Number(v)`; `""` or not finite becomes `undefined`                               | `number \| undefined`                  |
+| `"${x}"`                              | boolean           | `"true"` and `"false"` become booleans; `""` and anything else become `undefined` | `boolean \| undefined`                 |
+| `"${x}"`                              | object or array   | `JSON.parse(v)`; `""` becomes `undefined`, invalid JSON stays the raw string      | `unknown`                              |
+| `"${x}"`                              | string or unknown | unchanged                                                                         | `string`                               |
+| mixed (`"x-${a}"`, `"${a}${b}"`)      | any               | unchanged                                                                         | `string`                               |
+| literal (`5`, `true`, nested objects) | any               | unchanged                                                                         | literal type, as without the converter |
+
+- Only top-level `input` keys whose value is exactly one placeholder are converted; nested values stay `string`.
+- The type of a field comes from tables in `@kwitsch/claude-code-plugin-core` (event fields and the `tool_input` fields of Claude Code's built-in tools), verified against Claude Code 2.1.332. Anything not in the tables stays `string`, which is always type-correct. On tool events the `tool_input` fields are only typed when the matcher is an exact list of built-in tools.
+- When several hooks give the same key of one server and tool different kinds (for example `${duration_ms}` in one hook and `${tool_name}` or a literal string in another), the key stays `string` and the command prints `warning hook-input-conflict: <server>:<tool> "<key>" is typed differently by several hooks; it stays string`.
+- The converter needs a `.ts` or `.mts` file: a `.d.ts` target with `"converter": true` is `template-invalid` and the command exits with code 1.
+- The string form of `hookTypes` is unchanged and generates no converter.
+
+The template above generates:
+
+<!-- dprint-ignore -->
+```ts
+// Generated by claude-code-hook-types from the hooks template. Do not edit.
+export interface McpToolHookInputs {
+  "plugin:my-plugin:checker": {
+    "check": { "background": string; "command": string; "duration": string; "payload": string; "timeout": string };
+  };
+}
+export interface McpToolHookTypedInputs {
+  "plugin:my-plugin:checker": {
+    "check": { "background": boolean | undefined; "command": string; "duration": number | undefined; "payload": unknown; "timeout": number | undefined };
+  };
+}
+type HookInputKind = "number" | "boolean" | "json";
+const HOOK_INPUT_KINDS: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, HookInputKind>>>>>> = {
+  "plugin:my-plugin:checker": {
+    "check": { "background": "boolean", "duration": "number", "payload": "json", "timeout": "number" },
+  },
+};
+function convertHookInput(kind: HookInputKind, value: string): unknown {
+  if (value === "") {
+    return undefined;
+  }
+  if (kind === "number") {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : undefined;
+  }
+  if (kind === "boolean") {
+    return value === "true" ? true : value === "false" ? false : undefined;
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+export function typedHookInput<
+  S extends keyof McpToolHookInputs & keyof McpToolHookTypedInputs,
+  T extends keyof McpToolHookInputs[S] & keyof McpToolHookTypedInputs[S],
+>(server: S, tool: T, input: McpToolHookInputs[S][T]): McpToolHookTypedInputs[S][T] {
+  const kinds = HOOK_INPUT_KINDS[server]?.[String(tool)] ?? {};
+  const entries = Object.entries(input as unknown as Record<string, unknown>).map(([key, value]) => {
+    const kind = Object.hasOwn(kinds, key) ? kinds[key] : undefined;
+    return [key, kind !== undefined && typeof value === "string" ? convertHookInput(kind, value) : value];
+  });
+  return Object.fromEntries(entries) as unknown as McpToolHookTypedInputs[S][T];
+}
+```
 
 ### Placeholder check
 

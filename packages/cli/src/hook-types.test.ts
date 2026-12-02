@@ -221,3 +221,86 @@ describe("hookTypes", () => {
     expect(await read(templatePath)).toBe(SOURCE);
   });
 });
+
+const hook = (input: unknown) => ({ type: "mcp_tool", server: "s", tool: "t", input });
+
+const readTarget = (templatePath: string, file: string) => readFile(join(dirname(templatePath), file), "utf8");
+
+const converterTemplate = (file: string, ...inputs: Array<unknown>) => ({
+  hookTypes: { file, converter: true },
+  hooks: { PostToolUse: [{ matcher: "Bash", hooks: inputs.map(hook) }] },
+});
+
+describe("hookTypes with the converter", () => {
+  const FILE = "types/hook-types.ts";
+
+  it("writes the converter source and reports it up to date on the second run and with --check", async () => {
+    const templatePath = await project(converterTemplate(FILE, { duration: "${duration_ms}", command: "ls" }));
+
+    expect(await hookTypes(templatePath, false)).toEqual({ code: 0, lines: [`wrote "${FILE}"`] });
+
+    const source = await readTarget(templatePath, FILE);
+
+    expect(source).toContain("export interface McpToolHookTypedInputs");
+    expect(source).toContain("export function typedHookInput<");
+    expect(source).toContain(`"t": { "duration": "number" },`);
+
+    expect(await hookTypes(templatePath, false)).toEqual({ code: 0, lines: [`"${FILE}" is up to date`] });
+
+    expect(await hookTypes(templatePath, true)).toEqual({ code: 0, lines: [`"${FILE}" is up to date`] });
+  });
+
+  it("fails --check on a stale converter file and leaves it unchanged", async () => {
+    const templatePath = await project(converterTemplate(FILE, { duration: "${duration_ms}" }), { [FILE]: "old\n" });
+
+    expect(await hookTypes(templatePath, true)).toEqual({
+      code: 1,
+      lines: [`error hook-types-stale: "${FILE}" is stale`],
+    });
+
+    expect(await readTarget(templatePath, FILE)).toBe("old\n");
+  });
+
+  it("fails --check when the file was written without the converter", async () => {
+    const plain = await project({ ...converterTemplate(FILE, { duration: "${duration_ms}" }), hookTypes: FILE });
+
+    await hookTypes(plain, false);
+
+    const templatePath = await project(converterTemplate(FILE, { duration: "${duration_ms}" }), {
+      [FILE]: await readTarget(plain, FILE),
+    });
+
+    expect(await hookTypes(templatePath, true)).toEqual({
+      code: 1,
+      lines: [`error hook-types-stale: "${FILE}" is stale`],
+    });
+  });
+
+  it("exits 1 with template-invalid for a declaration file combined with the converter and writes nothing", async () => {
+    const templatePath = await project(converterTemplate("types/hook-types.d.ts", { duration: "${duration_ms}" }));
+
+    expect(await hookTypes(templatePath, false)).toEqual({
+      code: 1,
+      lines: [
+        `error: hooks template "${templatePath}" has no valid "hookTypes" field`,
+        `error template-invalid: hookTypes.file "types/hook-types.d.ts": must be a .ts or .mts file when "converter" is true`,
+      ],
+    });
+
+    await expect(readTarget(templatePath, "types/hook-types.d.ts")).rejects.toThrow(/ENOENT/);
+  });
+
+  it("prints a conflict warning, still writes the file and exits 0", async () => {
+    const templatePath = await project(
+      converterTemplate(FILE, { duration: "${duration_ms}" }, { duration: "${tool_name}" }),
+    );
+
+    expect(await hookTypes(templatePath, false)).toEqual({
+      code: 0,
+      lines: [
+        `warning hook-input-conflict: s:t "duration" is typed differently by several hooks; it stays string`,
+        `wrote "${FILE}"`,
+      ],
+    });
+  });
+});
