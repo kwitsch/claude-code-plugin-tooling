@@ -269,6 +269,25 @@ describe("README", () => {
   });
 });
 
+describe("portable chai chains", () => {
+  it("keeps a chainable method usable as a chain and warns once", () => {
+    const { warn, check } = setup();
+
+    check([1, 2]).to.have.length.above(1);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/portable\.test\.ts:\d+: portable: above\(\)/);
+  });
+
+  it("still throws on every repeated call under error mode", () => {
+    const { check } = setup("error");
+
+    for (let index = 0; index < 2; index += 1) {
+      expect(() => check([1]).toHaveLength(1)).toThrow(/portable: toHaveLength\(\)/);
+    }
+  });
+});
+
 describe("portable stack frames", () => {
   it("keeps portable.ts out of a failing official matcher's stack", () => {
     const check = portableExpect(expect, true, () => {});

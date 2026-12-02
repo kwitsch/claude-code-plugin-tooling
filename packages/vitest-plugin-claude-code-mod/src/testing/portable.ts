@@ -1,4 +1,4 @@
-/* oxlint-disable quality/no-reflect-get, quality/no-reflect-apply, quality/no-unknown-returns, typescript/no-unsafe-function-type -- a transparent Proxy over vitest's assertion object forwards arbitrary properties and matcher results it does not own */
+/* oxlint-disable quality/no-reflect-get, quality/no-reflect-apply, quality/no-unknown-returns, quality/no-known-value-widening, quality/no-object-parameters, typescript/no-unsafe-function-type -- a transparent Proxy over vitest's assertion object forwards arbitrary properties and matcher results it does not own */
 import { fileURLToPath } from "node:url";
 import type { ExpectStatic } from "vitest";
 
@@ -67,47 +67,55 @@ export const portableExpect: (
 ) => ExpectStatic = (base, mode, warn) => {
   const seen = new Set<string>();
 
+  const report = (key: string, stack: string | undefined): void => {
+    const message = `${
+      locate(stack?.split("\n")[2])
+    }: portable: ${key}() is not among the eight matchers the official kit documents (${OFFICIAL_MATCHERS.join(", ")})`;
+
+    if (mode === "error") {
+      throw new Error(message);
+    }
+
+    if (!seen.has(message)) {
+      seen.add(message);
+
+      warn(message);
+    }
+  };
+
+  const wrapValue = (key: string, value: unknown, target: object): unknown => {
+    if (typeof value === "object" && value !== null) {
+      return wrap(value);
+    }
+
+    if (typeof value !== "function") {
+      return value;
+    }
+
+    if (OFFICIAL.has(key)) {
+      return (...args: Array<unknown>): unknown => run(value, target, args);
+    }
+
+    return new Proxy(value, {
+      apply(fn, _thisArg, args: Array<unknown>) {
+        report(key, new Error().stack);
+
+        return run(fn, target, args);
+      },
+      get(fn, prop) {
+        const inner: unknown = Reflect.get(fn, prop, fn);
+
+        return typeof prop === "string" ? wrapValue(prop, inner, fn) : inner;
+      },
+    });
+  };
+
   const wrap = <T extends object>(assertion: T): T =>
     new Proxy(assertion, {
       get(target, key) {
         const value: unknown = Reflect.get(target, key, target);
 
-        if (typeof key !== "string") {
-          return value;
-        }
-
-        if (typeof value === "object" && value !== null) {
-          return wrap(value);
-        }
-
-        if (typeof value !== "function") {
-          return value;
-        }
-
-        if (OFFICIAL.has(key)) {
-          return (...args: Array<unknown>): unknown => run(value, target, args);
-        }
-
-        return (...args: Array<unknown>): unknown => {
-          const location = locate(new Error().stack?.split("\n")[2]);
-
-          const message =
-            `${location}: portable: ${key}() is not among the eight matchers the official kit documents (${
-              OFFICIAL_MATCHERS.join(", ")
-            })`;
-
-          if (mode === "error") {
-            throw new Error(message);
-          }
-
-          if (!seen.has(message)) {
-            seen.add(message);
-
-            warn(message);
-          }
-
-          return run(value, target, args);
-        };
+        return typeof key === "string" ? wrapValue(key, value, target) : value;
       },
     });
 
