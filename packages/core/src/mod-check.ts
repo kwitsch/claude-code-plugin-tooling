@@ -273,7 +273,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
   if (code.length > MAX_SOURCE_LENGTH) {
     add(
       "syntax",
-      `source is longer than ${MAX_SOURCE_LENGTH} characters and is not parsed; split the mod into modules`,
+      `source is longer than ${MAX_SOURCE_LENGTH} UTF-16 code units and is not parsed; split the mod into modules`,
     );
 
     return result();

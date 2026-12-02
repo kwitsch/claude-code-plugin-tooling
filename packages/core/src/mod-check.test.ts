@@ -21,7 +21,7 @@ const globalMessage = (name: string) =>
 const timerMessage = (name: string) =>
   `timer "${name}" is not documented for a mod and may stop working; use $.clock instead`;
 
-const OVERSIZED_MESSAGE = "source is longer than 65536 characters and is not parsed; split the mod into modules";
+const OVERSIZED_MESSAGE = "source is longer than 65536 UTF-16 code units and is not parsed; split the mod into modules";
 
 const oversizedSource = (): string =>
   `export const s = ${Array.from({ length: 100_000 }, () => "\"a\"").join(" + ")};\n${REGISTER}`;
