@@ -308,6 +308,7 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
               message: `${issue.message} [${issue.rule}]`,
             }))
           );
+
           const width = Math.max(0, ...issues.map((issue) => issue.code.length));
 
           problems.push(...issues.map((issue) => issueLine(issue, width)));
