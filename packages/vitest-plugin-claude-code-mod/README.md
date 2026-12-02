@@ -154,7 +154,7 @@ Rules:
 `claude-code/testing` exports `test`, `mock`, `expect`, `describe` and `tier`:
 
 - `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`: each test loads fresh instances of the mod's modules at its first call on `$` and calls `register(on, options)`. `timeoutMs` defaults to 5000.
-- `$.<namespace>.<event>(input)` fires an event as Claude Code through every plugin's hooks, then the test's stubs (except under `claude plugin test`, which skips the stubs for `ui.press`, `ui.input` and `ui.select`; see [Deviations from the official kit](#deviations-from-the-official-kit)). `on(event, [matcher], stub)` registers a stub; register every stub before the first call on `$`.
+- `$.<namespace>.<event>(input)` fires an event as Claude Code through every plugin's hooks, then the test's stubs (except under `claude plugin test`, which skips a test-level stub for the UI controls; see [Deviations from the official kit](#deviations-from-the-official-kit)). `on(event, [matcher], stub)` registers a stub; register every stub before the first call on `$`.
 - `mock.clock(on, { now })`, `mock.store(on, entries)`, `mock.env(on, variables)` and `mock.session(on)` answer parts of the mods API through stubs on the test's own `on`. `mock.env` answers `$.env.get` only.
 - `tier(name)` sets the tier (`prepend`, `user`, `append`, `builtin`) of the mod under test; call it once, at the top of the test file.
 - A hook gets `next.origin`, `next.to(e, tier)`, `next.signal`, `next.budget` (`{ ms, remainingMs }`) and, in a `.catch` handler, `next.error` (`kind` `throw` or `timeout`) and `next.called`. `$.state.get(ref)` and `$.state.set(ref, value, { ifVersion })` keep one state per plugin per test.

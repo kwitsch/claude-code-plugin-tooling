@@ -747,7 +747,9 @@ test("a test-level stub for ui.press, ui.input and ui.select fires on the mounte
 
   await ui.select({ key: "pick", value: "a" });
 
-  expect(log).toEqual(["ui.press", "ui.input", "ui.select"]);
+  await $.ui.press({ plugin: "stubbed", key: "go" });
+
+  expect(log).toEqual(["ui.press", "ui.input", "ui.select", "ui.press"]);
 
   expect(saved.get("pressed")).toBe("go");
 
