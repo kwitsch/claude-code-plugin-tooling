@@ -1,6 +1,6 @@
 {
   "name": "@kwitsch/rolldown-plugin-claude-code",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Rolldown plugin that builds Claude Code plugins.",
   "keywords": ["claude-code", "claude-code-plugin", "rolldown", "rolldown-plugin"],
   "repository": {
