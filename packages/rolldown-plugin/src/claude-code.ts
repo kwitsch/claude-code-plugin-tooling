@@ -16,6 +16,8 @@ export interface ClaudeCodeOptions extends ProjectOptions {
   readonly output?: string;
 }
 
+const SANDBOX_RULES = { rules: { globals: true } } as const;
+
 export function formatProblems(lines: ReadonlyArray<string>): string {
   const count = `${lines.length} ${lines.length === 1 ? "problem" : "problems"}`;
 
@@ -299,7 +301,14 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
         const problems = [...result.problems];
 
         if (result.entry?.kind === "mod") {
-          const issues = chunks.flatMap((chunk) => checkMod(chunk.code, chunk.fileName).issues);
+          const issues = chunks.flatMap((chunk) =>
+            checkMod(chunk.code, chunk.fileName, SANDBOX_RULES).issues.map((issue) => ({
+              ...issue,
+              file: issue.line === undefined ? chunk.fileName : `${chunk.fileName}:${issue.line}`,
+              message: `${issue.message} [${issue.rule}]`,
+            }))
+          );
+
           const width = Math.max(0, ...issues.map((issue) => issue.code.length));
 
           problems.push(...issues.map((issue) => issueLine(issue, width)));
