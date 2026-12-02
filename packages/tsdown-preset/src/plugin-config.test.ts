@@ -1,8 +1,9 @@
 // oxlint-disable-next-line import/no-namespace -- vi.spyOn needs the module namespace object to observe claudeCode calls
 import * as rolldownPlugin from "@kwitsch/rolldown-plugin-claude-code";
-import { access, chmod, stat, writeFile } from "node:fs/promises";
+import { access, chmod, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { OutExtensionContext, TsdownHooks, UserConfig } from "tsdown";
+import { build } from "tsdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pluginConfig } from "./plugin-config.js";
 import { project, tempDir, writeValidTree } from "./test-utils.js";
@@ -174,7 +175,7 @@ describe("minify matrix", () => {
     expect(mod).toMatchObject({
       ...shared,
       minify: { compress: true, mangle: false },
-      deps: { neverBundle: ["claude-code"], alwaysBundle: [/./] },
+      deps: { neverBundle: [/^claude-code(\/|$)/], alwaysBundle: [/./] },
     });
 
     expect(mod.outExtensions?.(ctx)).toEqual({ js: ".js" });
@@ -489,5 +490,21 @@ describe("bundles", () => {
     expect(await mode("lib/shared/index.mjs")).toBe(0o644);
 
     expect(await mode("lib/shared/heavy-abc123.mjs")).toBe(0o644);
+  });
+});
+
+describe("mod imports", () => {
+  it("keeps a claude-code subpath import external in a built mod", async () => {
+    const root = await project({
+      ...MOD_ONLY,
+      "src/register.ts":
+        "import { test } from \"claude-code/testing\";\nexport function register(): unknown { return test; }\n",
+    });
+
+    const [config] = await pluginConfig({ root, ...TEMPLATE, validate: false });
+
+    await build({ ...config, config: false, logLevel: "silent" });
+
+    await expect(readFile(join(root, "plugin/hooks/register.js"), "utf8")).resolves.toContain("claude-code/testing");
   });
 });
