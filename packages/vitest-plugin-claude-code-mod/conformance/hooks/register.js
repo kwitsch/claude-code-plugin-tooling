@@ -2,6 +2,8 @@ let calls = 0;
 
 const COUNT = { plugin: "vitest-plugin-claude-code-mod", key: "count" };
 
+const CONTROLS = "conformance-controls";
+
 export function register(on, _options) {
   let tab = "one";
 
@@ -114,5 +116,59 @@ export function register(on, _options) {
     const { Text } = $.ui.resolve(e);
 
     return Text({ children: ["\u001b[31mred"] });
+  });
+
+  on("ui.press", async ($, e, next) => {
+    if (e.requestId !== CONTROLS) {
+      return next(e);
+    }
+
+    await $.store.set("seen:press", JSON.stringify(e));
+
+    return next(e);
+  });
+
+  on("ui.input", async ($, e, next) => {
+    if (e.requestId !== CONTROLS) {
+      return next(e);
+    }
+
+    await $.store.set("seen:input", JSON.stringify(e));
+
+    return next({ ...e, value: String(e.value).toUpperCase() });
+  });
+
+  on("ui.select", async ($, e, next) => {
+    if (e.requestId !== CONTROLS) {
+      return next(e);
+    }
+
+    await $.store.set("seen:select", JSON.stringify(e));
+
+    return next({ ...e, value: e.value === "a" ? "b" : e.value });
+  });
+
+  on("ui.render", { component: "Pane", requestId: CONTROLS }, ($, e) => {
+    const { Box, Button, Input, Select } = $.ui.resolve(e);
+
+    return Box({
+      flexDirection: "column",
+      children: [
+        Button({ key: "press-a", label: "A", onPress: () => $.store.set("pressed", "a") }),
+        Button({ key: "press-b", label: "B", onPress: () => $.store.set("pressed", "b") }),
+        Input({
+          key: "name",
+          value: "",
+          onInput: (v) => $.store.set("changed", String(v)),
+          onSubmit: (v) => $.store.set("submitted", String(v)),
+        }),
+        Select({
+          key: "pick",
+          value: "a",
+          options: [{ value: "a", label: "A" }, { value: "b", label: "B" }],
+          onSelect: (v) => $.store.set("picked", String(v)),
+        }),
+      ],
+    });
   });
 }
