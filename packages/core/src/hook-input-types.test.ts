@@ -181,3 +181,26 @@ it("renders the mcp-hook fixture template exactly", () => {
     issues: [],
   });
 });
+
+it("leaves the output unchanged for converter false and the string form", () => {
+  const hooks = { PreToolUse: [{ matcher: "Bash", hooks: [mcp({ a: "${duration_ms}" })] }] };
+
+  const plain = renderHookInputTypes({ hookTypes: "types.ts", hooks });
+
+  expect(renderHookInputTypes({ hookTypes: { file: "types.ts", converter: false }, hooks })).toEqual(plain);
+  expect(plain.source).not.toContain("McpToolHookTypedInputs");
+  expect(plain.source).not.toContain("typedHookInput");
+});
+
+it("renders empty interfaces and an empty kind table for the converter without mcp_tool hooks", () => {
+  const { source, issues } = renderHookInputTypes({ hookTypes: { file: "types.ts", converter: true }, hooks: {} });
+
+  expect(issues).toEqual([]);
+
+  expect(source.startsWith(
+    `${HEADER}\nexport interface McpToolHookInputs {}\nexport interface McpToolHookTypedInputs {}\ntype HookInputKind = `,
+  )).toBe(true);
+
+  expect(source).toContain("= {};\nfunction convertHookInput(");
+  expect(source).toContain("export function typedHookInput<");
+});
