@@ -50,8 +50,28 @@ const DEFAULT_ON: Readonly<Record<ModRule, boolean>> = {
   timers: false,
 };
 
-// WARNING: oxc-parser segfaults on long flat binary chains (`1+1+...` between 100000 and 140000 chars, `"a"+` around 50000 terms); for those 65536 keeps >= 1.5x margin, so do not raise it. Deeply nested sources (thousands of nested brackets) also crash the parser and are not covered by this guard.
+// WARNING: oxc-parser segfaults on long flat binary chains (`1+1+...` between 100000 and 140000 chars, `"a"+` around 50000 terms), where 65536 keeps >= 1.5x margin, and on deep bracket nesting (`()=>{return ` and `function f(){` between 300 and 384 levels with a 1 MB stack, between 2000 and 3000 with 8 MB), where 128 keeps >= 2.3x margin for those two shapes down to a 1 MB stack and real mods peak at 12; the bracket count can miss nesting and overstate it (brackets in strings count), and non-bracket nesting is not covered; do not raise either limit.
 const MAX_SOURCE_LENGTH = 65_536;
+
+const MAX_NESTING_DEPTH = 128;
+
+const nestsTooDeep = (code: string): boolean => {
+  let depth = 0;
+
+  for (const char of code) {
+    if (char === "(" || char === "[" || char === "{") {
+      depth += 1;
+
+      if (depth > MAX_NESTING_DEPTH) {
+        return true;
+      }
+    } else if ((char === ")" || char === "]" || char === "}") && depth > 0) {
+      depth -= 1;
+    }
+  }
+
+  return false;
+};
 
 const WATCHED: ReadonlyMap<string, "globals" | "timers"> = new Map<string, "globals" | "timers">([
   ["process", "globals"],
@@ -273,6 +293,15 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
   if (code.length > MAX_SOURCE_LENGTH) {
     messages.set(
       `source is longer than ${MAX_SOURCE_LENGTH} UTF-16 code units and is not parsed; split the mod into modules`,
+      { rule: "syntax", line: undefined },
+    );
+
+    return result();
+  }
+
+  if (nestsTooDeep(code)) {
+    messages.set(
+      `source nests brackets deeper than ${MAX_NESTING_DEPTH} levels and is not parsed; flatten the nesting`,
       { rule: "syntax", line: undefined },
     );
 

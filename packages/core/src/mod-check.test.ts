@@ -26,6 +26,18 @@ const OVERSIZED_MESSAGE = "source is longer than 65536 UTF-16 code units and is 
 const oversizedSource = (): string =>
   `export const s = ${Array.from({ length: 100_000 }, () => "\"a\"").join(" + ")};\n${REGISTER}`;
 
+const NESTED_MESSAGE = "source nests brackets deeper than 128 levels and is not parsed; flatten the nesting";
+
+const nested = (prefix: string, open: string, close: string, depth: number): string =>
+  `${prefix}${open.repeat(depth)}${close.repeat(depth)};\n${REGISTER}`;
+
+const shapes: Array<[string, string, string, string]> = [
+  ["calls", "export const s = ", "f(", ")"],
+  ["arrays", "export const s = ", "[", "]"],
+  ["arrows", "export const s = ", "()=>{return ", "}"],
+  ["functions", "", "function f(){", "}"],
+];
+
 describe("checkMod", () => {
   it.each([
     ["a node:* static import", "import { readFileSync } from \"node:fs\";\nexport { readFileSync };\n", "node:fs"],
@@ -95,6 +107,24 @@ describe("checkMod", () => {
     expect(checkMod(oversizedSource(), FILE, { rules: { ...SANDBOX, syntax: false } })).toEqual({
       issues: [issue("syntax", OVERSIZED_MESSAGE)],
     });
+  });
+
+  it.each(shapes)(
+    "reports a source nested deeper than the limit (%s) without parsing it",
+    (_name, prefix, open, close) => {
+      expect(checkMod(nested(prefix, open, close, 129), FILE, { rules: SANDBOX })).toEqual({
+        issues: [issue("syntax", NESTED_MESSAGE)],
+      });
+    },
+  );
+
+  it.each(shapes)("still parses a source nested exactly at the limit (%s)", (_name, prefix, open, close) => {
+    expect(checkMod(nested(prefix, open, close, 128), FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it("reports a too deeply nested source even when the syntax rule is off", () => {
+    expect(checkMod(nested("export const s = ", "f(", ")", 129), FILE, { rules: { ...SANDBOX, syntax: false } }))
+      .toEqual({ issues: [issue("syntax", NESTED_MESSAGE)] });
   });
 
   it("checks imports of TypeScript source", () => {
@@ -352,8 +382,8 @@ describe("checkMod", () => {
     },
   );
 
-  it("returns a result for a deeply nested destructuring pattern with the globals rule on", () => {
-    const code = `${REGISTER}export const ${"{a:".repeat(3000)}x${"}".repeat(3000)} = {};\n`;
+  it("returns a result for a destructuring pattern at the nesting limit with the globals rule on", () => {
+    const code = `${REGISTER}export const ${"{a:".repeat(128)}x${"}".repeat(128)} = {};\n`;
 
     expect(checkMod(code, FILE, { rules: { globals: true } })).toEqual({ issues: [] });
   });
