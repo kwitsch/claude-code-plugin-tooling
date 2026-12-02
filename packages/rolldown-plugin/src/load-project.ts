@@ -145,7 +145,8 @@ async function checkHookTypes(
   issues: Array<Issue>,
 ) {
   const dir = dirname(templatePath);
-  const rel = relative(dir, resolve(dir, hookTypes));
+  const target = resolve(dir, hookTypes);
+  const rel = relative(dir, target);
 
   if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
     issues.push({
@@ -162,7 +163,7 @@ async function checkHookTypes(
   let text: string;
 
   try {
-    text = await readFile(resolve(dirname(templatePath), hookTypes), "utf8");
+    text = await readFile(target, "utf8");
   } catch (error) {
     if (!isErrno(error, "ENOENT")) {
       throw error;
