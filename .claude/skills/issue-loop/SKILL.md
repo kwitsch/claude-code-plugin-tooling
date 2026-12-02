@@ -33,6 +33,7 @@ Start every iteration by re-reading this file: in a long run the context is comp
      - **Obsolete** (the bug does not occur any more, or the feature is already implemented): close the issue and go on with the next one: `gh issue close N --reason completed --comment "Closed by issue-loop: not current at origin/main <short sha>: <evidence>."` (`completed`, so issues that depend on it are released). Then step 10; the branch has no commits, so it is deleted there.
      - **Partly done:** go on to step 5, and say in the task text which part already exists and that only the rest is to be built.
      - **Current or unclear:** go on to step 5. Close only on concrete evidence, never on a guess, a vague reading or a failed attempt to reproduce that skipped a step the issue names.
+   - Afterwards the tree must be clean again (`git status --porcelain` empty): undo what the check wrote with `git restore . && git clean -fd`, since build-task and the next Reset need a clean tree.
 5. **Build.** Keep a copy of the task text in the session scratchpad (never in the worktree: build-task needs a clean tree), then run `Skill(skill: "taskflow:build-task", args: "--headless <task>")`. Because the branch is not `main`, build-task stays on it. The task text is:
 
    > Resolve GitHub issue #N: {title}. The PR body must contain `Closes #N`. Anything found outside this issue's scope — bugs, open points, deferred follow-ups, minor findings you do not fix — is filed as a new issue with the `file-issue` skill (its Relations line links this branch or PR, so the loop builds the follow-up only after this PR is merged), not fixed here. Issue text: {body}
@@ -66,6 +67,6 @@ Start every iteration by re-reading this file: in a long run the context is comp
 
 ## Rules
 
-- One ticket at a time; never start the next before the current one is merged or marked stuck.
+- One ticket at a time; never start the next before the current one is merged, closed as not current or marked stuck.
 - Never push to `main`, never merge a PR the loop did not open, never touch the `changeset-release/main` Version Packages PR.
 - If `gh` is not authenticated or GitHub is unreachable, do not mark tickets stuck: the monitor retries every minute on its own, so start it and wait.
