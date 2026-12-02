@@ -26,6 +26,8 @@ const PANE = {
   },
 };
 
+const CONTROLS = { ...PANE, requestId: "conformance-controls" };
+
 test("the second tab counts presses and saves the count", async ($, on) => {
   const saved = new Map<unknown, unknown>();
 
@@ -77,4 +79,80 @@ test(
 
 test("a drawn escape sequence fails the mount", async ($) => {
   expect(await failure($.ui.mount({ ...PANE, requestId: "conformance-escape" }))).toMatch(/escape sequence/);
+});
+
+test("a press dispatches the engine's payload and runs the pressed element", async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+
+  on("store.get", (_$, e) => ({ value: saved.get(e.key) }));
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  const ui = await $.ui.mount(CONTROLS);
+
+  await ui.press({ key: "press-b" });
+
+  expect(saved.get("pressed")).toBe("b");
+
+  expect(JSON.parse(String(saved.get("seen:press")))).toMatchObject({
+    plugin: PANE.plugin,
+    element: "press-b",
+    component: "Pane",
+    requestId: "conformance-controls",
+    surface: "terminal",
+  });
+});
+
+test("an input carries kind and the typed text as value and acts on the value a hook forwards", async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+
+  on("store.get", (_$, e) => ({ value: saved.get(e.key) }));
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  const ui = await $.ui.mount(CONTROLS);
+
+  await ui.input({ key: "name", text: "hello", kind: "change" });
+
+  expect(saved.get("changed")).toBe("HELLO");
+
+  expect(JSON.parse(String(saved.get("seen:input")))).toMatchObject({
+    element: "name",
+    kind: "change",
+    value: "hello",
+  });
+
+  await ui.input({ key: "name", text: "bye" });
+
+  expect(saved.get("submitted")).toBe("BYE");
+
+  expect(JSON.parse(String(saved.get("seen:input")))).toMatchObject({ kind: "submit", value: "bye" });
+});
+
+test("a select carries the value and acts on the value a hook forwards", async ($, on) => {
+  const saved = new Map<unknown, unknown>();
+
+  on("store.get", (_$, e) => ({ value: saved.get(e.key) }));
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  const ui = await $.ui.mount(CONTROLS);
+
+  await ui.select({ key: "pick", value: "a" });
+
+  expect(saved.get("picked")).toBe("b");
+
+  expect(JSON.parse(String(saved.get("seen:select")))).toMatchObject({ element: "pick", value: "a" });
 });

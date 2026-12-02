@@ -111,7 +111,7 @@ export type TestApi = {
   ui: {
     /** Draws a render site through the ui.render chain. */
     mount: (e: Data) => Promise<Mounted>;
-    /** Presses the drawn Button `key` of a mounted site of `plugin`. */
+    /** Presses the drawn Button `key` of a mounted site of `plugin`; dispatches `{ plugin, element, component, requestId, surface }` (no `key`). */
     press: (target: { plugin: string; requestId?: string; key: string }) => Promise<unknown>;
   } & Record<string, Fire>;
   /** Turns. */
@@ -160,11 +160,11 @@ export interface Mounted {
   find(q: Query): Promise<FoundElement | undefined>;
   /** Every drawn element matching `q`. */
   findAll(q: Query): Promise<Array<FoundElement>>;
-  /** Presses the drawn Button `key`. */
+  /** Presses the drawn Button `key`; dispatches the engine's payload and runs that Button (an `element` a hook rewrites is ignored). */
   press(t: { key: string }): Promise<unknown>;
-  /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit). */
+  /** Types `text` into the drawn Input `key` (`kind: "change"` for onInput, else onSubmit); acts on the `value` the hooks forward, else `text`. */
   input(t: { key: string; text: string; kind?: string }): Promise<unknown>;
-  /** Selects `value` in the drawn Select `key`. */
+  /** Selects `value` in the drawn Select `key`; acts on the `value` the hooks forward, else `value`. */
   select(t: { key: string; value: unknown }): Promise<unknown>;
   /** Unmounts the site after its last draw. */
   unmount(): Promise<void>;
@@ -623,6 +623,9 @@ const inputOf = (event: string, args: Array<unknown>) => {
 };
 
 let loads = 0;
+
+const forwarded = (f: Data | undefined, fallback: unknown): unknown =>
+  f !== undefined && f !== null && "value" in f ? f["value"] : fallback;
 
 class Engine {
   cfg: EngineConfig;
@@ -1232,8 +1235,13 @@ class Engine {
       return nodes(site.tree);
     };
 
-    const drive = (event: string, type: string, key: string, act: (n: UiElement) => unknown) =>
-      this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site);
+    const drive = (
+      event: string,
+      type: string,
+      key: string,
+      act: (n: UiElement, e: Data) => unknown,
+      extra?: Data,
+    ) => this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site, extra);
 
     return {
       surface,
@@ -1250,9 +1258,11 @@ class Engine {
           "ui.input",
           "Input",
           key,
-          (n) => (kind === "change" ? handle(n, "onInput", text) : handle(n, "onSubmit", text)),
+          (n, f) => handle(n, kind === "change" ? "onInput" : "onSubmit", forwarded(f, text)),
+          { kind: kind ?? "submit", value: text },
         ),
-      select: ({ key, value }) => drive("ui.select", "Select", key, (n) => handle(n, "onSelect", value)),
+      select: ({ key, value }) =>
+        drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", forwarded(f, value)), { value }),
       unmount: async () => {
         await site.drawing;
 
@@ -1267,8 +1277,9 @@ class Engine {
     event: string,
     target: { plugin: unknown; requestId?: unknown; key: string },
     type: string,
-    act: (n: UiElement) => unknown,
+    act: (n: UiElement, e: Data) => unknown,
     site?: Site,
+    extra: Data = {},
   ) {
     const sites = site
       ? [site]
@@ -1292,9 +1303,16 @@ class Engine {
       );
     }
 
-    const e = { plugin: target.plugin, requestId: target.requestId ?? found[0].s.e.requestId, key: target.key };
+    const e = {
+      plugin: target.plugin,
+      element: target.key,
+      component: found[0].s.e.component,
+      requestId: target.requestId ?? found[0].s.e.requestId,
+      surface: found[0].s.e.surface,
+      ...extra,
+    };
 
-    const r = await this.dispatch(event, e, { origin: ENGINE, bottom: () => act(found[0].n) });
+    const r = await this.dispatch(event, e, { origin: ENGINE, bottom: (fwd) => act(found[0].n, fwd) });
 
     await Promise.all(sites.map((s) => s.drawing));
 
