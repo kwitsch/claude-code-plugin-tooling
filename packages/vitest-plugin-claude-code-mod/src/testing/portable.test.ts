@@ -140,6 +140,28 @@ describe("portableExpect", () => {
 
     expect(warn).toHaveBeenCalledTimes(2);
   });
+
+  it("reports an inline snapshot matcher at the user line and still matches", () => {
+    const { warn, check } = setup();
+
+    check({ a: 1 }).toMatchInlineSnapshot(`
+      {
+        "a": 1,
+      }
+    `);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/portable\.test\.ts:\d+: portable: toMatchInlineSnapshot\(\)/);
+  });
+
+  it("throws at the property access for an inline snapshot matcher under error mode", () => {
+    const { warn, check } = setup("error");
+
+    expect(() => check({ a: 1 }).toMatchInlineSnapshot()).toThrow(
+      /portable\.test\.ts:\d+: portable: toMatchInlineSnapshot\(\)/,
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 interface PortableRun {
@@ -266,6 +288,56 @@ describe("portable mode in a real Vitest run", () => {
 
     expect(run?.state).toBe("passed");
     expect(run?.output).toBe("");
+  });
+});
+
+const INLINE_CALL = "  expect({ a: 1 }).toMatchInlineSnapshot();";
+
+const INLINE_SOURCE: ReadonlyArray<string> = [
+  "import { expect, test } from \"claude-code/testing\";",
+  "",
+  "test(\"inline\", () => {",
+  INLINE_CALL,
+  "});",
+  "",
+  "test(\"throws\", () => {",
+  "  expect(() => {",
+  "    throw new Error(\"boom\");",
+  "  }).toThrowErrorMatchingInlineSnapshot();",
+  "});",
+  "",
+  "test(\"file snapshot\", () => {",
+  "  expect({ b: 2 }).toMatchSnapshot();",
+  "});",
+  "",
+];
+
+describe("portable mode inline snapshots in a real Vitest run", () => {
+  let run: PortableRun | undefined;
+
+  beforeAll(async () => {
+    run = await runPortable({ portable: true }, INLINE_SOURCE, true);
+  }, 120_000);
+
+  it("passes all three tests", () => {
+    expect(run?.states).toEqual(["passed", "passed", "passed"]);
+  });
+
+  it("writes both inline snapshots into the test file", () => {
+    expect(run?.file).toMatch(/toMatchInlineSnapshot\(`[\s\S]*"a": 1[\s\S]*`\)/);
+    expect(run?.file).toMatch(/toThrowErrorMatchingInlineSnapshot\(`[\s\S]*boom[\s\S]*`\)/);
+  });
+
+  it("writes the file snapshot into the snap file", () => {
+    expect(run?.snapshotFile).toContain("\"b\": 2");
+  });
+
+  it("reports the inline matchers with the test file location", () => {
+    const line = INLINE_SOURCE.indexOf(INLINE_CALL) + 1;
+
+    expect(run?.output).toContain("toMatchInlineSnapshot()");
+    expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${line}: portable: toMatchInlineSnapshot\(\)`));
+    expect(run?.output).toMatch(/mod\.test\.js:\d+: portable: toThrowErrorMatchingInlineSnapshot\(\)/);
   });
 });
 
