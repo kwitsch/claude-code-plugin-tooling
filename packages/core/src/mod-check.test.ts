@@ -306,6 +306,14 @@ describe("checkMod", () => {
     expect(checkMod(code, FILE)).toEqual({ issues: [] });
   });
 
+  it("reports a global used on several lines once, at its first line", () => {
+    const code = `export const a = 1;\nexport const b = process.env.B;\nexport const c = process.env.C;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: { globals: true } })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 2)],
+    });
+  });
+
   it.each(["globals", "timers"] as const)(
     "returns a result for a very long string concatenation with the %s rule on",
     (rule) => {
