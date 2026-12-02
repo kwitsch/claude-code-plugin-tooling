@@ -688,3 +688,70 @@ test("the top-level $.ui.press dispatches the engine's payload and ignores an el
     surface: "terminal",
   });
 });
+
+test("a test-level stub for ui.press, ui.input and ui.select fires on the mounted handle's controls", {
+  plugins: [{
+    name: "stubbed",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "stubbed" }, ($, e) => {
+        const { Box, Button, Input, Select } = $.ui.resolve(e);
+
+        return Box({
+          children: [
+            Button({ key: "go", label: "Go", onPress: () => $.store.set("pressed", "go") }),
+            Input({ key: "name", value: "", onSubmit: (v: unknown) => $.store.set("submitted", String(v)) }),
+            Select({
+              key: "pick",
+              value: "a",
+              options: [{ value: "a", label: "A" }],
+              onSelect: (v: unknown) => $.store.set("picked", String(v)),
+            }),
+          ],
+        });
+      });
+    },
+  }],
+}, async ($, on) => {
+  const log: Array<string> = [];
+  const saved = new Map<unknown, unknown>();
+
+  on("store.set", (_$, e) => {
+    saved.set(e.key, e.value);
+
+    return { value: undefined };
+  });
+
+  on("ui.press", (_$, e, next) => {
+    log.push("ui.press");
+
+    return next(e);
+  });
+
+  on("ui.input", (_$, e, next) => {
+    log.push("ui.input");
+
+    return next(e);
+  });
+
+  on("ui.select", (_$, e, next) => {
+    log.push("ui.select");
+
+    return next(e);
+  });
+
+  const ui = await $.ui.mount({ plugin: "stubbed", surface: "terminal", component: "Pane", requestId: "stubbed" });
+
+  await ui.press({ key: "go" });
+
+  await ui.input({ key: "name", text: "hi" });
+
+  await ui.select({ key: "pick", value: "a" });
+
+  expect(log).toEqual(["ui.press", "ui.input", "ui.select"]);
+
+  expect(saved.get("pressed")).toBe("go");
+
+  expect(saved.get("submitted")).toBe("hi");
+
+  expect(saved.get("picked")).toBe("a");
+});
