@@ -8,6 +8,7 @@ const TS_FILE = "hooks/register.ts";
 const REGISTER = "export function register() {}\n";
 const NO_REGISTER = "no export named register (export function register(on, options) {...})";
 const SANDBOX = { globals: true, timers: true } as const;
+const TS_RULES = { fileName: false, ...SANDBOX } as const;
 
 const issue = (rule: ModRule, message: string, line?: number, file: string = FILE) => {
   const base = { severity: "error", code: "mod-invalid", file, message, rule };
@@ -236,6 +237,12 @@ describe("checkMod", () => {
     });
   });
 
+  it("does not flag an export clause naming a later local declaration", () => {
+    const code = `export { fetch };\nconst fetch = () => 1;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
   it("does not flag a use before a later declaration of the same name", () => {
     const code = `export const early = () => process;\nconst process = 1;\n${REGISTER}`;
 
@@ -270,6 +277,169 @@ describe("checkMod", () => {
     const code = `declare const deps: any;\n${declaration}\nexport const a = ${name};\n${REGISTER}`;
 
     expect(checkMod(code, TS_FILE, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
+  });
+
+  it("does not let a binding in one function hide a global use in another", () => {
+    const code =
+      `const a = () => {\n  const fetch = 1;\n  return fetch;\n};\nexport const b = () => fetch("x");\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 5)],
+    });
+  });
+
+  it.each([
+    ["a block binding", "{ const fetch = 1; }\nexport const a = fetch(\"x\");\n", "fetch", 2],
+    ["a catch parameter", "try {} catch (process) {}\nexport const a = process.env;\n", "process", 2],
+    ["a for loop binding", "for (const Buffer of []) {}\nexport const a = Buffer.from(\"x\");\n", "Buffer", 2],
+    ["a class expression name", "export const K = class fetch {};\nexport const a = fetch;\n", "fetch", 2],
+    ["a let in a nested block", "export function f() {\n  { let process = 1; }\n  return process;\n}\n", "process", 3],
+  ])("does not let %s hide a use outside its scope", (_name, code, name, line) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage(name), line)],
+    });
+  });
+
+  it.each([
+    ["a var in a nested block", "export function f() {\n  { var process = 1; }\n  return process;\n}\n"],
+    ["a var in a for loop", "export function f() {\n  for (var Buffer = 1;;) { break; }\n  return Buffer;\n}\n"],
+    ["a function declaration used before it", "export const a = fetch;\nfunction fetch() {}\n"],
+    ["a parameter used in a nested arrow", "export const f = (require) => () => require(\"x\");\n"],
+    ["a function expression name inside its body", "export const f = function fetch() { return fetch; };\n"],
+  ])("resolves %s as a binding", (_name, code) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it.each([
+    ["export const a = process;\nconst process = 1;\n", 1],
+    ["export function f() {\n  process;\n  const process = 1;\n}\n", 2],
+  ])("treats a use before a declaration in the same block as a global use", (code, line) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), line)],
+    });
+  });
+
+  it("scopes a function expression name to its own body", () => {
+    const code = `export const f = function fetch() { return fetch; };\nexport const g = fetch;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 2)],
+    });
+  });
+
+  it("still reports a default parameter value that a body binding would shadow", () => {
+    const code = `export const f = (x = fetch) => {\n  const fetch = 1;\n  return x + fetch;\n};\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 1)],
+    });
+  });
+
+  it.each([
+    ["fetch", "export const a = globalThis.fetch(\"x\");\n", FILE, "fetch"],
+    ["a computed process", "export const a = globalThis[\"process\"];\n", FILE, "process"],
+    ["an optional-chain Buffer", "export const a = globalThis?.Buffer;\n", FILE, "Buffer"],
+    ["require", "export const a = globalThis.require(\"x\");\n", FILE, "require"],
+    ["fetch through as", "export const a = (globalThis as object).fetch;\n", TS_FILE, "fetch"],
+    ["fetch through a non-null assertion", "export const a = globalThis!.fetch;\n", TS_FILE, "fetch"],
+  ])("flags globalThis.%s", (_name, use, file, name) => {
+    expect(checkMod(`export const x = 1;\n${use}${REGISTER}`, file, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage(name), 2, file)],
+    });
+  });
+
+  it("flags globalThis.setTimeout with the timers rule", () => {
+    const code = `export const x = 1;\nglobalThis.setTimeout(() => {}, 0);\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: { timers: true } })).toEqual({
+      issues: [issue("timers", timerMessage("setTimeout"), 2)],
+    });
+  });
+
+  it.each([
+    ["globalThis.name", "export const a = globalThis.name;\n"],
+    ["a computed other name", "export const a = globalThis[\"other\"];\n"],
+    ["a shadowing const", "const globalThis = {};\nexport const a = globalThis.fetch;\n"],
+    ["a shadowing parameter", "export const f = (globalThis) => globalThis.fetch;\n"],
+  ])("does not flag %s", (_name, code) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it("reports globalThis.process and process once, at the first line", () => {
+    const code = `export const a = 1;\nexport const b = globalThis.process;\nexport const c = process;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 2)],
+    });
+  });
+
+  it("flags import x = require() as a use of the global require", () => {
+    const code = `export const a = 1;\nimport x = require("y");\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("require"), 2, TS_FILE)],
+    });
+  });
+
+  it("does not flag a type-only import = require", () => {
+    expect(checkMod(`import type x = require("y");\n${REGISTER}`, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [],
+    });
+  });
+
+  it("flags a watched global in a namespace body", () => {
+    const code = `namespace N {\n  export const x = process.env;\n}\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 2, TS_FILE)],
+    });
+  });
+
+  it("does not let a namespace binding leak out", () => {
+    const code = `namespace N {\n  const fetch = 1;\n}\nexport const a = fetch("x");\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 4, TS_FILE)],
+    });
+  });
+
+  it.each([
+    ["a binding inside the namespace body", "namespace N {\n  const fetch = 1;\n  export const x = fetch;\n}\n"],
+    ["a declare namespace", "declare namespace N {\n  class C extends Buffer {}\n}\n"],
+    ["a declare enum", "declare enum E {\n  A = fetch.length,\n}\n"],
+    ["an enum member named like a watched global", "enum E {\n  fetch = 1,\n  process,\n}\n"],
+    ["an enum member reference inside the enum", "enum E {\n  fetch = 1,\n  B = fetch,\n}\n"],
+  ])("accepts %s", (_name, code) => {
+    expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
+  });
+
+  it.each([
+    ["a type-only namespace", "namespace process { export type T = 1 }\nprocess.env;\n", 1],
+    ["a qualified namespace id", "namespace A.process { export const x = 1 }\nprocess.env;\n", 1],
+    ["a value namespace", "namespace fetch { export const x = 1 }\nfetch.x;\n", 0],
+    ["a later const in an instance field", "class A { p = fetch; }\nconst fetch = 1;\n", 0],
+    ["a later const in a static field", "class A { static p = fetch; }\nconst fetch = 1;\n", 1],
+  ])("resolves %s", (_name, code, count) => {
+    const found = checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES }).issues.filter((i) => i.rule === "globals");
+
+    expect(found).toHaveLength(count);
+  });
+
+  it("flags a watched global in an enum member initializer", () => {
+    const code = `enum E {\n  A = fetch.length,\n}\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 2, TS_FILE)],
+    });
+  });
+
+  it.each([
+    ["const a = 1;\nexport = process.env;\n", 2],
+    ["const p = { env: 1 };\nexport = process;\n", 2],
+  ])("flags a watched global in an export = expression", (code, line) => {
+    const found = checkMod(code, TS_FILE, { rules: TS_RULES }).issues.find((candidate) => candidate.rule === "globals");
+
+    expect(found).toEqual(issue("globals", globalMessage("process"), line, TS_FILE));
   });
 
   it("switches rules off", () => {
