@@ -108,16 +108,6 @@ const NON_REFERENCE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
 
 const AMBIENT: ReadonlySet<string> = new Set(["VariableDeclaration", "ClassDeclaration", "FunctionDeclaration"]);
 
-const BINDING_ROOTS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
-  ["VariableDeclarator", ["id"]],
-  ["FunctionDeclaration", ["id", "params"]],
-  ["FunctionExpression", ["id", "params"]],
-  ["ArrowFunctionExpression", ["params"]],
-  ["ClassDeclaration", ["id"]],
-  ["ClassExpression", ["id"]],
-  ["CatchClause", ["param"]],
-]);
-
 /** A relative import specifier: starts with "./" or "../". */
 export const isRelativeSpecifier: (id: string) => boolean = (id) => id.startsWith("./") || id.startsWith("../");
 
@@ -126,7 +116,9 @@ const isNode = (value: unknown): value is AstNode =>
 
 const isSkipped = (node: AstNode): boolean =>
   (node.type.startsWith("TS") && !RUNTIME_TS.has(node.type))
-  || (node.type === "ExportNamedDeclaration" && (isNode(node["source"]) || node["exportKind"] === "type"));
+  || (node.type === "ExportNamedDeclaration" && (isNode(node["source"]) || node["exportKind"] === "type"))
+  || (AMBIENT.has(node.type) && node["declare"] === true)
+  || node.type === "ImportDeclaration";
 
 const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
   (visitorKeys[node.type] ?? []).flatMap((key) => {
@@ -138,37 +130,6 @@ const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
 
 const isReference = (parent: AstNode, key: string): boolean =>
   parent["computed"] === true || !(NON_REFERENCE.get(parent.type)?.includes(key) ?? false);
-
-const collectReferences = (root: AstNode, found: Array<AstNode>): void => {
-  const stack: Array<readonly [AstNode, boolean]> = [[root, false]];
-
-  for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
-    const [node, isHit] = entry;
-
-    if (isHit) {
-      found.push(node);
-    }
-
-    const children = childrenOf(node);
-
-    for (let i = children.length - 1; i >= 0; i--) {
-      const pair = children[i];
-
-      if (pair !== undefined && !isSkipped(pair[1])) {
-        const [key, child] = pair;
-        const name = child["name"];
-
-        stack.push([
-          child,
-          child.type === "Identifier"
-          && typeof name === "string"
-          && WATCHED.has(name)
-          && isReference(node, key),
-        ]);
-      }
-    }
-  }
-};
 
 const collectBindingNames = (root: AstNode, names: Set<string>): void => {
   const stack: Array<AstNode> = [root];
@@ -191,28 +152,175 @@ const collectBindingNames = (root: AstNode, names: Set<string>): void => {
   }
 };
 
-const collectDeclarations = (root: AstNode, names: Set<string>): void => {
-  const stack: Array<AstNode> = [root];
+interface Scope {
+  readonly parent: Scope | undefined;
+  readonly isFunction: boolean;
+  readonly names: Map<string, number>;
+}
 
-  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-    if (AMBIENT.has(node.type) && node["declare"] === true) {
-      continue;
-    }
+interface Use {
+  readonly node: AstNode;
+  readonly name: string;
+  readonly via: string;
+  readonly scope: Scope;
+}
 
-    const roots = BINDING_ROOTS.get(node.type) ?? [];
+const FUNCTION_NODES: ReadonlySet<string> = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+]);
 
-    for (const [key, child] of childrenOf(node)) {
-      if (isSkipped(child)) {
-        continue;
-      }
+const FUNCTION_SCOPES: ReadonlySet<string> = new Set([...FUNCTION_NODES, "StaticBlock"]);
 
-      if (roots.includes(key)) {
-        collectBindingNames(child, names);
-      }
+const BLOCK_SCOPES: ReadonlySet<string> = new Set([
+  "BlockStatement",
+  "CatchClause",
+  "ForStatement",
+  "ForInStatement",
+  "ForOfStatement",
+  "SwitchStatement",
+  "ClassExpression",
+]);
 
-      stack.push(child);
+const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
+
+const newScope = (parent: Scope | undefined, isFunction: boolean): Scope => ({
+  parent,
+  isFunction,
+  names: new Map(),
+});
+
+const bind = (scope: Scope, name: string, from: number): void => {
+  scope.names.set(name, Math.min(scope.names.get(name) ?? from, from));
+};
+
+const bindPattern = (pattern: unknown, scope: Scope, from: number): void => {
+  if (isNode(pattern)) {
+    const names = new Set<string>();
+
+    collectBindingNames(pattern, names);
+
+    for (const name of names) {
+      bind(scope, name, from);
     }
   }
+};
+
+const varScope = (scope: Scope): Scope => {
+  let current = scope;
+
+  while (!current.isFunction && current.parent !== undefined) {
+    current = current.parent;
+  }
+
+  return current;
+};
+
+const isBound = (scope: Scope, name: string, at: number): boolean => {
+  let crossed = false;
+
+  for (let current: Scope | undefined = scope; current !== undefined; current = current.parent) {
+    const from = current.names.get(name);
+
+    if (from !== undefined && (crossed || at >= from)) {
+      return true;
+    }
+
+    crossed ||= current.isFunction;
+  }
+
+  return false;
+};
+
+const enter = (node: AstNode, scope: Scope): Scope => {
+  if (node.type === "VariableDeclaration") {
+    const isVar = node["kind"] === "var";
+
+    for (const declarator of listOf(node["declarations"])) {
+      if (isNode(declarator)) {
+        bindPattern(declarator["id"], isVar ? varScope(scope) : scope, isVar ? 0 : declarator.start);
+      }
+    }
+
+    return scope;
+  }
+
+  if (node.type === "ClassDeclaration") {
+    bindPattern(node["id"], scope, node.start);
+
+    return scope;
+  }
+
+  if (FUNCTION_SCOPES.has(node.type) || BLOCK_SCOPES.has(node.type)) {
+    const inner = newScope(scope, FUNCTION_SCOPES.has(node.type));
+
+    if (node.type === "FunctionDeclaration") {
+      bindPattern(node["id"], scope, 0);
+    }
+
+    if (node.type === "FunctionExpression" || node.type === "ClassExpression") {
+      bindPattern(node["id"], inner, 0);
+    }
+
+    if (FUNCTION_NODES.has(node.type)) {
+      for (const param of listOf(node["params"])) {
+        bindPattern(param, inner, 0);
+      }
+    }
+
+    if (node.type === "CatchClause") {
+      bindPattern(node["param"], inner, 0);
+    }
+
+    return inner;
+  }
+
+  return scope;
+};
+
+const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<Use> => {
+  const root = newScope(undefined, true);
+
+  for (const name of imported) {
+    bind(root, name, 0);
+  }
+
+  const uses: Array<Use> = [];
+  const stack: Array<readonly [AstNode, Scope, boolean]> = [[program, root, false]];
+
+  for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
+    const [node, scope, isHit] = entry;
+
+    if (isHit) {
+      const name = String(node["name"]);
+
+      uses.push({ node, name, via: name, scope });
+    }
+
+    const inner = enter(node, scope);
+    const children = childrenOf(node);
+
+    for (let i = children.length - 1; i >= 0; i--) {
+      const pair = children[i];
+
+      if (pair !== undefined && !isSkipped(pair[1])) {
+        const [key, child] = pair;
+        const name = child["name"];
+
+        stack.push([
+          child,
+          inner,
+          child.type === "Identifier"
+          && typeof name === "string"
+          && WATCHED.has(name)
+          && isReference(node, key),
+        ]);
+      }
+    }
+  }
+
+  return uses;
 };
 
 const sandboxMessage = (rule: "globals" | "timers", name: string): string =>
@@ -368,24 +476,15 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
   }
 
   if ((isOn("globals") || isOn("timers")) && isNode(parserResult.program)) {
-    const found: Array<AstNode> = [];
-
-    const declared = new Set(
-      staticImports.flatMap((staticImport) =>
-        staticImport.entries.filter((entry) => !entry.isType).map((entry) => entry.localName.value)
-      ),
+    const imported = staticImports.flatMap((staticImport) =>
+      staticImport.entries.filter((entry) => !entry.isType).map((entry) => entry.localName.value)
     );
 
-    collectReferences(parserResult.program, found);
+    for (const use of collectUses(parserResult.program, imported)) {
+      const rule = WATCHED.get(use.name);
 
-    collectDeclarations(parserResult.program, declared);
-
-    for (const node of found) {
-      const name = String(node["name"]);
-      const rule = WATCHED.get(name);
-
-      if (rule !== undefined && !declared.has(name)) {
-        add(rule, sandboxMessage(rule, name), node.start);
+      if (rule !== undefined && !isBound(use.scope, use.via, use.node.start)) {
+        add(rule, sandboxMessage(rule, use.name), use.node.start);
       }
     }
   }

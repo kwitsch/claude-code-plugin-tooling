@@ -272,6 +272,62 @@ describe("checkMod", () => {
     expect(checkMod(code, TS_FILE, { rules: { fileName: false, ...SANDBOX } })).toEqual({ issues: [] });
   });
 
+  it("does not let a binding in one function hide a global use in another", () => {
+    const code =
+      `const a = () => {\n  const fetch = 1;\n  return fetch;\n};\nexport const b = () => fetch("x");\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 5)],
+    });
+  });
+
+  it.each([
+    ["a block binding", "{ const fetch = 1; }\nexport const a = fetch(\"x\");\n", "fetch", 2],
+    ["a catch parameter", "try {} catch (process) {}\nexport const a = process.env;\n", "process", 2],
+    ["a for loop binding", "for (const Buffer of []) {}\nexport const a = Buffer.from(\"x\");\n", "Buffer", 2],
+    ["a class expression name", "export const K = class fetch {};\nexport const a = fetch;\n", "fetch", 2],
+    ["a let in a nested block", "export function f() {\n  { let process = 1; }\n  return process;\n}\n", "process", 3],
+  ])("does not let %s hide a use outside its scope", (_name, code, name, line) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage(name), line)],
+    });
+  });
+
+  it.each([
+    ["a var in a nested block", "export function f() {\n  { var process = 1; }\n  return process;\n}\n"],
+    ["a var in a for loop", "export function f() {\n  for (var Buffer = 1;;) { break; }\n  return Buffer;\n}\n"],
+    ["a function declaration used before it", "export const a = fetch;\nfunction fetch() {}\n"],
+    ["a parameter used in a nested arrow", "export const f = (require) => () => require(\"x\");\n"],
+    ["a function expression name inside its body", "export const f = function fetch() { return fetch; };\n"],
+  ])("resolves %s as a binding", (_name, code) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it.each([
+    ["export const a = process;\nconst process = 1;\n", 1],
+    ["export function f() {\n  process;\n  const process = 1;\n}\n", 2],
+  ])("treats a use before a declaration in the same block as a global use", (code, line) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), line)],
+    });
+  });
+
+  it("scopes a function expression name to its own body", () => {
+    const code = `export const f = function fetch() { return fetch; };\nexport const g = fetch;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 2)],
+    });
+  });
+
+  it("still reports a default parameter value that a body binding would shadow", () => {
+    const code = `export const f = (x = fetch) => {\n  const fetch = 1;\n  return x + fetch;\n};\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 1)],
+    });
+  });
+
   it("switches rules off", () => {
     expect(checkMod("export const a = 1;\n", TS_FILE, { rules: { fileName: false, register: false } })).toEqual({
       issues: [],
