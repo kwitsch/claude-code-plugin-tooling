@@ -81,6 +81,12 @@ describe("hookTypes", () => {
     expect(await hookTypes(templatePath, true)).toEqual({ code: 0, lines: [`"${TARGET}" is up to date`] });
   });
 
+  it("treats a CRLF file with the generated content as up to date", async () => {
+    const templatePath = await project(TEMPLATE, { [TARGET]: SOURCE.replaceAll("\n", "\r\n") });
+
+    expect(await hookTypes(templatePath, true)).toEqual({ code: 0, lines: [`"${TARGET}" is up to date`] });
+  });
+
   it("fails --check on a missing file and writes nothing", async () => {
     const templatePath = await project(TEMPLATE);
 
