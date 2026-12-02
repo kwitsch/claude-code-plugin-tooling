@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.5.3
+
+### Patch Changes
+
+- 310f2c0: Fix `portable` mode so `toMatchInlineSnapshot` and `toThrowErrorMatchingInlineSnapshot` write their snapshot into the test file again (not verified behind `.resolves` or `.rejects`).
+
 ## 0.5.2
 
 ### Patch Changes
