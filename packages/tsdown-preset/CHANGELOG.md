@@ -1,5 +1,17 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.10.0
+
+### Minor Changes
+
+- f4eb97a: BREAKING: the `globals` and `timers` mod rules now resolve names per scope, so a binding elsewhere in a file no longer hides a use, and they now report `globalThis.<name>`, `import x = require()` and uses in TS namespace bodies, enum member initializers and `export =` expressions, which can reject mods that passed before; `declare class C extends Buffer {}` and `import type { Buffer }` are no longer reported because they never run.
+
+### Patch Changes
+
+- Updated dependencies [f4eb97a]
+  - @kwitsch/claude-code-plugin-core@0.14.0
+  - @kwitsch/rolldown-plugin-claude-code@0.11.0
+
 ## 0.9.0
 
 ### Minor Changes
