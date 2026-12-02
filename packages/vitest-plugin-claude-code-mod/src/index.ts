@@ -146,7 +146,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   };
 
   const joinGraph = async (ctx: HookContext, key: string, seen: Set<string>): Promise<void> => {
-    if (graph.has(key) || seen.has(key)) {
+    if (seen.has(key)) {
       return;
     }
 
@@ -156,7 +156,9 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       ctx.environment.mode === "dev" && SOURCE_FILE.test(key) && isAbsolute(key)
       && ctx.environment.moduleGraph.getModuleById(key) !== undefined
     ) {
-      check(ctx, await readFile(key, "utf8"), key);
+      if (!graph.has(key)) {
+        check(ctx, await readFile(key, "utf8"), key);
+      }
 
       await Promise.all([...(edges.get(key) ?? [])].map((child) => joinGraph(ctx, child, seen)));
     }

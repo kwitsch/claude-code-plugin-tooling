@@ -457,6 +457,54 @@ describe("claudeCodeMod sandbox hooks", () => {
       `${grandchild}:2: ${TIMER}`,
     );
   });
+
+  it("checks a module dropped between an edit and the re-recorded import again", async () => {
+    const entry = join(root, "hooks/register.js");
+    const child = join(root, "hooks/child.js");
+    const grandchild = join(root, "hooks/grandchild.js");
+    const importing = "import \"./child.js\";\nexport function register() {}\n";
+
+    const plugin = await sandboxPlugin(importing);
+
+    const ctx = fakeContext();
+
+    await writeFile(child, "import \"./grandchild.js\";\n");
+
+    await writeFile(grandchild, TIMER_MOD);
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
+
+    await callHook(plugin, "resolveId", ctx, "./child.js", `${entry}?claude-code-mod=0`, {});
+
+    await callHook(plugin, "resolveId", ctx, "./grandchild.js", child, {});
+
+    await callHook(plugin, "transform", ctx, `${importing}export const y = 2;\n`, `${entry}?claude-code-mod=1`);
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, grandchild)).resolves.toBeNull();
+
+    await expect(callHook(plugin, "resolveId", fakeContext(true), "./child.js", `${entry}?claude-code-mod=1`, {}))
+      .rejects.toThrow(`${grandchild}:2: ${TIMER}`);
+  });
+
+  it("terminates when two members import each other", async () => {
+    const entry = join(root, "hooks/register.js");
+    const a = join(root, "hooks/a.js");
+    const b = join(root, "hooks/b.js");
+
+    const plugin = await sandboxPlugin("import \"./a.js\";\nexport function register() {}\n");
+
+    const ctx = fakeContext(true);
+
+    await writeFile(a, "import \"./b.js\";\nexport const a = 1;\n");
+
+    await writeFile(b, "import \"./a.js\";\nexport const b = 1;\n");
+
+    await callHook(plugin, "resolveId", ctx, "./a.js", entry, {});
+
+    await callHook(plugin, "resolveId", ctx, "./b.js", a, {});
+
+    await expect(callHook(plugin, "resolveId", ctx, "./a.js", b, {})).resolves.toEqual({ id: a, external: false });
+  });
 });
 
 type Early = "timer" | "helper" | undefined;
