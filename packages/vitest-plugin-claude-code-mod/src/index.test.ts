@@ -323,7 +323,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
       `${
         path.replaceAll("\\", "/")
-      }:2: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"`,
+      }:2: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
     );
   });
 
@@ -342,6 +342,17 @@ describe("claudeCodeMod sandbox hooks", () => {
     expect(ctx.warn).not.toHaveBeenCalled();
   });
 
+  it("fails a claude-code subpath import with its line", async () => {
+    const path = join(root, "hooks/register.js");
+    const code = "export function register() {}\nimport { t } from \"claude-code/testing\";\nexport { t };\n";
+
+    const plugin = await sandboxPlugin(code);
+
+    await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
+      `${posix(path)}:2: import "claude-code/testing" is not allowed`,
+    );
+  });
+
   it("fails a bare Node builtin import with its line", async () => {
     const path = join(root, "hooks/register.js");
     const code = "export function register() {}\nimport { readFileSync } from \"fs\";\nexport { readFileSync };\n";
@@ -349,7 +360,9 @@ describe("claudeCodeMod sandbox hooks", () => {
     const plugin = await sandboxPlugin(code);
 
     await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
-      `${posix(path)}:2: import "fs" is not allowed; a mod may import only relative paths and "claude-code"`,
+      `${
+        posix(path)
+      }:2: import "fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
     );
   });
 
@@ -368,7 +381,9 @@ describe("claudeCodeMod sandbox hooks", () => {
     expect(ctx.warn).toHaveBeenCalledTimes(1);
 
     expect(ctx.warn).toHaveBeenCalledWith(
-      `${posix(path)}:3: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"`,
+      `${
+        posix(path)
+      }:3: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
     );
   });
 

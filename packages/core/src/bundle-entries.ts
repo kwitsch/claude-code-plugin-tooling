@@ -11,9 +11,14 @@ import { show } from "./validate-manifest.js";
 /** Specifiers a mod imports that the build leaves external (not inlined). */
 export const MOD_NEVER_BUNDLE: ReadonlyArray<string> = ["claude-code"];
 
-/** Whether the build inlines `specifier` into a built mod. Meant for non-relative specifiers. */
+/**
+ * Whether the build inlines `specifier` into a built mod. Meant for non-relative specifiers.
+ * Only bare package names follow the build: `claude-code` and its subpaths, `#` subpath imports, absolute paths,
+ * URLs and Node builtins count as not bundled, so they stay rejected.
+ */
 export const bundlesModImport: (specifier: string) => boolean = (specifier) =>
-  !MOD_NEVER_BUNDLE.includes(specifier) && !/^[./#]|:/.test(specifier) && !isBuiltin(specifier);
+  !MOD_NEVER_BUNDLE.some((name) => specifier === name || specifier.startsWith(`${name}/`))
+  && !/^[./#]|:/.test(specifier) && !isBuiltin(specifier);
 
 export interface FileCopy {
   readonly source: string;

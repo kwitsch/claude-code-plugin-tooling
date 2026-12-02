@@ -353,11 +353,17 @@ describe("checkMod allowImport", () => {
     expect(checkMod(code + REGISTER, FILE, allowLeftPad)).toEqual({ issues: [] });
   });
 
-  it("reports a specifier the hook refuses once, with the unchanged message", () => {
+  it("reports a specifier the hook refuses once, with the bundled-packages message", () => {
     const code = `import { a } from "lodash";\nexport { a };\nexport const load = () => import("lodash");\n${REGISTER}`;
 
     expect(checkMod(code, FILE, allowLeftPad)).toEqual({
-      issues: [issue("imports", `import "lodash" is not allowed; ${ALLOWED}`, 1)],
+      issues: [
+        issue(
+          "imports",
+          `import "lodash" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
+          1,
+        ),
+      ],
     });
   });
 
@@ -385,6 +391,7 @@ describe("bundlesModImport", () => {
 
   it.each([
     "claude-code",
+    "claude-code/testing",
     "node:fs",
     "node:test",
     "fs",

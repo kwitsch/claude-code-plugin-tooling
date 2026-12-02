@@ -36,6 +36,7 @@ export interface ModCheckResult {
 type AstNode = JsonRecord & { readonly type: string; readonly start: number };
 
 const ALLOWED = "a mod may import only relative paths and \"claude-code\"";
+const ALLOWED_BUNDLED = "a mod may import only relative paths, \"claude-code\" and packages the build bundles";
 
 const DEFAULT_ON: Readonly<Record<ModRule, boolean>> = {
   fileName: true,
@@ -282,7 +283,11 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     if (
       !MOD_NEVER_BUNDLE.includes(specifier) && !isRelativeSpecifier(specifier) && !options?.allowImport?.(specifier)
     ) {
-      add("imports", `import "${specifier}" is not allowed; ${ALLOWED}`, offset);
+      add(
+        "imports",
+        `import "${specifier}" is not allowed; ${options?.allowImport ? ALLOWED_BUNDLED : ALLOWED}`,
+        offset,
+      );
     }
   };
 
