@@ -14,7 +14,7 @@ export const OFFICIAL_MATCHERS: ReadonlyArray<string> = [
   "toThrow",
 ];
 
-const SELF = import.meta.filename;
+const SELF = import.meta.filename.replaceAll("\\", "/");
 
 const SELF_URL = import.meta.url;
 
