@@ -46,10 +46,13 @@ it("Issue codes are exactly ISSUE_CODES, unique and kebab-case", () => {
     | "hook-input-invalid"
     | "hook-types-stale"
     | "hook-placeholder-unknown"
+    | "hook-input-conflict"
     | "mod-invalid"
   >();
 
   expect(new Set(ISSUE_CODES).size).toBe(ISSUE_CODES.length);
+
+  expect(ISSUE_CODES).toContain("hook-input-conflict");
 
   for (const code of ISSUE_CODES) {
     expect(code).toMatch(/^[a-z]+(-[a-z]+)*$/);

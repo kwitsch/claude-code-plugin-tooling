@@ -92,6 +92,7 @@ An `Issue` has a `severity` (`"error"` or `"warning"`), a `code`, a `message` an
 | `hook-input-invalid`       | With `hookTypes` set, an `mcp_tool` hook lacks a string `server`, a string `tool` or an object `input`.                                                                                                                 |
 | `hook-types-stale`         | The file named by `hookTypes` is missing or differs from what the template generates.                                                                                                                                   |
 | `hook-placeholder-unknown` | An `mcp_tool` hook's `input` names a `${...}` placeholder that is not a field of the event's hook input (warning).                                                                                                      |
+| `hook-input-conflict`      | Several `mcp_tool` hooks give one input key of the same server and tool different placeholder types, so the generated converter leaves that key a string (warning).                                                     |
 | `mod-invalid`              | A mod file breaks a Claude Code mod rule: name not `.js`, shebang, unreadable as an ES module, an import other than a relative path or `claude-code`, or no `register` export.                                          |
 
 Releases are published from GitHub Actions with npm provenance: the package page on npmjs links the commit and the workflow run that built each version.

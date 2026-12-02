@@ -17,6 +17,7 @@ export const ISSUE_CODES = [
   "hook-input-invalid",
   "hook-types-stale",
   "hook-placeholder-unknown",
+  "hook-input-conflict",
   "mod-invalid",
 ] as const;
 
