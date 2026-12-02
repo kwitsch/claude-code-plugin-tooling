@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
 import type { HooksTemplateResult, IssueCode, IssueSeverity } from "./index.js";
-import { renderHooksTemplate } from "./index.js";
+import { checkHookTypesPath, renderHooksTemplate } from "./index.js";
 
 import type { IssuePath } from "./validate-manifest.js";
 
@@ -500,4 +501,50 @@ it.each([1, "/abs/types.ts", "src/types.js"])("reports the invalid hookTypes %j 
 it("returns hookTypes undefined for a template without it and for a non-object template", () => {
   expect(renderHooksTemplate(example()).hookTypes).toBeUndefined();
   expect(renderHooksTemplate(null).hookTypes).toBeUndefined();
+});
+
+const outside = (hookTypes: string) => ({
+  severity: "error",
+  code: "path-invalid",
+  message: `"hookTypes" must stay inside the template directory: "${hookTypes}"`,
+  path: ["hookTypes"],
+});
+
+describe("checkHookTypesPath", () => {
+  const DIR = resolve("/plugin/config");
+
+  it("accepts a file name that starts with two dots", () => {
+    expect(checkHookTypesPath(DIR, "..types.d.ts")).toBeUndefined();
+  });
+
+  it("accepts a file in a subdirectory", () => {
+    expect(checkHookTypesPath(DIR, "types/hook-types.d.ts")).toBeUndefined();
+  });
+
+  it("rejects the parent directory", () => {
+    expect(checkHookTypesPath(DIR, "..")).toEqual(outside(".."));
+  });
+
+  it("rejects a file above the template directory with the shared message", () => {
+    expect(checkHookTypesPath(DIR, "../x.d.ts")).toEqual({
+      severity: "error",
+      code: "path-invalid",
+      message: "\"hookTypes\" must stay inside the template directory: \"../x.d.ts\"",
+      path: ["hookTypes"],
+    });
+  });
+
+  it("rejects a path that climbs out through a subdirectory", () => {
+    expect(checkHookTypesPath(DIR, "types/../../x.d.ts")).toEqual(outside("types/../../x.d.ts"));
+  });
+
+  it("rejects the template directory itself", () => {
+    expect(checkHookTypesPath(DIR, ".")).toEqual(outside("."));
+  });
+
+  it("rejects an absolute path outside the template directory", () => {
+    const elsewhere = resolve("/elsewhere/x.d.ts");
+
+    expect(checkHookTypesPath(DIR, elsewhere)).toEqual(outside(elsewhere));
+  });
 });

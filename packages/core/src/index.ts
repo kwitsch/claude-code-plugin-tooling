@@ -13,7 +13,7 @@ export { checkHookPlaceholders } from "./hook-placeholders.js";
 
 export type { HookPlaceholdersResult } from "./hook-placeholders.js";
 
-export { renderHooksTemplate } from "./hooks-template.js";
+export { checkHookTypesPath, renderHooksTemplate } from "./hooks-template.js";
 
 export type { HooksTemplateResult } from "./hooks-template.js";
 

@@ -1,4 +1,4 @@
-import { posix } from "node:path";
+import { isAbsolute as isAbsolutePath, posix, relative, resolve, sep } from "node:path";
 import type { BuildEntry } from "./build-entry.js";
 import type { Issue } from "./issue.js";
 import { isRecord } from "./json-guards.js";
@@ -109,4 +109,20 @@ export function renderHooksTemplate(template: unknown): HooksTemplateResult {
   );
 
   return { hooksJson, entries, hookTypes, issues };
+}
+
+/** Returns a `path-invalid` issue when `hookTypes`, resolved against the absolute `templateDir`, is not a file inside that directory. */
+export function checkHookTypesPath(templateDir: string, hookTypes: string): Issue | undefined {
+  const rel = relative(templateDir, resolve(templateDir, hookTypes));
+
+  if (rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolutePath(rel)) {
+    return undefined;
+  }
+
+  return {
+    severity: "error",
+    code: "path-invalid",
+    message: `"hookTypes" must stay inside the template directory: "${hookTypes}"`,
+    path: ["hookTypes"],
+  };
 }
