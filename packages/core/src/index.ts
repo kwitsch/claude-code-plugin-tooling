@@ -1,7 +1,7 @@
 /* oxlint-disable landmines/max-exports-per-module -- the package entry point re-exports the whole public API */
 export type { BuildEntry } from "./build-entry.js";
 
-export { bundleEntries } from "./bundle-entries.js";
+export { bundleEntries, bundlesModImport, MOD_NEVER_BUNDLE } from "./bundle-entries.js";
 
 export type { BundleEntriesResult, FileCopy } from "./bundle-entries.js";
 
@@ -32,8 +32,6 @@ export type { McpTemplateResult } from "./mcp-template.js";
 export { checkMod, isRelativeSpecifier } from "./mod-check.js";
 
 export type { ModCheckOptions, ModCheckResult, ModIssue, ModRule } from "./mod-check.js";
-
-export { bundlesModImport, MOD_NEVER_BUNDLE } from "./mod-imports.js";
 
 export type { PackageAuthor, PackageJson, PackageRepository } from "./package-json.js";
 

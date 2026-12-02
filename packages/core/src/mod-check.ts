@@ -1,8 +1,8 @@
 import { parseSync, visitorKeys } from "oxc-parser";
+import { MOD_NEVER_BUNDLE } from "./bundle-entries.js";
 import type { Issue } from "./issue.js";
 import type { JsonRecord } from "./json-guards.js";
 import { isRecord } from "./json-guards.js";
-import { MOD_NEVER_BUNDLE } from "./mod-imports.js";
 
 /** A rule of `checkMod`; every issue names the rule that produced it. */
 export type ModRule =
