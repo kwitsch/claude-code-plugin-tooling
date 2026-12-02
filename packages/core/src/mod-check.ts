@@ -96,7 +96,7 @@ const isNode = (value: unknown): value is AstNode =>
 
 const isSkipped = (node: AstNode): boolean =>
   (node.type.startsWith("TS") && !RUNTIME_TS.has(node.type))
-  || (node.type === "ExportNamedDeclaration" && (node["source"] != null || node["exportKind"] === "type"));
+  || (node.type === "ExportNamedDeclaration" && (isNode(node["source"]) || node["exportKind"] === "type"));
 
 const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
   (visitorKeys[node.type] ?? []).flatMap((key) => {

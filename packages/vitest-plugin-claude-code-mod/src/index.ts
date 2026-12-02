@@ -64,6 +64,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 const toKey = (id: string): string => {
   const path = id.split("?", 1)[0];
+
   const file = path.startsWith("file://")
     ? fileURLToPath(path)
     : path.replace(/^\/@fs\/(?=[A-Za-z]:)/, "").replace(/^\/@fs\//, "/");
