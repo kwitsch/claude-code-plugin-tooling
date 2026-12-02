@@ -348,6 +348,8 @@ describe("README", () => {
     expect(readme).toContain("## Portable mode");
     expect(readme).toContain("](#portable-mode)");
     expect(readme).toContain(WORDING);
+    expect(readme).not.toContain("are not supported in portable mode");
+    expect(readme).toContain("toMatchInlineSnapshot");
 
     for (const name of OFFICIAL_MATCHERS) {
       expect(readme).toContain(`\`${name}\``);
