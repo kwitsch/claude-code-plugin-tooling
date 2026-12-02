@@ -367,6 +367,63 @@ describe("checkMod", () => {
     });
   });
 
+  it("flags import x = require() as a use of the global require", () => {
+    const code = `export const a = 1;\nimport x = require("y");\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("require"), 2, TS_FILE)],
+    });
+  });
+
+  it("does not flag a type-only import = require", () => {
+    expect(checkMod(`import type x = require("y");\n${REGISTER}`, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [],
+    });
+  });
+
+  it("flags a watched global in a namespace body", () => {
+    const code = `namespace N {\n  export const x = process.env;\n}\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 2, TS_FILE)],
+    });
+  });
+
+  it("does not let a namespace binding leak out", () => {
+    const code = `namespace N {\n  const fetch = 1;\n}\nexport const a = fetch("x");\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 4, TS_FILE)],
+    });
+  });
+
+  it.each([
+    ["a binding inside the namespace body", "namespace N {\n  const fetch = 1;\n  export const x = fetch;\n}\n"],
+    ["a declare namespace", "declare namespace N {\n  class C extends Buffer {}\n}\n"],
+    ["a declare enum", "declare enum E {\n  A = fetch.length,\n}\n"],
+    ["an enum member named like a watched global", "enum E {\n  fetch = 1,\n  process,\n}\n"],
+    ["an enum member reference inside the enum", "enum E {\n  fetch = 1,\n  B = fetch,\n}\n"],
+  ])("accepts %s", (_name, code) => {
+    expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
+  });
+
+  it("flags a watched global in an enum member initializer", () => {
+    const code = `enum E {\n  A = fetch.length,\n}\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 2, TS_FILE)],
+    });
+  });
+
+  it.each([
+    ["const a = 1;\nexport = process.env;\n", 2],
+    ["const p = { env: 1 };\nexport = process;\n", 2],
+  ])("flags a watched global in an export = expression", (code, line) => {
+    const found = checkMod(code, TS_FILE, { rules: TS_RULES }).issues.find((candidate) => candidate.rule === "globals");
+
+    expect(found).toEqual(issue("globals", globalMessage("process"), line, TS_FILE));
+  });
+
   it("switches rules off", () => {
     expect(checkMod("export const a = 1;\n", TS_FILE, { rules: { fileName: false, register: false } })).toEqual({
       issues: [],

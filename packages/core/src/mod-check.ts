@@ -89,6 +89,13 @@ const RUNTIME_TS: ReadonlySet<string> = new Set([
   "TSTypeAssertion",
   "TSInstantiationExpression",
   "TSParameterProperty",
+  "TSModuleDeclaration",
+  "TSModuleBlock",
+  "TSEnumDeclaration",
+  "TSEnumBody",
+  "TSEnumMember",
+  "TSExportAssignment",
+  "TSImportEqualsDeclaration",
 ]);
 
 const NON_REFERENCE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
@@ -104,9 +111,19 @@ const NON_REFERENCE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["ExportSpecifier", ["exported"]],
   ["ExportAllDeclaration", ["exported"]],
   ["MetaProperty", ["meta", "property"]],
+  ["TSEnumDeclaration", ["id"]],
+  ["TSModuleDeclaration", ["id"]],
+  ["TSEnumMember", ["id"]],
+  ["TSImportEqualsDeclaration", ["id"]],
 ]);
 
-const AMBIENT: ReadonlySet<string> = new Set(["VariableDeclaration", "ClassDeclaration", "FunctionDeclaration"]);
+const AMBIENT: ReadonlySet<string> = new Set([
+  "VariableDeclaration",
+  "ClassDeclaration",
+  "FunctionDeclaration",
+  "TSModuleDeclaration",
+  "TSEnumDeclaration",
+]);
 
 /** A relative import specifier: starts with "./" or "../". */
 export const isRelativeSpecifier: (id: string) => boolean = (id) => id.startsWith("./") || id.startsWith("../");
@@ -118,7 +135,8 @@ const isSkipped = (node: AstNode): boolean =>
   (node.type.startsWith("TS") && !RUNTIME_TS.has(node.type))
   || (node.type === "ExportNamedDeclaration" && (isNode(node["source"]) || node["exportKind"] === "type"))
   || (AMBIENT.has(node.type) && node["declare"] === true)
-  || node.type === "ImportDeclaration";
+  || node.type === "ImportDeclaration"
+  || (node.type === "TSImportEqualsDeclaration" && node["importKind"] === "type");
 
 const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
   (visitorKeys[node.type] ?? []).flatMap((key) => {
@@ -171,7 +189,12 @@ const FUNCTION_NODES: ReadonlySet<string> = new Set([
   "ArrowFunctionExpression",
 ]);
 
-const FUNCTION_SCOPES: ReadonlySet<string> = new Set([...FUNCTION_NODES, "StaticBlock"]);
+const FUNCTION_SCOPES: ReadonlySet<string> = new Set([
+  ...FUNCTION_NODES,
+  "StaticBlock",
+  "TSModuleBlock",
+  "TSEnumBody",
+]);
 
 const BLOCK_SCOPES: ReadonlySet<string> = new Set([
   "BlockStatement",
@@ -261,6 +284,12 @@ const watchedMember = (node: AstNode): string | undefined => {
   return typeof key === "string" && WATCHED.has(key) ? key : undefined;
 };
 
+const bindIdentifier = (id: unknown, scope: Scope): void => {
+  if (isNode(id) && id.type === "Identifier") {
+    bindPattern(id, scope, 0);
+  }
+};
+
 const enter = (node: AstNode, scope: Scope): Scope => {
   if (node.type === "VariableDeclaration") {
     const isVar = node["kind"] === "var";
@@ -301,7 +330,23 @@ const enter = (node: AstNode, scope: Scope): Scope => {
       bindPattern(node["param"], inner, 0);
     }
 
+    if (node.type === "TSEnumBody") {
+      for (const member of listOf(node["members"])) {
+        if (isNode(member)) {
+          bindIdentifier(member["id"], inner);
+        }
+      }
+    }
+
     return inner;
+  }
+
+  if (
+    node.type === "TSEnumDeclaration"
+    || node.type === "TSModuleDeclaration"
+    || node.type === "TSImportEqualsDeclaration"
+  ) {
+    bindIdentifier(node["id"], scope);
   }
 
   return scope;
@@ -334,6 +379,14 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
       if (member !== undefined) {
         uses.push({ node, name: member, via: "globalThis", scope: inner });
       }
+    }
+
+    const reference = node["moduleReference"];
+
+    if (
+      node.type === "TSImportEqualsDeclaration" && isNode(reference) && reference.type === "TSExternalModuleReference"
+    ) {
+      uses.push({ node, name: "require", via: "require", scope: inner });
     }
 
     const children = childrenOf(node);
