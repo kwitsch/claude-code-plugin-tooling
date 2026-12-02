@@ -119,7 +119,9 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     typeof sandbox === "object" ? !isSandboxRule(rule) || sandbox[rule] !== false : sandbox !== false;
 
   const graph = new Set<string>();
+  const roots = new Set<string>();
   const edges = new Map<string, Set<string>>();
+  const sources = new Map<string, string>();
 
   const check = (ctx: HookContext, code: string, path: string): void => {
     if (!SOURCE_FILE.test(path)) {
@@ -160,6 +162,22 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     }
 
     graph.add(key);
+  };
+
+  const reaches = (target: string): boolean => {
+    const seen = new Set(roots);
+
+    for (const key of seen) {
+      if (key === target) {
+        return true;
+      }
+
+      for (const child of edges.get(key) ?? []) {
+        seen.add(child);
+      }
+    }
+
+    return false;
   };
 
   return {
@@ -209,9 +227,11 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       });
 
       for (const m of mods) {
-        graph.add(toKey(m));
+        for (const key of [toKey(m), toKey(realpathSync(m))]) {
+          roots.add(key);
 
-        graph.add(toKey(realpathSync(m)));
+          graph.add(key);
+        }
       }
 
       const provided: ProvidedOptions = { plugin, mods, userConfig: { ...defaults, ...options.userConfig } };
@@ -262,6 +282,16 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       order: "pre",
       handler(code, id) {
         const path = toKey(id);
+
+        if (sources.get(path) !== code) {
+          sources.set(path, code);
+
+          edges.delete(path);
+        }
+
+        if (graph.has(path) && !reaches(path)) {
+          graph.delete(path);
+        }
 
         if (graph.has(path)) {
           check(this, code, path);

@@ -367,6 +367,96 @@ describe("claudeCodeMod sandbox hooks", () => {
       `${path.replaceAll("\\", "/")}:2: ${TIMER}`,
     );
   });
+
+  it("stops checking a module the mod no longer imports", async () => {
+    const entry = join(root, "hooks/register.js");
+    const helper = join(root, "hooks/helper.js");
+    const importing = "import { x } from \"./helper.js\";\nexport { x };\nexport function register() {}\n";
+
+    const plugin = await sandboxPlugin(importing);
+
+    const ctx = fakeContext();
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
+
+    await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {});
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(`${helper}:2: ${TIMER}`);
+
+    await expect(
+      callHook(plugin, "transform", ctx, "export function register() {}\n", `${entry}?claude-code-mod=1`),
+    ).resolves.toBeNull();
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).resolves.toBeNull();
+  });
+
+  it("keeps checking a module the re-transformed mod still imports", async () => {
+    const entry = join(root, "hooks/register.js");
+    const helper = join(root, "hooks/helper.js");
+    const importing = "import { x } from \"./helper.js\";\nexport { x };\nexport function register() {}\n";
+
+    const plugin = await sandboxPlugin(importing);
+
+    const ctx = fakeContext();
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
+
+    await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {});
+
+    await callHook(plugin, "transform", ctx, `${importing}export const y = 2;\n`, `${entry}?claude-code-mod=1`);
+
+    await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=1`, {});
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(`${helper}:2: ${TIMER}`);
+  });
+
+  it("stops checking the modules behind a dropped module", async () => {
+    const entry = join(root, "hooks/register.js");
+    const a = join(root, "hooks/a.js");
+    const b = join(root, "hooks/b.js");
+    const importing = "import \"./a.js\";\nexport function register() {}\n";
+
+    const plugin = await sandboxPlugin(importing);
+
+    const ctx = fakeContext();
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
+
+    await callHook(plugin, "resolveId", ctx, "./a.js", `${entry}?claude-code-mod=0`, {});
+
+    await callHook(plugin, "transform", ctx, "import \"./b.js\";\n", a);
+
+    await callHook(plugin, "resolveId", ctx, "./b.js", a, {});
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, b)).rejects.toThrow(`${b}:2: ${TIMER}`);
+
+    await callHook(plugin, "transform", ctx, "export function register() {}\n", `${entry}?claude-code-mod=1`);
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, b)).resolves.toBeNull();
+  });
+
+  it("keeps the entry's edges when the entry is loaded again with the same source", async () => {
+    const entry = join(root, "hooks/register.js");
+    const child = join(root, "hooks/child.js");
+    const grandchild = join(root, "hooks/grandchild.js");
+    const importing = "import \"./child.js\";\nexport function register() {}\n";
+
+    const plugin = await sandboxPlugin(importing);
+
+    const ctx = fakeContext();
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=0`);
+
+    await callHook(plugin, "resolveId", ctx, "./child.js", `${entry}?claude-code-mod=0`, {});
+
+    await callHook(plugin, "resolveId", ctx, "./grandchild.js", child, {});
+
+    await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=1`);
+
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, grandchild)).rejects.toThrow(
+      `${grandchild}:2: ${TIMER}`,
+    );
+  });
 });
 
 type Early = "timer" | "helper" | undefined;
