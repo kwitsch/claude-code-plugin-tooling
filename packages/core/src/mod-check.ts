@@ -351,6 +351,8 @@ const isDeferredInitializer = (node: AstNode, key: string): boolean =>
   key === "value" && (node.type === "PropertyDefinition" || node.type === "AccessorProperty")
   && node["static"] !== true;
 
+const isFunctionBody = (node: AstNode, key: string): boolean => key === "body" && FUNCTION_NODES.has(node.type);
+
 const enter = (node: AstNode, scope: Scope): Scope => {
   if (node.type === "VariableDeclaration") {
     const isVar = node["kind"] === "var";
@@ -505,7 +507,7 @@ const collectUses = (program: AstNode, imported: ReadonlyArray<string>): Array<U
 
         stack.push([
           child,
-          isDeferredInitializer(node, key) ? newScope(inner, true) : inner,
+          isDeferredInitializer(node, key) || isFunctionBody(node, key) ? newScope(inner, true) : inner,
           child.type === "Identifier"
           && typeof name === "string"
           && WATCHED.has(name)

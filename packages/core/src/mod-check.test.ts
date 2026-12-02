@@ -306,6 +306,10 @@ describe("checkMod", () => {
     ["a function declaration used before it", "export const a = fetch;\nfunction fetch() {}\n"],
     ["a parameter used in a nested arrow", "export const f = (require) => () => require(\"x\");\n"],
     ["a function expression name inside its body", "export const f = function fetch() { return fetch; };\n"],
+    [
+      "a body var next to a plain parameter default",
+      "export function f(a = 1) {\n  var process;\n  return process;\n}\n",
+    ],
   ])("resolves %s as a binding", (_name, code) => {
     expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
@@ -332,6 +336,15 @@ describe("checkMod", () => {
 
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
       issues: [issue("globals", globalMessage("fetch"), 1)],
+    });
+  });
+
+  it.each([
+    ["a plain use", "export function f(a = process) {\n  var process;\n  return a;\n}\n"],
+    ["a use in a closure", "export function f(a = () => process) {\n  var process;\n  return a;\n}\n"],
+  ])("reports a default parameter value that a body var would hide (%s)", (_label, code) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 1)],
     });
   });
 
@@ -409,6 +422,11 @@ describe("checkMod", () => {
       "a namespace that hides the head of an import =",
       "namespace process { export const env = 1 }\nimport p = process.env;\n" + REGISTER,
     ],
+    ["a body var that redeclares a parameter", "export function register(fetch) {\n  var fetch;\n  return fetch;\n}\n"],
+    [
+      "a hoisted body var used before its declaration",
+      "export function register() {\n  return fetch;\n  var fetch;\n}\n",
+    ],
   ])("reports nothing for %s", (_label, code) => {
     expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
   });
@@ -465,6 +483,14 @@ describe("checkMod", () => {
 
     expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
       issues: [issue("globals", globalMessage("fetch"), 4, TS_FILE)],
+    });
+  });
+
+  it("does not see an export of an earlier merged namespace block (documented limit)", () => {
+    const code = "namespace N {\n  export const process = 1;\n}\nnamespace N {\n  process.toFixed();\n}\n";
+
+    expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 5, TS_FILE)],
     });
   });
 
