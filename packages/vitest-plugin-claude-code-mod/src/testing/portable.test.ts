@@ -160,6 +160,7 @@ describe("portableExpect", () => {
     expect(() => check({ a: 1 }).toMatchInlineSnapshot()).toThrow(
       /portable\.test\.ts:\d+: portable: toMatchInlineSnapshot\(\)/,
     );
+
     expect(warn).not.toHaveBeenCalled();
   });
 });
@@ -338,6 +339,7 @@ describe("portable mode inline snapshots in a real Vitest run", () => {
 
     expect(run?.output).toContain("toMatchInlineSnapshot()");
     expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${line}: portable: toMatchInlineSnapshot\(\)`));
+
     expect(run?.output).toMatch(
       new RegExp(String.raw`mod\.test\.js:${throwLine}: portable: toThrowErrorMatchingInlineSnapshot\(\)`),
     );
