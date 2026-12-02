@@ -1,5 +1,13 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.6.2
+
+### Patch Changes
+
+- e64d4b8: The timers sandbox message now says timers are not documented for a mod and may stop working, instead of claiming they are not available.
+- Updated dependencies [e64d4b8]
+  - @kwitsch/claude-code-plugin-core@0.10.1
+
 ## 0.6.1
 
 ### Patch Changes

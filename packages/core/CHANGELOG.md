@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.10.1
+
+### Patch Changes
+
+- e64d4b8: The timers sandbox message now says timers are not documented for a mod and may stop working, instead of claiming they are not available.
+
 ## 0.10.0
 
 ### Minor Changes
