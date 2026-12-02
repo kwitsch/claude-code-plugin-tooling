@@ -147,11 +147,12 @@ Rules, each reported as a `mod-invalid` error:
 4. Every static import, `export ... from` and literal dynamic `import()` names a relative path (`./`, `../`) or exactly `claude-code`. Claude Code rejects anything else, including `node:*`.
 5. A dynamic `import()` with a computed specifier is an error, because rule 4 cannot be checked for it.
 6. The file has a named export `register` (`export function register(on, options) {...}`); Claude Code does not load a mod without it. A mod that re-exports with `export * from` skips this rule, because the export may come from the other file.
+7. The file uses none of the globals `process`, `Buffer`, `fetch` and `require`, because a mod runs without them. A local declaration of the same name is not reported; a `typeof` guard is.
 
 Example output for a mod that imports `node:fs`:
 
 ```text
-error mod-invalid: plugin/hooks/register.js: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"
+error mod-invalid: plugin/hooks/register.js:1: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code" [imports]
 ```
 
 [`@kwitsch/rolldown-plugin-claude-code`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#readme) runs the same check on every mod it builds, so the build fails before an invalid mod is written. Run the command in CI against the built plugin:
