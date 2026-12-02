@@ -147,7 +147,7 @@ Rules, each reported as a `mod-invalid` error:
 4. Every static import, `export ... from` and literal dynamic `import()` names a relative path (`./`, `../`) or exactly `claude-code`. Claude Code rejects anything else, including `node:*`.
 5. A dynamic `import()` with a computed specifier is an error, because rule 4 cannot be checked for it.
 6. The file has a named export `register` (`export function register(on, options) {...}`); Claude Code does not load a mod without it. A mod that re-exports with `export * from` skips this rule, because the export may come from the other file.
-7. The file uses none of the globals `process`, `Buffer`, `fetch` and `require`, because a mod runs without them. A local declaration of the same name is not reported; a `typeof` guard is. Limits: a declaration of a watched name anywhere in the file (for example a parameter named `fetch`) exempts every use of that name; `globalThis.fetch` and `import x = require()` are not detected.
+7. The file uses none of the globals `process`, `Buffer`, `fetch` and `require`, because a mod runs without them. A local declaration of the same name is not reported; a `typeof` guard is. Limits: a name is exempt only where a binding of it is in an enclosing scope; aliases such as `const { fetch } = globalThis` and `global`, `self` or `window` are not detected.
 
 Example output for a mod that imports `node:fs`:
 
