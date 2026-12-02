@@ -26,15 +26,41 @@ const INLINE_SNAPSHOT: ReadonlySet<string> = new Set(["toMatchInlineSnapshot", "
 
 const FRAME_LOCATION = /^\s*at (?:.*? \((.+?):(\d+):\d+\)|(.+?):(\d+):\d+)$/;
 
+const stripOwnFrames = (error: Error): void => {
+  if (error.stack !== undefined) {
+    error.stack = error.stack.split("\n").filter((line) => !isOwnFrame(line)).join("\n");
+  }
+};
+
 const run = (fn: Function, target: unknown, args: Array<unknown>): unknown => {
   try {
     return Reflect.apply(fn, target, args);
   } catch (error) {
-    if (error instanceof Error && error.stack !== undefined) {
-      error.stack = error.stack.split("\n").filter((line) => !isOwnFrame(line)).join("\n");
+    if (error instanceof Error) {
+      stripOwnFrames(error);
     }
 
     throw error;
+  }
+};
+
+const PROMISE_MODIFIERS: ReadonlySet<string> = new Set(["resolves", "rejects"]);
+
+const stripFlaggedErrorFrames = (assertion: object): void => {
+  const flags: unknown = Reflect.get(assertion, "__flags");
+
+  if (typeof flags !== "object" || flags === null) {
+    return;
+  }
+
+  const error: unknown = Reflect.get(flags, "error");
+
+  if (error instanceof Error && error.stack !== undefined) {
+    const lines = error.stack.split("\n");
+
+    error.stack = lines.filter((line, index) =>
+      !isOwnFrame(line) && !(line.includes("Reflect.get (<anonymous>)") && isOwnFrame(lines[index + 1] ?? ""))
+    ).join("\n");
   }
 };
 
@@ -124,6 +150,10 @@ export const portableExpect: (
     new Proxy(assertion, {
       get(target, key) {
         const value: unknown = Reflect.get(target, key, target);
+
+        if (typeof key === "string" && PROMISE_MODIFIERS.has(key) && typeof value === "object" && value !== null) {
+          stripFlaggedErrorFrames(value);
+        }
 
         return typeof key === "string" ? wrapValue(key, value, target) : value;
       },

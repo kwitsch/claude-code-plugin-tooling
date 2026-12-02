@@ -346,6 +346,57 @@ describe("portable mode inline snapshots in a real Vitest run", () => {
   });
 });
 
+const RESOLVES_CALL = "  await expect(Promise.resolve(1)).resolves.toMatchInlineSnapshot();";
+
+const REJECTS_CALL = "  await expect(Promise.reject(new Error(\"boom\"))).rejects.toMatchInlineSnapshot();";
+
+const PROMISE_SOURCE: ReadonlyArray<string> = [
+  "import { expect, test } from \"claude-code/testing\";",
+  "",
+  "test(\"resolves\", async () => {",
+  RESOLVES_CALL,
+  "});",
+  "",
+  "test(\"rejects\", async () => {",
+  REJECTS_CALL,
+  "});",
+  "",
+];
+
+describe("portable mode inline snapshots behind resolves and rejects in a real Vitest run", () => {
+  let run: PortableRun | undefined;
+
+  beforeAll(async () => {
+    run = await runPortable({ portable: true }, PROMISE_SOURCE, true);
+  }, 120_000);
+
+  it("passes both tests", () => {
+    expect(run?.states).toEqual(["passed", "passed"]);
+  });
+
+  it("writes both inline snapshots into the test file", () => {
+    expect(run?.file).toMatch(/resolves\.toMatchInlineSnapshot\(`[\s\S]*1[\s\S]*`\)/);
+    expect(run?.file).toMatch(/rejects\.toMatchInlineSnapshot\(`[\s\S]*boom[\s\S]*`\)/);
+  });
+
+  it("writes no snapshot file", () => {
+    expect(run?.snapshotFile).toBeUndefined();
+  });
+
+  it("reports the inline matcher with the test file location", () => {
+    const resolvesLine = PROMISE_SOURCE.indexOf(RESOLVES_CALL) + 1;
+    const rejectsLine = PROMISE_SOURCE.indexOf(REJECTS_CALL) + 1;
+
+    expect(run?.output).toMatch(
+      new RegExp(String.raw`mod\.test\.js:${resolvesLine}: portable: toMatchInlineSnapshot\(\)`),
+    );
+
+    expect(run?.output).toMatch(
+      new RegExp(String.raw`mod\.test\.js:${rejectsLine}: portable: toMatchInlineSnapshot\(\)`),
+    );
+  });
+});
+
 describe("README", () => {
   it("documents portable mode and keeps the deviation bullet in line with OFFICIAL_MATCHERS", async () => {
     const readme = await readFile(new URL("../../README.md", import.meta.url), "utf8");
