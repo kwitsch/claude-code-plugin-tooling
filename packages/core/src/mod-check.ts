@@ -195,7 +195,7 @@ const collectDeclarations = (root: AstNode, names: Set<string>): void => {
 const sandboxMessage = (rule: "globals" | "timers", name: string): string =>
   rule === "globals"
     ? `global "${name}" is not available in a mod; a mod runs without process, Buffer, fetch and require`
-    : `timer "${name}" is not available in a mod; use $.clock instead`;
+    : `timer "${name}" is not documented for a mod and may stop working; use $.clock instead`;
 
 const collectImportSources = (root: AstNode, found: Array<AstNode>): void => {
   const stack: Array<AstNode> = [root];
