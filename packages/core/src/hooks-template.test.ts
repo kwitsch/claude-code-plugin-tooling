@@ -525,13 +525,8 @@ describe("checkHookTypesPath", () => {
     expect(checkHookTypesPath(DIR, "..")).toEqual(outside(".."));
   });
 
-  it("rejects a file above the template directory with the shared message", () => {
-    expect(checkHookTypesPath(DIR, "../x.d.ts")).toEqual({
-      severity: "error",
-      code: "path-invalid",
-      message: "\"hookTypes\" must stay inside the template directory: \"../x.d.ts\"",
-      path: ["hookTypes"],
-    });
+  it("rejects a file above the template directory", () => {
+    expect(checkHookTypesPath(DIR, "../x.d.ts")).toEqual(outside("../x.d.ts"));
   });
 
   it("rejects a path that climbs out through a subdirectory", () => {
