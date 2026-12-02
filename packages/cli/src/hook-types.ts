@@ -71,7 +71,7 @@ export async function hookTypes(templatePath: string, check: boolean, strict = f
 
   const current = await readIfExists(targetPath);
 
-  if (current === types.source) {
+  if (current?.replaceAll("\r\n", "\n") === types.source) {
     return { code: 0, lines: [...lines, `"${target}" is up to date`] };
   }
 
