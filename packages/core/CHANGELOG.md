@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.9.0
+
+### Minor Changes
+
+- 57dc8b4: Add `allowImport` to the `checkMod` options and export `MOD_NEVER_BUNDLE` and `bundlesModImport`.
+
 ## 0.8.3
 
 ### Patch Changes
