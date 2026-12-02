@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.8.2
+
+### Patch Changes
+
+- 59a8995: Fix checkMod throwing a stack overflow on very deep expressions when the globals or timers rule is on.
+
 ## 0.8.1
 
 ### Patch Changes
