@@ -449,7 +449,7 @@ describe("portable stack frames", () => {
       stack = error instanceof Error ? String(error.stack) : "";
     }
 
-    expect(stack).not.toMatch(/testing\/portable\.ts/);
+    expect(stack).not.toMatch(/testing[\\/]portable\.ts/);
   });
 
   it.each([

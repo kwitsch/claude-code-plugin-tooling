@@ -486,7 +486,7 @@ describe("claudeCodeMod sandbox hooks", () => {
 
     await callHook(plugin, "resolveId", ctx, "./b.js", a, {});
 
-    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, b)).rejects.toThrow(`${b}:2: ${TIMER}`);
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, b)).rejects.toThrow(`${posix(b)}:2: ${TIMER}`);
 
     fireChange(plugin, entry);
 
@@ -514,7 +514,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=1`);
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, grandchild)).rejects.toThrow(
-      `${grandchild}:2: ${TIMER}`,
+      `${posix(grandchild)}:2: ${TIMER}`,
     );
   });
 
@@ -545,7 +545,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "transform", ctx, `${importing}export const y = 2;\n`, `${entry}?claude-code-mod=1`);
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./child.js", `${entry}?claude-code-mod=1`, {}))
-      .rejects.toThrow(`${grandchild}:2: ${TIMER}`);
+      .rejects.toThrow(`${posix(grandchild)}:2: ${TIMER}`);
   });
 
   it("does not fail a helper the test imports first after the mod's file changed", async () => {
