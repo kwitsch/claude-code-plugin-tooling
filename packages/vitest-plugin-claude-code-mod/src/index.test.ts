@@ -366,6 +366,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await expect(callHook(plugin, "transform", ctx, code, path)).resolves.toBeNull();
 
     expect(ctx.warn).toHaveBeenCalledTimes(1);
+
     expect(ctx.warn).toHaveBeenCalledWith(
       `${posix(path)}:3: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"`,
     );
