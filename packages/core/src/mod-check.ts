@@ -169,7 +169,45 @@ const sandboxMessage = (rule: "globals" | "timers", name: string): string =>
     ? `global "${name}" is not available in a mod; a mod runs without process, Buffer, fetch and require`
     : `timer "${name}" is not available in a mod; use $.clock instead`;
 
-const isLiteral = (text: string): boolean => text.startsWith("'") || text.startsWith("\"");
+const collectImportSources = (root: AstNode, found: Array<AstNode>): void => {
+  const stack: Array<AstNode> = [root];
+
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    const source = node["source"];
+
+    if (node.type === "ImportExpression" && isNode(source)) {
+      found.push(source);
+    }
+
+    const children = childrenOf(node);
+
+    for (let i = children.length - 1; i >= 0; i--) {
+      const entry = children[i];
+
+      if (entry !== undefined) {
+        stack.push(entry[1]);
+      }
+    }
+  }
+};
+
+const staticSpecifier = (source: AstNode): string | undefined => {
+  if (source.type === "Literal") {
+    const value = source["value"];
+
+    return typeof value === "string" ? value : undefined;
+  }
+
+  const quasis = source["quasis"];
+  const first: unknown = Array.isArray(quasis) ? quasis[0] : undefined;
+  const cooked = isRecord(first) && isRecord(first["value"]) ? first["value"]["cooked"] : undefined;
+  const expressions = source["expressions"];
+
+  return source.type === "TemplateLiteral" && Array.isArray(expressions) && expressions.length === 0
+      && typeof cooked === "string"
+    ? cooked
+    : undefined;
+};
 
 export function checkMod(code: string, file: string, options?: ModCheckOptions): ModCheckResult {
   const messages = new Map<string, { readonly rule: ModRule; readonly line: number | undefined }>();
@@ -212,7 +250,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     return result();
   }
 
-  const { staticImports, staticExports, dynamicImports } = parserResult.module;
+  const { staticImports, staticExports } = parserResult.module;
 
   const checkSpecifier = (specifier: string, offset: number) => {
     if (specifier !== "claude-code" && !isRelativeSpecifier(specifier)) {
@@ -234,18 +272,21 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     }
   }
 
-  const dynamicArguments = dynamicImports.map((dynamicImport) => ({
-    start: dynamicImport.moduleRequest.start,
-    text: code.slice(dynamicImport.moduleRequest.start, dynamicImport.moduleRequest.end),
-  }));
+  const sources: Array<AstNode> = [];
 
-  for (const { start, text } of dynamicArguments) {
-    if (isLiteral(text)) {
-      checkSpecifier(text.slice(1, -1), start);
+  if (isNode(parserResult.program)) {
+    collectImportSources(parserResult.program, sources);
+  }
+
+  const specifiers = sources.map((source) => ({ start: source.start, specifier: staticSpecifier(source) }));
+
+  for (const { start, specifier } of specifiers) {
+    if (specifier !== undefined) {
+      checkSpecifier(specifier, start);
     }
   }
 
-  const computed = dynamicArguments.find(({ text }) => !isLiteral(text));
+  const computed = specifiers.find(({ specifier }) => specifier === undefined);
 
   if (computed !== undefined) {
     add("computedImport", `dynamic import with a computed specifier; ${ALLOWED}`, computed.start);
