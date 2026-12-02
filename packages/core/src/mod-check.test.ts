@@ -342,6 +342,8 @@ describe("checkMod", () => {
     ["require", "export const a = globalThis.require(\"x\");\n", FILE, "require"],
     ["fetch through as", "export const a = (globalThis as object).fetch;\n", TS_FILE, "fetch"],
     ["fetch through a non-null assertion", "export const a = globalThis!.fetch;\n", TS_FILE, "fetch"],
+    ["a template-literal key", "export const a = globalThis[`process`].env;\n", FILE, "process"],
+    ["a sequence expression", "export const a = (0, globalThis).fetch(1);\n", FILE, "fetch"],
   ])("flags globalThis.%s", (_name, use, file, name) => {
     expect(checkMod(`export const x = 1;\n${use}${REGISTER}`, file, { rules: TS_RULES })).toEqual({
       issues: [issue("globals", globalMessage(name), 2, file)],
@@ -361,6 +363,9 @@ describe("checkMod", () => {
     ["a computed other name", "export const a = globalThis[\"other\"];\n"],
     ["a shadowing const", "const globalThis = {};\nexport const a = globalThis.fetch;\n"],
     ["a shadowing parameter", "export const f = (globalThis) => globalThis.fetch;\n"],
+    ["a template key with an expression", "export const a = (k) => globalThis[`${k}`];\n"],
+    ["a template key naming another name", "export const a = globalThis[`other`];\n"],
+    ["a sequence ending in another value", "export const a = (globalThis, {}).fetch;\n"],
   ])("does not flag %s", (_name, code) => {
     expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });

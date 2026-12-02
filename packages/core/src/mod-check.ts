@@ -265,25 +265,46 @@ const TRANSPARENT: ReadonlySet<string> = new Set([
   "TSTypeAssertion",
 ]);
 
-const watchedMember = (node: AstNode): string | undefined => {
-  let object: unknown = node["object"];
+const staticSpecifier = (source: AstNode): string | undefined => {
+  if (source.type === "Literal") {
+    const value = source["value"];
 
-  while (isNode(object) && TRANSPARENT.has(object.type)) {
-    object = object["expression"];
+    return typeof value === "string" ? value : undefined;
   }
 
-  const property = node["property"];
+  const quasis = source["quasis"];
+  const first: unknown = Array.isArray(quasis) ? quasis[0] : undefined;
+  const cooked = isRecord(first) && isRecord(first["value"]) ? first["value"]["cooked"] : undefined;
+  const expressions = source["expressions"];
 
-  if (!isNode(object) || object.type !== "Identifier" || object["name"] !== "globalThis" || !isNode(property)) {
+  return source.type === "TemplateLiteral" && Array.isArray(expressions) && expressions.length === 0
+      && typeof cooked === "string"
+    ? cooked
+    : undefined;
+};
+
+const watchedKey = (computed: boolean, property: unknown): string | undefined => {
+  if (!isNode(property)) {
     return undefined;
   }
 
-  const isLiteralKey = node["computed"] === true && property.type === "Literal";
-  const isNamedKey = node["computed"] !== true && property.type === "Identifier";
-  const key = isLiteralKey ? property["value"] : isNamedKey ? property["name"] : undefined;
+  const key = !computed && property.type === "Identifier" ? property["name"] : staticSpecifier(property);
 
   return typeof key === "string" && WATCHED.has(key) ? key : undefined;
 };
+
+const isGlobalThis = (value: unknown): boolean => {
+  let current = value;
+
+  while (isNode(current) && (TRANSPARENT.has(current.type) || current.type === "SequenceExpression")) {
+    current = current.type === "SequenceExpression" ? listOf(current["expressions"]).at(-1) : current["expression"];
+  }
+
+  return isNode(current) && current.type === "Identifier" && current["name"] === "globalThis";
+};
+
+const watchedMember = (node: AstNode): string | undefined =>
+  isGlobalThis(node["object"]) ? watchedKey(node["computed"] === true, node["property"]) : undefined;
 
 const bindIdentifier = (id: unknown, scope: Scope): void => {
   if (isNode(id) && id.type === "Identifier") {
@@ -464,24 +485,6 @@ const collectImportSources = (root: AstNode, found: Array<AstNode>): void => {
       }
     }
   }
-};
-
-const staticSpecifier = (source: AstNode): string | undefined => {
-  if (source.type === "Literal") {
-    const value = source["value"];
-
-    return typeof value === "string" ? value : undefined;
-  }
-
-  const quasis = source["quasis"];
-  const first: unknown = Array.isArray(quasis) ? quasis[0] : undefined;
-  const cooked = isRecord(first) && isRecord(first["value"]) ? first["value"]["cooked"] : undefined;
-  const expressions = source["expressions"];
-
-  return source.type === "TemplateLiteral" && Array.isArray(expressions) && expressions.length === 0
-      && typeof cooked === "string"
-    ? cooked
-    : undefined;
 };
 
 export function checkMod(code: string, file: string, options?: ModCheckOptions): ModCheckResult {
