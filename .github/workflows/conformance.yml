@@ -1,0 +1,86 @@
+name: conformance
+
+on:
+  pull_request:
+    paths:
+      - "packages/vitest-plugin-claude-code-mod/**"
+      - "packages/core/**"
+      - "claude-code.version"
+      - ".github/workflows/conformance.yml"
+      - ".github/actions/conformance/**"
+      - "e2e/conformance-compare.ts"
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+  # release.yml calls this workflow and publishes only when it is green.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  conformance-binary:
+    name: "Conformance against the pinned claude"
+    runs-on: ubuntu-slim
+    steps:
+      - name: "Repo checkout"
+        uses: actions/checkout@v7
+      - id: pin
+        run: echo "version=$(tr -d '[:space:]' < claude-code.version)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/conformance
+        with:
+          version: ${{ steps.pin.outputs.version }}
+
+  drift:
+    name: "Conformance against claude@latest"
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: "Repo checkout"
+        uses: actions/checkout@v7
+      - id: latest
+        uses: ./.github/actions/conformance
+        with:
+          version: latest
+        continue-on-error: true
+      - name: "Open or update the drift issue"
+        if: steps.latest.outcome == 'failure'
+        env:
+          LATEST: ${{ steps.latest.outputs.version }}
+        run: |
+          PIN="$(tr -d '[:space:]' < claude-code.version)"
+          # "2.1.334 (Claude Code)" -> tag v2.1.334
+          NEW="v${LATEST%% *}"
+          BASE=https://raw.githubusercontent.com/anthropics/claude-code
+          curl -fsSL "$BASE/v$PIN/mods/types/claude-code.d.ts" -o old.d.ts || : > old.d.ts
+          curl -fsSL "$BASE/$NEW/mods/types/claude-code.d.ts" -o new.d.ts || : > new.d.ts
+          {
+            echo "The conformance run against claude $LATEST differs from Vitest (pinned: $PIN)."
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo '<details><summary>claude-code.d.ts diff (first 200 lines)</summary>'
+            echo
+            echo '```diff'
+            diff -u old.d.ts new.d.ts | head -n 200 || true
+            echo '```'
+            echo '</details>'
+          } > body.md
+          gh label create conformance-drift --force --description "claude plugin test drifted from the kit"
+          N="$(gh issue list --label conformance-drift --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$N" ]; then
+            gh issue create --label conformance-drift --title "Conformance drift against Claude Code ${LATEST%% *}" --body-file body.md
+          # One comment per new claude version, not one per night.
+          elif ! gh issue view "$N" --comments --json comments,body --jq '[.body, (.comments[].body)] | join("\n")' | grep -qF "claude $LATEST "; then
+            gh issue comment "$N" --body-file body.md
+          fi
+      - name: "Fail the job after the issue is filed"
+        if: steps.latest.outcome == 'failure'
+        run: exit 1
