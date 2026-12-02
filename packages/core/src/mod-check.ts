@@ -108,7 +108,7 @@ const NON_REFERENCE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["BreakStatement", ["label"]],
   ["ContinueStatement", ["label"]],
   ["ImportSpecifier", ["imported"]],
-  ["ExportSpecifier", ["exported"]],
+  ["ExportSpecifier", ["exported", "local"]],
   ["ExportAllDeclaration", ["exported"]],
   ["MetaProperty", ["meta", "property"]],
   ["TSEnumDeclaration", ["id"]],
