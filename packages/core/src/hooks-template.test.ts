@@ -504,21 +504,23 @@ it("returns hookTypes undefined for a template without it and for a non-object t
 });
 
 const outside = (hookTypes: string) => ({
-  severity: "error",
-  code: "path-invalid",
-  message: `"hookTypes" must stay inside the template directory: "${hookTypes}"`,
-  path: ["hookTypes"],
+  issues: [{
+    severity: "error",
+    code: "path-invalid",
+    message: `"hookTypes" must stay inside the template directory: "${hookTypes}"`,
+    path: ["hookTypes"],
+  }],
 });
 
 describe("checkHookTypesPath", () => {
   const DIR = resolve("/plugin/config");
 
   it("accepts a file name that starts with two dots", () => {
-    expect(checkHookTypesPath(DIR, "..types.d.ts")).toBeUndefined();
+    expect(checkHookTypesPath(DIR, "..types.d.ts")).toEqual({ issues: [] });
   });
 
   it("accepts a file in a subdirectory", () => {
-    expect(checkHookTypesPath(DIR, "types/hook-types.d.ts")).toBeUndefined();
+    expect(checkHookTypesPath(DIR, "types/hook-types.d.ts")).toEqual({ issues: [] });
   });
 
   it("rejects the parent directory", () => {

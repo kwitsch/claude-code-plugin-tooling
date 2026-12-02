@@ -112,17 +112,19 @@ export function renderHooksTemplate(template: unknown): HooksTemplateResult {
 }
 
 /** Returns a `path-invalid` issue when `hookTypes`, resolved against the absolute `templateDir`, is not a file inside that directory. */
-export function checkHookTypesPath(templateDir: string, hookTypes: string): Issue | undefined {
+export function checkHookTypesPath(templateDir: string, hookTypes: string): { readonly issues: Array<Issue> } {
   const rel = relative(templateDir, resolve(templateDir, hookTypes));
 
   if (rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolutePath(rel)) {
-    return undefined;
+    return { issues: [] };
   }
 
   return {
-    severity: "error",
-    code: "path-invalid",
-    message: `"hookTypes" must stay inside the template directory: "${hookTypes}"`,
-    path: ["hookTypes"],
+    issues: [{
+      severity: "error",
+      code: "path-invalid",
+      message: `"hookTypes" must stay inside the template directory: "${hookTypes}"`,
+      path: ["hookTypes"],
+    }],
   };
 }

@@ -63,7 +63,7 @@ export async function hookTypes(templatePath: string, check: boolean, strict = f
   }
 
   const targetPath = resolve(dirname(path), target);
-  const invalid = checkHookTypesPath(dirname(path), target);
+  const [invalid] = checkHookTypesPath(dirname(path), target).issues;
 
   if (invalid) {
     return { code: 1, lines: [...lines, `error: ${invalid.message}`] };

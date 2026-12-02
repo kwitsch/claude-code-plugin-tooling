@@ -147,7 +147,7 @@ async function checkHookTypes(
 ) {
   const dir = dirname(templatePath);
   const target = resolve(dir, hookTypes);
-  const invalid = checkHookTypesPath(dir, hookTypes);
+  const [invalid] = checkHookTypesPath(dir, hookTypes).issues;
 
   if (invalid) {
     issues.push({ ...invalid, file });

@@ -242,7 +242,9 @@ describe("hookTypes", () => {
     const result = await hookTypes(templatePath, false);
 
     expect(result.code).toBe(1);
-    expect(result.lines.at(-1)).toBe(`error: ${checkHookTypesPath(dirname(templatePath), "../x.d.ts")?.message}`);
+    expect(result.lines.at(-1)).toBe(
+      `error: ${checkHookTypesPath(dirname(templatePath), "../x.d.ts").issues[0]?.message}`,
+    );
 
     await expect(readFile(join(root, "x.d.ts"), "utf8")).rejects.toThrow(/ENOENT/);
   });
