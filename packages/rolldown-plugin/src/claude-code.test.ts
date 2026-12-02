@@ -243,6 +243,17 @@ describe("output checks", () => {
     );
   });
 
+  it("rejects a mod that uses process", async () => {
+    const root = await project({
+      ...MOD_FILES,
+      "src/register.ts": "export function register(): unknown { return process.env.X; }\n",
+    });
+
+    await expect(build(root, TEMPLATE)).rejects.toThrow(
+      /hooks\/register\.js:\d+: global "process" is not available in a mod.*\[globals\]/,
+    );
+  });
+
   it("rejects an input that is not an entry of the template", async () => {
     const root = await project({ ...MOD_FILES, "src/other.ts": "export const x = 1;\n" });
 

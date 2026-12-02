@@ -32,7 +32,10 @@ describe("checkModPath with a .js file", () => {
 
     const path = join(root, "register.js");
 
-    expect(await checkModPath(path)).toEqual({ code: 1, lines: [`error mod-invalid: ${path}: ${NODE_FS}`] });
+    expect(await checkModPath(path)).toEqual({
+      code: 1,
+      lines: [`error mod-invalid: ${path}:1: ${NODE_FS} [imports]`],
+    });
   });
 
   it("checks a non-.js file as a mod", async () => {
@@ -42,8 +45,29 @@ describe("checkModPath with a .js file", () => {
 
     expect(await checkModPath(path)).toEqual({
       code: 1,
-      lines: [`error mod-invalid: ${path}: file name must end in ".js"`],
+      lines: [`error mod-invalid: ${path}: file name must end in ".js" [fileName]`],
     });
+  });
+
+  it("fails a mod that uses process", async () => {
+    const root = await dir({ "register.js": "export function register() { return process.env.X; }\n" });
+
+    const path = join(root, "register.js");
+
+    expect(await checkModPath(path)).toEqual({
+      code: 1,
+      lines: [
+        `error mod-invalid: ${path}:1: global "process" is not available in a mod; a mod runs without process, Buffer, fetch and require [globals]`,
+      ],
+    });
+  });
+
+  it("passes a mod that uses setTimeout", async () => {
+    const root = await dir({ "register.js": "export function register() { setTimeout(() => {}, 1); }\n" });
+
+    const path = join(root, "register.js");
+
+    expect(await checkModPath(path)).toEqual({ code: 0, lines: [`"${path}" meets the Claude Code mod rules`] });
   });
 });
 
@@ -59,7 +83,7 @@ describe("checkModPath with a hooks file", () => {
 
     expect(await checkModPath(join(root, "hooks.json"))).toEqual({
       code: 1,
-      lines: [`error mod-invalid: ${join(root, "b.js")}: ${NODE_FS}`],
+      lines: [`error mod-invalid: ${join(root, "b.js")}:1: ${NODE_FS} [imports]`],
     });
   });
 
