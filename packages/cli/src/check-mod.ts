@@ -9,6 +9,8 @@ interface Target {
   readonly display: string;
 }
 
+const SANDBOX_RULES = { rules: { globals: true } } as const;
+
 async function targets(path: string) {
   const abs = resolve(path);
 
@@ -69,9 +71,15 @@ export async function checkModPath(path: string): Promise<HookTypesResult> {
       return [`error: cannot read mod "${display}": ${messageOf(error)}`];
     }
 
-    const { issues } = checkMod(code, display);
+    const { issues } = checkMod(code, display, SANDBOX_RULES);
 
-    return issues.length > 0 ? issues.map(format) : [];
+    return issues.map((issue) =>
+      format({
+        ...issue,
+        file: issue.line === undefined ? display : `${display}:${issue.line}`,
+        message: `${issue.message} [${issue.rule}]`,
+      })
+    );
   }));
 
   const errors = results.flat();

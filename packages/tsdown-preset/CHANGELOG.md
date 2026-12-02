@@ -1,5 +1,43 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.7.3
+
+### Patch Changes
+
+- Updated dependencies [95c33e5]
+- Updated dependencies [d66ab20]
+  - @kwitsch/rolldown-plugin-claude-code@0.7.3
+  - @kwitsch/claude-code-plugin-core@0.10.0
+
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [41a80ba]
+  - @kwitsch/rolldown-plugin-claude-code@0.7.2
+
+## 0.7.1
+
+### Patch Changes
+
+- 5cb41c7: Build the mod `neverBundle` list from the core constant `MOD_NEVER_BUNDLE`; the build output does not change.
+- Updated dependencies [57dc8b4]
+  - @kwitsch/claude-code-plugin-core@0.9.0
+  - @kwitsch/rolldown-plugin-claude-code@0.7.1
+
+## 0.7.0
+
+### Minor Changes
+
+- dc357f5: BREAKING: the mod build check and `claude-code-check-mod` now also reject mods that use `process`, `Buffer`, `fetch` or `require` (the `globals` rule), and each mod issue now names its rule and, where known, its line.
+
+### Patch Changes
+
+- Updated dependencies [aae337d]
+- Updated dependencies [dc357f5]
+  - @kwitsch/claude-code-plugin-core@0.8.3
+  - @kwitsch/rolldown-plugin-claude-code@0.7.0
+
 ## 0.6.4
 
 ### Patch Changes

@@ -7,11 +7,11 @@ const fixture = (path: string) => readFile(new URL(`../fixtures/${path}`, import
 it("accepts the minified mod-and-script fixture mod", async () => {
   const code = await fixture("mod-and-script/expected/hooks/register.js");
 
-  expect(checkMod(code, "hooks/register.js")).toEqual({ issues: [] });
+  expect(checkMod(code, "hooks/register.js", { rules: { globals: true } })).toEqual({ issues: [] });
 });
 
 it("accepts the commented mod-only fixture mod", async () => {
   const code = await fixture("mod-only/expected/hooks/register.js");
 
-  expect(checkMod(code, "hooks/register.js")).toEqual({ issues: [] });
+  expect(checkMod(code, "hooks/register.js", { rules: { globals: true } })).toEqual({ issues: [] });
 });

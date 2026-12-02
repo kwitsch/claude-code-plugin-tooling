@@ -731,14 +731,57 @@ describe("loadProject hook input types", () => {
   it("accepts a matching file resolved against the template directory and drops hookTypes from hooks.json", async () => {
     const root = await project({
       "package.json": pkg(),
-      "config/hooks.json": template("../src/hook-types.d.ts", VALID),
-      "src/hook-types.d.ts": SOURCE,
+      "config/hooks.json": template("types/hook-types.d.ts", VALID),
+      "config/types/hook-types.d.ts": SOURCE,
     });
 
     const result = await loadProject({ root, hooksTemplate: "config/hooks.json" });
 
     expect(result.issues).toEqual([]);
     expect(result.hooksJson).toEqual({ hooks: { PreToolUse: [{ hooks: [VALID] }] } });
+  });
+
+  it("rejects a hookTypes path outside the template directory without reading it", async () => {
+    const root = await project({
+      "package.json": pkg(),
+      "config/hooks.json": template("../x.d.ts", VALID),
+      "x.d.ts": SOURCE,
+    });
+
+    const result = await loadProject({ root, hooksTemplate: "config/hooks.json" });
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-invalid",
+      message: `"hookTypes" must stay inside the template directory: "../x.d.ts"`,
+      path: ["hookTypes"],
+      file: "config/hooks.json",
+    }]);
+  });
+
+  it("accepts a hookTypes file whose name starts with two dots", async () => {
+    const root = await project({
+      "package.json": pkg(),
+      "config/hooks.json": template("..types.d.ts", VALID),
+      "config/..types.d.ts": SOURCE,
+    });
+
+    const result = await loadProject({ root, hooksTemplate: "config/hooks.json" });
+
+    expect(result.issues).toEqual([]);
+  });
+
+  it("rejects an absolute hookTypes path as template-invalid", async () => {
+    const root = await project({
+      "package.json": pkg(),
+      "x.d.ts": SOURCE,
+    });
+
+    await writeFile(join(root, "hooks.template.json"), template(join(root, "x.d.ts"), VALID));
+
+    const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
+    expect(result.issues.map((issue) => issue.code)).toEqual(["template-invalid"]);
   });
 
   it("reports a missing file as hook-types-stale", async () => {

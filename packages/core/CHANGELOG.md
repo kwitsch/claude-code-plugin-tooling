@@ -1,5 +1,23 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.10.0
+
+### Minor Changes
+
+- d66ab20: Add `checkHookTypesPath`, the shared check that a `hookTypes` path stays inside the template directory; a file name starting with two dots, such as `..types.d.ts`, is inside.
+
+## 0.9.0
+
+### Minor Changes
+
+- 57dc8b4: Add `allowImport` to the `checkMod` options and export `MOD_NEVER_BUNDLE` and `bundlesModImport`.
+
+## 0.8.3
+
+### Patch Changes
+
+- aae337d: Document the `globals` mod rule in the core README.
+
 ## 0.8.2
 
 ### Patch Changes

@@ -1,4 +1,5 @@
 import type { PluginConfig } from "@kwitsch/claude-code-plugin-core";
+import { MOD_NEVER_BUNDLE } from "@kwitsch/claude-code-plugin-core";
 import { claudeCode, formatProblems, loadProject } from "@kwitsch/rolldown-plugin-claude-code";
 import { readFile, rm } from "node:fs/promises";
 import { extname, isAbsolute, posix, relative, resolve, sep } from "node:path";
@@ -85,7 +86,7 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
       outExtensions: () => ({ js: mod ? ".js" : ".mjs" }),
       minify: mod ? { compress: true, mangle: false } : true,
       banner: banners[i],
-      deps: { neverBundle: mod ? ["claude-code"] : [], alwaysBundle: [/./] },
+      deps: { neverBundle: mod ? [...MOD_NEVER_BUNDLE] : [], alwaysBundle: [/./] },
       plugins: [
         claudeCode({ ...projectOptions, root: project.root, emitMetadata: i === 0, strict, output: entry.output }),
       ],

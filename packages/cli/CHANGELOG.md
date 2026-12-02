@@ -1,5 +1,37 @@
 # @kwitsch/claude-code-plugin-cli
 
+## 0.5.3
+
+### Patch Changes
+
+- a645c44: The hook types check treats a file with CRLF line endings as up to date when its content matches, like the build does.
+
+## 0.5.2
+
+### Patch Changes
+
+- 95c33e5: Accept a `hookTypes` file inside the template directory whose name starts with two dots, such as `..types.d.ts`; both now use the shared core check.
+- Updated dependencies [d66ab20]
+  - @kwitsch/claude-code-plugin-core@0.10.0
+
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [57dc8b4]
+  - @kwitsch/claude-code-plugin-core@0.9.0
+
+## 0.5.0
+
+### Minor Changes
+
+- dc357f5: BREAKING: the mod build check and `claude-code-check-mod` now also reject mods that use `process`, `Buffer`, `fetch` or `require` (the `globals` rule), and each mod issue now names its rule and, where known, its line.
+
+### Patch Changes
+
+- Updated dependencies [aae337d]
+  - @kwitsch/claude-code-plugin-core@0.8.3
+
 ## 0.4.4
 
 ### Patch Changes

@@ -302,6 +302,8 @@ const sandboxPlugin = async (code: string, extra: Partial<ClaudeCodeModOptions> 
   return plugin;
 };
 
+const posix = (p: string): string => p.replaceAll("\\", "/");
+
 describe("claudeCodeMod sandbox hooks", () => {
   it("fails a strict violation with the file and line", async () => {
     const path = join(root, "hooks/register.js");
@@ -321,7 +323,67 @@ describe("claudeCodeMod sandbox hooks", () => {
     await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
       `${
         path.replaceAll("\\", "/")
-      }:2: import "node:fs" is not allowed; a mod may import only relative paths and "claude-code"`,
+      }:2: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
+    );
+  });
+
+  it("accepts a bare import the build bundles and a claude-code import", async () => {
+    const path = join(root, "hooks/register.js");
+
+    const code =
+      "import { pad } from \"left-pad\";\nimport { on } from \"claude-code\";\nexport function register() {}\nexport { pad, on };\n";
+
+    const plugin = await sandboxPlugin(code);
+
+    const ctx = fakeContext();
+
+    await expect(callHook(plugin, "transform", ctx, code, path)).resolves.toBeNull();
+
+    expect(ctx.warn).not.toHaveBeenCalled();
+  });
+
+  it("fails a claude-code subpath import with its line", async () => {
+    const path = join(root, "hooks/register.js");
+    const code = "export function register() {}\nimport { t } from \"claude-code/testing\";\nexport { t };\n";
+
+    const plugin = await sandboxPlugin(code);
+
+    await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
+      `${posix(path)}:2: import "claude-code/testing" is not allowed`,
+    );
+  });
+
+  it("fails a bare Node builtin import with its line", async () => {
+    const path = join(root, "hooks/register.js");
+    const code = "export function register() {}\nimport { readFileSync } from \"fs\";\nexport { readFileSync };\n";
+
+    const plugin = await sandboxPlugin(code);
+
+    await expect(callHook(plugin, "transform", fakeContext(), code, path)).rejects.toThrow(
+      `${
+        posix(path)
+      }:2: import "fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
+    );
+  });
+
+  it("turns a node:* rejection into a warning with imports: false and does not warn for a bundled import", async () => {
+    const path = join(root, "hooks/register.js");
+
+    const code =
+      "export function register() {}\nimport { pad } from \"left-pad\";\nimport { readFileSync } from \"node:fs\";\nexport { pad, readFileSync };\n";
+
+    const plugin = await sandboxPlugin(code, { strictSandbox: { imports: false } });
+
+    const ctx = fakeContext();
+
+    await expect(callHook(plugin, "transform", ctx, code, path)).resolves.toBeNull();
+
+    expect(ctx.warn).toHaveBeenCalledTimes(1);
+
+    expect(ctx.warn).toHaveBeenCalledWith(
+      `${
+        posix(path)
+      }:3: import "node:fs" is not allowed; a mod may import only relative paths, "claude-code" and packages the build bundles`,
     );
   });
 
@@ -384,7 +446,7 @@ describe("claudeCodeMod sandbox hooks", () => {
       .toEqual({ id: helper, external: false });
 
     await expect(callHook(plugin, "transform", ctx, helperCode, helper)).rejects.toThrow(
-      `${helper}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
     );
   });
 
@@ -399,7 +461,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await writeFile(helper, "export const x = 1;\nsetInterval(() => {}, 5);\n");
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", entry, {})).rejects.toThrow(
-      `${helper}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
+      `${posix(helper)}:2: timer "setInterval" is not available in a mod; use $.clock instead`,
     );
   });
 
@@ -429,7 +491,9 @@ describe("claudeCodeMod sandbox hooks", () => {
 
     await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=0`, {});
 
-    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(`${helper}:2: ${TIMER}`);
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(
+      `${posix(helper)}:2: ${TIMER}`,
+    );
 
     fireChange(plugin, entry);
 
@@ -459,7 +523,9 @@ describe("claudeCodeMod sandbox hooks", () => {
 
     await callHook(plugin, "resolveId", ctx, "./helper.js", `${entry}?claude-code-mod=1`, {});
 
-    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(`${helper}:2: ${TIMER}`);
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, helper)).rejects.toThrow(
+      `${posix(helper)}:2: ${TIMER}`,
+    );
   });
 
   it("stops checking the modules behind a dropped module", async () => {
@@ -480,7 +546,7 @@ describe("claudeCodeMod sandbox hooks", () => {
 
     await callHook(plugin, "resolveId", ctx, "./b.js", a, {});
 
-    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, b)).rejects.toThrow(`${b}:2: ${TIMER}`);
+    await expect(callHook(plugin, "transform", ctx, TIMER_MOD, b)).rejects.toThrow(`${posix(b)}:2: ${TIMER}`);
 
     fireChange(plugin, entry);
 
@@ -508,7 +574,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=1`);
 
     await expect(callHook(plugin, "transform", ctx, TIMER_MOD, grandchild)).rejects.toThrow(
-      `${grandchild}:2: ${TIMER}`,
+      `${posix(grandchild)}:2: ${TIMER}`,
     );
   });
 
@@ -539,7 +605,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "transform", ctx, `${importing}export const y = 2;\n`, `${entry}?claude-code-mod=1`);
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./child.js", `${entry}?claude-code-mod=1`, {}))
-      .rejects.toThrow(`${grandchild}:2: ${TIMER}`);
+      .rejects.toThrow(`${posix(grandchild)}:2: ${TIMER}`);
   });
 
   it("does not fail a helper the test imports first after the mod's file changed", async () => {
@@ -582,7 +648,7 @@ describe("claudeCodeMod sandbox hooks", () => {
     await callHook(plugin, "transform", ctx, importing, `${entry}?claude-code-mod=1`);
 
     await expect(callHook(plugin, "resolveId", fakeContext(true), "./helper.js", `${entry}?claude-code-mod=1`, {}))
-      .rejects.toThrow(`${helper}:2: ${TIMER}`);
+      .rejects.toThrow(`${posix(helper)}:2: ${TIMER}`);
   });
 
   it("terminates when two members import each other", async () => {
@@ -641,10 +707,56 @@ const writeRunProject = async (dir: string, first: Early) => {
   );
 };
 
-const runProject = async (first: Early, extra: Partial<ClaudeCodeModOptions> = {}): Promise<Run> => {
+type Writer = (dir: string) => Promise<void>;
+
+const writeImportProject = (importLine: string, handler: string, expected: string): Writer => async (dir) => {
+  await mkdir(join(dir, "hooks"), { recursive: true });
+
+  await mkdir(join(dir, "node_modules/bundled-dep"), { recursive: true });
+
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "sandbox-run" }));
+
+  await writeFile(
+    join(dir, "node_modules/bundled-dep/package.json"),
+    JSON.stringify({ name: "bundled-dep", version: "1.0.0", type: "module", exports: "./index.js" }),
+  );
+
+  await writeFile(
+    join(dir, "node_modules/bundled-dep/index.js"),
+    "export const pad = (text) => \"<\" + text + \">\";\n",
+  );
+
+  await writeFile(
+    join(dir, "hooks/register.js"),
+    [
+      importLine,
+      "export function register(on) {",
+      `  on("command.run", { command: "go" }, () => ({ text: ${handler} }));`,
+      "}",
+      "",
+    ].join("\n"),
+  );
+
+  await writeFile(
+    join(dir, "mod.test.js"),
+    [
+      "import { expect, test } from \"claude-code/testing\";",
+      "test(\"loads the mod\", async ($) => {",
+      `  expect((await $.command.run({ command: "go" })).text).toBe("${expected}");`,
+      "});",
+      "",
+    ].join("\n"),
+  );
+};
+
+const runProject = async (
+  first: Early,
+  extra: Partial<ClaudeCodeModOptions> = {},
+  write: Writer = (dir) => writeRunProject(dir, first),
+): Promise<Run> => {
   const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-run-"));
 
-  await writeRunProject(dir, first);
+  await write(dir);
 
   let stderr = "";
 
@@ -715,5 +827,40 @@ describe("claudeCodeMod sandbox check in a real Vitest run", () => {
 
     expect(run?.state).toBe("passed");
     expect(run?.stderr).toMatch(TIMER_AT);
+  });
+});
+
+describe("claudeCodeMod imports rule in a real Vitest run", () => {
+  const runs = new Map<string, Run>();
+
+  beforeAll(async () => {
+    runs.set(
+      "bundled",
+      await runProject(
+        undefined,
+        {},
+        writeImportProject("import { pad } from \"bundled-dep\";", "pad(\"1\")", "<1>"),
+      ),
+    );
+
+    runs.set(
+      "node",
+      await runProject(
+        undefined,
+        {},
+        writeImportProject("import { readFileSync } from \"node:fs\";", "typeof readFileSync", "function"),
+      ),
+    );
+  }, 120_000);
+
+  it("passes a mod that imports an npm package the build bundles under the default strictSandbox", () => {
+    expect(runs.get("bundled")?.state).toBe("passed");
+  });
+
+  it("fails a mod that imports node:fs", () => {
+    const run = runs.get("node");
+
+    expect(run?.state).toBe("failed");
+    expect(run?.messages).toContainEqual(expect.stringMatching(/import "node:fs" is not allowed/));
   });
 });

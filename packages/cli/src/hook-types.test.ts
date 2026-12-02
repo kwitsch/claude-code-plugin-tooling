@@ -1,3 +1,4 @@
+import { checkHookTypesPath } from "@kwitsch/claude-code-plugin-core";
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -76,6 +77,12 @@ describe("hookTypes", () => {
 
   it("passes --check on a matching file", async () => {
     const templatePath = await project(TEMPLATE, { [TARGET]: SOURCE });
+
+    expect(await hookTypes(templatePath, true)).toEqual({ code: 0, lines: [`"${TARGET}" is up to date`] });
+  });
+
+  it("treats a CRLF file with the generated content as up to date", async () => {
+    const templatePath = await project(TEMPLATE, { [TARGET]: SOURCE.replaceAll("\n", "\r\n") });
 
     expect(await hookTypes(templatePath, true)).toEqual({ code: 0, lines: [`"${TARGET}" is up to date`] });
   });
@@ -219,5 +226,45 @@ describe("hookTypes", () => {
     expect(await hookTypes(templatePath, false, true)).toEqual({ code: 0, lines: [`wrote "${TARGET}"`] });
 
     expect(await read(templatePath)).toBe(SOURCE);
+  });
+
+  it("writes a hookTypes file whose name starts with two dots inside the template directory", async () => {
+    const templatePath = await project({ ...TEMPLATE, hookTypes: "..types.d.ts" });
+
+    expect(await hookTypes(templatePath, false)).toEqual({ code: 0, lines: [`wrote "..types.d.ts"`] });
+
+    expect(await readFile(join(dirname(templatePath), "..types.d.ts"), "utf8")).toBe(SOURCE);
+  });
+
+  it("fails for a hookTypes path above the template directory and writes nothing", async () => {
+    const root = dirname(await project({}));
+
+    const templatePath = join(root, "sub", "hooks.json");
+
+    await mkdir(dirname(templatePath), { recursive: true });
+
+    await writeFile(templatePath, JSON.stringify({ ...TEMPLATE, hookTypes: "../x.d.ts" }));
+
+    const result = await hookTypes(templatePath, false);
+
+    expect(result.code).toBe(1);
+
+    expect(result.lines.at(-1)).toBe(
+      `error: ${checkHookTypesPath(dirname(templatePath), "../x.d.ts").issues[0]?.message}`,
+    );
+
+    await expect(readFile(join(root, "x.d.ts"), "utf8")).rejects.toThrow(/ENOENT/);
+  });
+
+  it("fails for an absolute hookTypes path (invalid template field) and writes nothing", async () => {
+    const root = dirname(await project({}));
+
+    const target = join(root, "x.d.ts");
+
+    const templatePath = await project({ ...TEMPLATE, hookTypes: target });
+
+    expect((await hookTypes(templatePath, false)).code).toBe(1);
+
+    await expect(readFile(target, "utf8")).rejects.toThrow(/ENOENT/);
   });
 });

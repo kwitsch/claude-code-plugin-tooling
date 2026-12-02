@@ -8,6 +8,7 @@ import type {
 } from "@kwitsch/claude-code-plugin-core";
 import {
   bundleEntries,
+  checkHookTypesPath,
   pluginManifest,
   renderHookInputTypes,
   renderHooksTemplate,
@@ -144,10 +145,20 @@ async function checkHookTypes(
   source: string,
   issues: Array<Issue>,
 ) {
+  const dir = dirname(templatePath);
+  const target = resolve(dir, hookTypes);
+  const [invalid] = checkHookTypesPath(dir, hookTypes).issues;
+
+  if (invalid) {
+    issues.push({ ...invalid, file });
+
+    return;
+  }
+
   let text: string;
 
   try {
-    text = await readFile(resolve(dirname(templatePath), hookTypes), "utf8");
+    text = await readFile(target, "utf8");
   } catch (error) {
     if (!isErrno(error, "ENOENT")) {
       throw error;

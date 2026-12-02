@@ -1,7 +1,7 @@
 /* oxlint-disable landmines/max-exports-per-module -- the package entry point re-exports the whole public API */
 export type { BuildEntry } from "./build-entry.js";
 
-export { bundleEntries } from "./bundle-entries.js";
+export { bundleEntries, bundlesModImport, MOD_NEVER_BUNDLE } from "./bundle-entries.js";
 
 export type { BundleEntriesResult, FileCopy } from "./bundle-entries.js";
 
@@ -13,9 +13,9 @@ export { checkHookPlaceholders } from "./hook-placeholders.js";
 
 export type { HookPlaceholdersResult } from "./hook-placeholders.js";
 
-export { renderHooksTemplate } from "./hooks-template.js";
+export { checkHookTypesPath, renderHooksTemplate } from "./hooks-template.js";
 
-export type { HooksTemplateResult } from "./hooks-template.js";
+export type { HooksTemplateResult, HookTypesPathResult } from "./hooks-template.js";
 
 export { ISSUE_CODES } from "./issue.js";
 

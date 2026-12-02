@@ -1,5 +1,36 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [d66ab20]
+  - @kwitsch/claude-code-plugin-core@0.10.0
+
+## 0.6.0
+
+### Minor Changes
+
+- 0e90f99: BREAKING: the `imports` sandbox rule now accepts bare imports the build bundles, so a mod that imports an npm package no longer needs `strictSandbox: { imports: false }`; `node:*` modules and Node builtins are still rejected.
+
+### Patch Changes
+
+- Updated dependencies [57dc8b4]
+  - @kwitsch/claude-code-plugin-core@0.9.0
+
+## 0.5.6
+
+### Patch Changes
+
+- Updated dependencies [aae337d]
+  - @kwitsch/claude-code-plugin-core@0.8.3
+
+## 0.5.5
+
+### Patch Changes
+
+- 9fd954a: Fix `portable` mode on Windows, where the kit failed to recognise its own stack frames because of backslash paths.
+
 ## 0.5.4
 
 ### Patch Changes
