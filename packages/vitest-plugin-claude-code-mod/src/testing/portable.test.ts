@@ -602,3 +602,105 @@ describe("portablePlugins", () => {
     });
   });
 });
+
+const CLOSURE_CALL =
+  "test(\"x\", { plugins: [{ name: \"above\", register(on) { on(\"prompt.submit\", (_$, e, next) => abandonNext ? e : next(e)); } }] }, async () => {";
+
+const CLOSURE_SOURCE: ReadonlyArray<string> = [
+  "import { test } from \"claude-code/testing\";",
+  "",
+  "let abandonNext = false;",
+  "",
+  CLOSURE_CALL,
+  "  abandonNext = true;",
+  "});",
+  "",
+];
+
+const CLOSURE_REPORT = `mod.test.js:${
+  CLOSURE_SOURCE.indexOf(CLOSURE_CALL) + 1
+}: portable: inline plugin "above" register() uses abandonNext from outside its own source, which claude plugin test does not provide because it serializes register`;
+
+const IMPORTED_SOURCE: ReadonlyArray<string> = [
+  "import { join } from \"node:path\";",
+  "import { test } from \"claude-code/testing\";",
+  "",
+  "test(\"x\", { plugins: [{ name: \"above\", register(on) { on(join(\"prompt\", \"submit\"), (_$, e, next) => next(e)); } }] }, async () => {});",
+  "",
+];
+
+const BOUND_SOURCE: ReadonlyArray<string> = [
+  "import { test } from \"claude-code/testing\";",
+  "",
+  "test(\"x\", { plugins: [{ name: \"bound\", register: ((tag, on) => on(\"prompt.submit\", (_$, e, next) => next(e))).bind(null, \"t\") }] }, async () => {});",
+  "",
+];
+
+const CLEAN_SOURCE: ReadonlyArray<string> = [
+  "import { test } from \"claude-code/testing\";",
+  "",
+  "test(\"x\", { plugins: [{ name: \"clean\", register(on) { const tag = \"clean\"; on(\"prompt.submit\", (_$, e, next) => next({ ...e, tag, at: Date.now() })); } }] }, async () => {});",
+  "",
+];
+
+describe("portable inline plugins in a real Vitest run", () => {
+  const runs = new Map<string, PortableRun>();
+
+  beforeAll(async () => {
+    runs.set("warn", await runPortable({ portable: true }, CLOSURE_SOURCE));
+
+    runs.set("error", await runPortable({ portable: "error" }, CLOSURE_SOURCE));
+
+    runs.set("off", await runPortable({}, CLOSURE_SOURCE));
+
+    runs.set("imported", await runPortable({ portable: true }, IMPORTED_SOURCE));
+
+    runs.set("bound", await runPortable({ portable: "error" }, BOUND_SOURCE));
+
+    runs.set("clean", await runPortable({ portable: true }, CLEAN_SOURCE));
+  }, 180_000);
+
+  it("warns with the test call's file and line under portable: true and still passes", () => {
+    const run = runs.get("warn");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toContain(CLOSURE_REPORT);
+  });
+
+  it("fails only that test with the same message under portable: \"error\"", () => {
+    const run = runs.get("error");
+
+    expect(run?.state).toBe("failed");
+    expect(run?.messages.join("\n")).toContain(CLOSURE_REPORT);
+  });
+
+  it("prints nothing and passes without portable", () => {
+    const run = runs.get("off");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toBe("");
+  });
+
+  it("reports an imported function as an imported binding without Vite's identifiers", () => {
+    const run = runs.get("imported");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toContain("register() uses an imported binding from outside its own source");
+    expect(run?.output).not.toContain("__vite_ssr_");
+    expect(run?.output).not.toContain("__vi_import_");
+  });
+
+  it("warns that a bound register was not checked and still passes under portable: \"error\"", () => {
+    const run = runs.get("bound");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toContain("register() was not checked");
+  });
+
+  it("prints nothing for a register that uses only on, its own locals and globals", () => {
+    const run = runs.get("clean");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toBe("");
+  });
+});
