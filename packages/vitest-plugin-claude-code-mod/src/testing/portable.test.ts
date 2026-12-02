@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
@@ -252,5 +252,19 @@ describe("portable mode in a real Vitest run", () => {
 
     expect(run?.state).toBe("passed");
     expect(run?.output).toBe("");
+  });
+});
+
+describe("README", () => {
+  it("documents portable mode and keeps the deviation bullet in line with OFFICIAL_MATCHERS", async () => {
+    const readme = await readFile(new URL("../../README.md", import.meta.url), "utf8");
+
+    expect(readme).toContain("## Portable mode");
+    expect(readme).toContain("](#portable-mode)");
+    expect(readme).toContain(WORDING);
+
+    for (const name of OFFICIAL_MATCHERS) {
+      expect(readme).toContain(`\`${name}\``);
+    }
   });
 });
