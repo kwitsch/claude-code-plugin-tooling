@@ -280,6 +280,14 @@ describe("output checks", () => {
     );
   });
 
+  it("prints a mod issue without a line as file, message and rule only", async () => {
+    const root = await project(MOD_FILES);
+
+    await expect(build(root, TEMPLATE, undefined, { entryFileNames: "[name].mjs" })).rejects.toThrow(
+      /mod-invalid {2}hooks\/register\.mjs: file name must end in "\.js" \[fileName\]/,
+    );
+  });
+
   it("rejects a non-es format", async () => {
     const root = await project(MOD_FILES);
 
