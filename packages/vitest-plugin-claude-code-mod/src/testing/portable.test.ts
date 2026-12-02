@@ -1,5 +1,12 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Writable } from "node:stream";
 import type { ExpectStatic } from "vitest";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { createVitest } from "vitest/node";
+import type { ClaudeCodeModOptions } from "../index.js";
+import { claudeCodeMod } from "../index.js";
 import { OFFICIAL_MATCHERS, portableExpect } from "./portable.js";
 
 const EIGHT = ["toBe", "toEqual", "toMatch", "toMatchObject", "toContain", "toBeDefined", "toBeUndefined", "toThrow"];
@@ -132,5 +139,118 @@ describe("portableExpect", () => {
     check([1]).toHaveLength(1);
 
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+interface PortableRun {
+  readonly state: string | undefined;
+  readonly messages: ReadonlyArray<string>;
+  readonly output: string;
+  readonly line: number;
+}
+
+const CALL = "  expect([1]).toHaveLength(1);";
+
+const runPortable = async (extra: Partial<ClaudeCodeModOptions>): Promise<PortableRun> => {
+  const dir = await mkdtemp(join(tmpdir(), "claude-code-mod-portable-"));
+
+  const source = [
+    "import { expect, test } from \"claude-code/testing\";",
+    "",
+    "test(\"calls an unofficial matcher\", async () => {",
+    CALL,
+    "});",
+    "",
+  ];
+
+  await mkdir(join(dir, "hooks"), { recursive: true });
+
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "portable-run" }));
+
+  await writeFile(join(dir, "hooks/register.js"), "export function register() {}\n");
+
+  await writeFile(join(dir, "mod.test.js"), source.join("\n"));
+
+  let output = "";
+
+  const sink = new Writable({
+    write(_chunk: unknown, _encoding, callback) {
+      callback();
+    },
+  });
+
+  const exitCode = process.exitCode;
+
+  const vitest = await createVitest(
+    {
+      root: dir,
+      config: false,
+      watch: false,
+      include: ["mod.test.js"],
+      reporters: [{
+        onUserConsoleLog(log: { readonly content: string }) {
+          output += log.content;
+        },
+      }],
+    },
+    { root: dir, plugins: [claudeCodeMod({ mod: "hooks/register.js", ...extra })] },
+    { stdout: sink, stderr: sink },
+  );
+
+  try {
+    const { testModules } = await vitest.start();
+
+    const tests = [...(testModules[0]?.children.allTests() ?? [])];
+    const result = tests.length === 1 ? tests[0]?.result() : undefined;
+
+    return {
+      state: result?.state,
+      messages: result?.state === "failed" ? result.errors.map((error) => error.message) : [],
+      output,
+      line: source.indexOf(CALL) + 1,
+    };
+  } finally {
+    await vitest.close();
+
+    process.exitCode = exitCode;
+
+    await rm(dir, { recursive: true, force: true });
+  }
+};
+
+describe("portable mode in a real Vitest run", () => {
+  const runs = new Map<string, PortableRun>();
+
+  beforeAll(async () => {
+    runs.set("warn", await runPortable({ portable: true }));
+
+    runs.set("error", await runPortable({ portable: "error" }));
+
+    runs.set("off", await runPortable({}));
+  }, 120_000);
+
+  it("warns with the matcher, the file and the exact source line under portable: true", () => {
+    const run = runs.get("warn");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toContain("toHaveLength()");
+    expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: `));
+  });
+
+  it("fails the test with the same location under portable: \"error\"", () => {
+    const run = runs.get("error");
+
+    expect(run?.state).toBe("failed");
+
+    expect(run?.messages.join("\n")).toMatch(
+      new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: toHaveLength\(\)`),
+    );
+  });
+
+  it("leaves expect untouched and prints nothing without portable", () => {
+    const run = runs.get("off");
+
+    expect(run?.state).toBe("passed");
+    expect(run?.output).toBe("");
   });
 });
