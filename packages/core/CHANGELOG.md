@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.8.1
+
+### Patch Changes
+
+- cc6fc24: `checkMod` now reports a concatenated `import()` argument such as `import("./a/" + n)` as a `computedImport` issue instead of accepting it or printing a garbled `imports` message, and it accepts a template literal without expressions like ``import(`./a/b.js`)`` as a static specifier.
+
 ## 0.8.0
 
 ### Minor Changes
