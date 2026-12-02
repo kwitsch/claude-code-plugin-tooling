@@ -146,7 +146,7 @@ Rules:
 - Only calls through the `expect` of `claude-code/testing` are checked. `expect.soft`, `expect.poll` and tests that import `expect` from `"vitest"` are not checked.
 - `.not`, `.resolves`, `.rejects`, `expect.any` and `expect.objectContaining` are accepted, as `claude plugin test` accepts them; `.not.toHaveLength` is still reported.
 - `vi.*` is not flagged directly. Its assertions, such as `toHaveBeenCalled`, are, and a test file that imports `vitest` fails to load under `claude plugin test`.
-- `toMatchInlineSnapshot` and `toThrowErrorMatchingInlineSnapshot` write their snapshot into the test file as without `portable`, also behind `.resolves` and `.rejects`; like every matcher outside the eight they are reported, because the official kit does not document them. These two are reported when the property is accessed, not when the matcher is called, so merely reading `expect(x).toMatchInlineSnapshot` warns (or throws under `"error"`).
+- `toMatchInlineSnapshot` and `toThrowErrorMatchingInlineSnapshot` write their snapshot into the test file as without `portable` (`toMatchInlineSnapshot` is also verified behind `.resolves` and `.rejects`); like every matcher outside the eight they are reported, because the official kit does not document them. These two are reported when the property is accessed, not when the matcher is called, so merely reading `expect(x).toMatchInlineSnapshot` warns (or throws under `"error"`).
 - The eight are what the official kit documents, not a runtime limit: `claude plugin test` currently also runs others, such as `toHaveLength`, but that wider set is undocumented and may change.
 
 ## Kit
