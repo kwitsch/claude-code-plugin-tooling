@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.13.0
+
+### Minor Changes
+
+- 18f6ea3: BREAKING: `checkMod` now reports a mod source whose brackets, parens or braces (strings and comments included) nest deeper than 128 levels as a `syntax` issue, so such a source now fails the build, the CLI check and the vitest plugin instead of crashing the parser or passing.
+
 ## 0.12.0
 
 ### Minor Changes
