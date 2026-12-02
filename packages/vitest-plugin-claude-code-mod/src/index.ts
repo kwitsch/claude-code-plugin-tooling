@@ -1,6 +1,6 @@
 /* oxlint-disable quality/no-unsafe-dictionary-type -- `userConfig` values are arbitrary JSON the mod author declares; the plugin only checks that they serialise */
 import type { ModRule, PackageJson } from "@kwitsch/claude-code-plugin-core";
-import { checkMod, isRelativeSpecifier, pluginManifest } from "@kwitsch/claude-code-plugin-core";
+import { bundlesModImport, checkMod, isRelativeSpecifier, pluginManifest } from "@kwitsch/claude-code-plugin-core";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -41,7 +41,10 @@ const TESTING_ENTRY = fileURLToPath(
 
 const SANDBOX_RULES = ["imports", "computedImport", "globals", "timers"] as const;
 
-const SANDBOX_CHECK = { rules: { fileName: false, register: false, globals: true, timers: true } } as const;
+const SANDBOX_CHECK = {
+  rules: { fileName: false, register: false, globals: true, timers: true },
+  allowImport: bundlesModImport,
+} as const;
 
 const isSandboxRule = (key: string): key is (typeof SANDBOX_RULES)[number] =>
   SANDBOX_RULES.some((rule) => rule === key);

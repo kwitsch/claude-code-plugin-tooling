@@ -78,12 +78,12 @@ Invalid options and an unreadable `package.json`, a missing `name` or a missing 
 
 Before Vitest runs a module of the mod, the plugin checks its source against what Claude Code's mod sandbox provides. Checked are the `mod` modules and every module they reach by relative imports, including a module a test file imported first. Test files and the kit are not checked.
 
-| Rule             | Rejects                                                                                             |
-| ---------------- | --------------------------------------------------------------------------------------------------- |
-| `imports`        | Any import other than a relative path or `claude-code`, including `node:*` modules and npm packages |
-| `computedImport` | `import()` with a computed specifier                                                                |
-| `globals`        | The globals `process`, `Buffer`, `fetch` and `require`                                              |
-| `timers`         | `setTimeout` and `setInterval`; use `$.clock` instead                                               |
+| Rule             | Rejects                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `imports`        | Any import the built mod would still contain: `node:*` modules, Node builtins such as `fs`, and other specifiers the build does not bundle. Relative paths, `claude-code` and npm packages the build bundles are allowed |
+| `computedImport` | `import()` with a computed specifier                                                                                                                                                                                     |
+| `globals`        | The globals `process`, `Buffer`, `fetch` and `require`                                                                                                                                                                   |
+| `timers`         | `setTimeout` and `setInterval`; use `$.clock` instead                                                                                                                                                                    |
 
 A module that starts with a shebang or cannot be parsed fails too. Type-only imports and exports are ignored, and `.ts` modules are checked as TypeScript source.
 
@@ -113,7 +113,7 @@ export default defineConfig({
 
 No setting switches a rule off without a warning.
 
-The `imports` rule checks the source, so it rejects every bare npm import, although the tsdown preset bundles all imports except `claude-code` into a built mod. Set `strictSandbox: { imports: false }` to report those imports as warnings.
+The `imports` rule follows the build. The tsdown preset inlines every import of a mod except `claude-code`, so bare npm imports pass. `node:*` modules and bare Node builtins such as `fs` fail, because the built mod would still import them. `strictSandbox: { imports: false }` reports only these remaining cases as warnings.
 
 A `typeof` guard on a watched global (`typeof process !== "undefined"`) is still reported; `strictSandbox: { globals: false }` turns it into a warning.
 
