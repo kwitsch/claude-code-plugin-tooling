@@ -1,6 +1,7 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
 import { vi } from "vitest";
 import type { Caller, Ctx, EngineConfig, Plugin, Site } from "./api-types.js";
+import { EngineBottom } from "./engine-bottom.js";
 import type { Hook, HookApi, HookFn } from "./hooks.js";
 import { fits, frozen, parseOn, selects } from "./match.js";
 import { hookError, Meter, Timeout, withBudget, within } from "./meter.js";
@@ -17,7 +18,7 @@ const MAX_TIMER = 2 ** 31 - 1;
 
 let loads = 0;
 
-export abstract class EngineCore {
+export abstract class EngineCore extends EngineBottom {
   cfg: EngineConfig;
   hooks: Array<Hook> = [];
   stubs: Array<Hook> = [];
@@ -25,18 +26,8 @@ export abstract class EngineCore {
   loading: Promise<void> | undefined = undefined;
   reported: Array<string> = [];
   fatal: Array<unknown> = [];
-  mounts: Set<Site> = new Set();
-  readers: Map<string, Set<Site>> = new Map();
-  forget(site: Site): void {
-    for (const set of this.readers.values()) {
-      set.delete(site);
-    }
-  }
-
-  engineRefs: Set<number> = new Set();
   activity = 0;
   seq = 0;
-  state: Map<string, { value: unknown; version: number }> = new Map();
 
   abstract api(
     hook: Hook,
@@ -46,6 +37,8 @@ export abstract class EngineCore {
   ): { $: HookApi; end: () => boolean };
 
   constructor(cfg: EngineConfig) {
+    super();
+
     this.cfg = cfg;
   }
 
@@ -181,61 +174,6 @@ export abstract class EngineCore {
     });
 
     return [...plugins, ...this.stubs.filter((h) => selects(h.event, event) && fits(h.matcher, e))];
-  }
-
-  bottom(event: string, e: Data, site?: Site): unknown {
-    if (event === "ui.invalidate") {
-      for (const m of this.mounts) {
-        if (e.event === "ui.render") {
-          m.redraw();
-        }
-      }
-
-      return { value: undefined };
-    }
-
-    if (event === "session.append") {
-      return { value: { message: e.message, uuid: e.uuid } };
-    }
-
-    if (event === "state.get" || event === "state.set") {
-      const key = JSON.stringify([e.plugin, e.key, e.id ?? null]);
-      const now = this.state.get(key) ?? { value: undefined, version: 0 };
-
-      if (event === "state.get") {
-        if (site) {
-          const set = this.readers.get(key) ?? new Set<Site>();
-
-          set.add(site);
-
-          this.readers.set(key, set);
-        }
-
-        return { value: { ...now } };
-      }
-
-      if (e.ifVersion !== undefined && e.ifVersion !== now.version) {
-        return { value: { isSet: false, version: now.version } };
-      }
-
-      this.state.set(key, { value: e.value, version: now.version + 1 });
-
-      for (const m of this.readers.get(key) ?? []) {
-        m.redraw();
-      }
-
-      return { value: { isSet: true, version: now.version + 1 } };
-    }
-
-    if (event === "ui.render") {
-      const ref = this.engineRefs.size;
-
-      this.engineRefs.add(ref);
-
-      return { type: "engine", ref };
-    }
-
-    throw new Error(`no implementation for ${event}`);
   }
 
   dispatch(event: string, input: Data, ctx: Ctx): Promise<unknown> | AsyncGenerator<unknown, unknown> {
