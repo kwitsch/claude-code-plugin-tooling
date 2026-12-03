@@ -149,6 +149,10 @@ export const portableExpect: (
   };
 
   const wrapValue = (key: string, value: unknown, target: object): unknown => {
+    if (key === "_obj" || key === "__flags") {
+      return value;
+    }
+
     if (typeof value === "object" && value !== null) {
       if (!CHAIN_WORDS.has(key) && isAssertion(value)) {
         // WARNING: frame 3 counts wrapValue and the get trap that called it

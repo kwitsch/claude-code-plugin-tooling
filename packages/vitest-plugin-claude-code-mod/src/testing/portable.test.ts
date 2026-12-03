@@ -562,6 +562,22 @@ describe("portable chai chains", () => {
     expect(() => walk(check([1]).to.include, ["prototype"])).not.toThrow();
   });
 
+  it("does not report a read of _obj and returns the inner assertion itself", () => {
+    const { check } = setup("error");
+    const inner = expect(1);
+    const outer = check(inner) as unknown as { _obj: unknown };
+
+    expect(() => outer._obj).not.toThrow();
+    expect(outer._obj).toBe(inner);
+  });
+
+  it("does not report a read of object from __flags", () => {
+    const { check } = setup("error");
+    const outer = check(expect(1)) as unknown as { __flags: { object: unknown } };
+
+    expect(() => outer.__flags.object).not.toThrow();
+  });
+
   it.each([true, "error"] as const)("lets a failing property assertion throw its own error under mode %s", (mode) => {
     const { warn, check } = setup(mode);
 
