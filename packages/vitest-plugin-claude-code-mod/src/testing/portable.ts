@@ -48,6 +48,41 @@ const run = (fn: Function, target: unknown, args: Array<unknown>): unknown => {
 
 const PROMISE_MODIFIERS: ReadonlySet<string> = new Set(["resolves", "rejects"]);
 
+const CHAIN_WORDS: ReadonlySet<string> = new Set([
+  "to",
+  "be",
+  "been",
+  "is",
+  "that",
+  "which",
+  "and",
+  "has",
+  "have",
+  "with",
+  "at",
+  "of",
+  "same",
+  "but",
+  "does",
+  "still",
+  "also",
+  "not",
+  "itself",
+  "deep",
+  "nested",
+  "own",
+  "ordered",
+  "any",
+  "all",
+  ...PROMISE_MODIFIERS,
+]);
+
+const isAssertion = (value: object): boolean => {
+  const flags: unknown = Reflect.get(value, "__flags");
+
+  return typeof flags === "object" && flags !== null;
+};
+
 const stripFlaggedErrorFrames = (assertion: object): void => {
   const flags: unknown = Reflect.get(assertion, "__flags");
 
@@ -83,12 +118,12 @@ export const locate: (frame: string | undefined) => string = (frame) => {
 };
 
 /**
- * Wraps `expect` so that a matcher outside the eight the official kit documents is reported with the call site.
+ * Wraps `expect` so that a matcher outside the eight the official kit documents, or a chai property assertion such as `.to.be.true`, is reported with the call site.
  *
  * @param base - The `expect` to wrap.
- * @param mode - `true` reports through `warn` and still runs the matcher; `"error"` throws instead.
- * @param warn - Receives each report once per call site and matcher.
- * @returns A Proxy of `base`; everything but the matcher calls of an assertion passes through.
+ * @param mode - `true` reports through `warn` and still runs the assertion; `"error"` throws instead. A chai property assertion runs before it is reported, so a failing one throws chai's own error first and the portable error appears only once it passes.
+ * @param warn - Receives each report once per call site and matcher or chai property assertion.
+ * @returns A Proxy of `base`; everything but the matcher calls and the chai property assertions (reported when the property is read) of an assertion passes through.
  */
 export const portableExpect: (
   base: ExpectStatic,
@@ -97,10 +132,10 @@ export const portableExpect: (
 ) => ExpectStatic = (base, mode, warn) => {
   const seen = new Set<string>();
 
-  const report = (key: string, stack: string | undefined, frame = 2): void => {
+  const report = (label: string, stack: string | undefined, frame = 2): void => {
     const message = `${
       locate(stack?.split("\n")[frame])
-    }: portable: ${key}() is not among the eight matchers the official kit documents (${OFFICIAL_MATCHERS.join(", ")})`;
+    }: portable: ${label} is not among the eight matchers the official kit documents (${OFFICIAL_MATCHERS.join(", ")})`;
 
     if (mode === "error") {
       throw new Error(message);
@@ -114,7 +149,16 @@ export const portableExpect: (
   };
 
   const wrapValue = (key: string, value: unknown, target: object): unknown => {
+    if (key === "_obj" || key === "__flags") {
+      return value;
+    }
+
     if (typeof value === "object" && value !== null) {
+      if (!CHAIN_WORDS.has(key) && isAssertion(value)) {
+        // WARNING: frame 3 counts wrapValue and the get trap that called it
+        report(key, new Error().stack, 3);
+      }
+
       return wrap(value);
     }
 
@@ -127,7 +171,7 @@ export const portableExpect: (
     }
 
     if (INLINE_SNAPSHOT.has(key)) {
-      report(key, new Error().stack, 3);
+      report(`${key}()`, new Error().stack, 3);
 
       return new Proxy(value, {
         get: (fn, prop) => (prop === "length" ? 0 : Reflect.get(fn, prop, fn)),
@@ -136,7 +180,7 @@ export const portableExpect: (
 
     return new Proxy(value, {
       apply(fn, _thisArg, args: Array<unknown>) {
-        report(key, new Error().stack);
+        report(`${key}()`, new Error().stack);
 
         return run(fn, target, args);
       },
