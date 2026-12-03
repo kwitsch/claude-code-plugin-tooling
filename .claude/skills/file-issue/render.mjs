@@ -10,7 +10,7 @@ const TOP_LEVEL = /^(name|description|title|labels):[ \t]*(\S.*)$/;
 const ITEM_TYPE = /^\s+- type:\s*(\S+)\s*$/;
 const ITEM_KEY = /^\s+(attributes|validations|id|label|required|description|value):[ \t]*(.*)$/;
 const RELATIONS_HEADING = /^#{2,3} Relations[ \t]*$/m;
-const RELATIONS_LINE = /^- (Originating PR|Originating branch|Depends on): \S.*$/;
+const RELATIONS_LINE = /^- (?:(Originating PR|Depends on): #\d+(?:, #\d+)*|(Originating branch): \S+)[ \t]*$/;
 
 const unquote = (value) => value.trim().replace(/^(["'])(.*)\1$/, "$2");
 
@@ -159,9 +159,24 @@ export function renderBody(fields, answers) {
     }
   }
 
+  const seen = new Set();
+
   for (const line of (Object.hasOwn(answers, "relations") ? answers.relations : "").split(/\r?\n/)) {
-    if (line.trim() !== "" && !RELATIONS_LINE.test(line)) {
-      problems.push(`"relations" line not allowed: ${line}`);
+    const match = RELATIONS_LINE.exec(line);
+    const key = match?.[1] ?? match?.[2];
+
+    if (line.trim() === "") {
+      continue;
+    }
+
+    if (!match) {
+      problems.push(
+        `"relations" line not allowed: ${line} (accepted: "- Originating PR: #N", "- Depends on: #N, #M", "- Originating branch: <name without spaces>")`,
+      );
+    } else if (seen.has(key)) {
+      problems.push(`"relations" repeats "${key}": put all numbers on one line ("- Depends on: #3, #4")`);
+    } else {
+      seen.add(key);
     }
   }
 
@@ -170,12 +185,24 @@ export function renderBody(fields, answers) {
   }
 
   const sections = fields.map((field) => {
-    const answer = Object.hasOwn(answers, field.id) ? answers[field.id].trim() : "";
+    const answer = Object.hasOwn(answers, field.id) ? answers[field.id].replace(/^(\s*\n)+/, "").trimEnd() : "";
 
     return `### ${field.label}\n\n${answer || "_No response_"}`;
   });
 
-  return `${sections.join("\n\n")}\n`;
+  const body = `${sections.join("\n\n")}\n`;
+  const own = fields.findIndex((field) => field.id === "relations");
+
+  if (
+    JSON.stringify(parseRelations(body, "o", "r"))
+    !== JSON.stringify(parseRelations(own < 0 ? "" : sections[own], "o", "r"))
+  ) {
+    throw new Error(
+      "the rendered body changes what issue-loop reads as Relations (a stray Relations heading or an unbalanced HTML comment in an answer)",
+    );
+  }
+
+  return body;
 }
 
 /** Assert-based self-check of the parser against the real forms and of the renderer round trip through `parseRelations`. */
@@ -282,6 +309,39 @@ export function selftest() {
   rejects({ ...valid, problem: "x\n### Relations\n- Depends on: #9" }, /"problem" has a Relations heading line/);
 
   rejects({ ...valid, relations: "Depends: #3" }, /"relations" line not allowed: Depends: #3/);
+
+  for (
+    const line of [
+      "- Depends on: 12",
+      "- Depends on: #A, #B",
+      "- Depends on: #3, 12",
+      "- Originating branch: feat/x (no PR yet)",
+    ]
+  ) {
+    rejects({ ...valid, relations: line }, /"relations" line not allowed.*accepted:/);
+  }
+
+  rejects({ ...valid, relations: "- Depends on: #3\n- Depends on: #4" }, /repeats "Depends on"/);
+
+  assert.deepEqual(
+    parseRelations(renderBody(feature, { ...valid, problem: "  ## Relations\n- Depends on: #9" }), "o", "r").dependsOn,
+    [],
+  );
+
+  rejects({ ...valid, problem: "## Relations<!-- x -->\n- Depends on: #9" }, /changes what issue-loop reads/);
+
+  assert.throws(
+    () =>
+      renderBody(
+        [{ id: "a", label: "A" }, { id: "relations", label: "Relations" }, { id: "b", label: "B" }],
+        { a: "<!-- open", relations: "- Depends on: #3", b: "-->" },
+      ),
+    /changes what issue-loop reads/,
+  );
+
+  assert.ok(
+    renderBody(feature, { ...valid, problem: "    code\n    more" }).startsWith("### Problem\n\n    code\n    more\n"),
+  );
 
   assert.throws(
     () => renderBody(feature, { problem: "p", relations: "Depends: #3" }),
