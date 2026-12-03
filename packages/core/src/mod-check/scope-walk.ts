@@ -503,11 +503,13 @@ export const collectUses = (
       if (isNode(head) && head.type === "Identifier") {
         const via = String(head["name"]);
 
-        uses.push(
-          via === "globalThis"
-            ? { node: access.node, name: access.name, via, scope: inner }
-            : { node: access.node, name: access.name, via, scope: inner, aliased: true },
-        );
+        uses.push({
+          node: access.node,
+          name: access.name,
+          via,
+          scope: inner,
+          ...(via === "globalThis" ? {} : { aliased: true as const }),
+        });
       }
     }
 
