@@ -15,6 +15,7 @@
   "scripts": {
     "build": "tsdown src/index.ts src/check-mod-bin.ts",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.include=\"src/**/*.ts\"",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
