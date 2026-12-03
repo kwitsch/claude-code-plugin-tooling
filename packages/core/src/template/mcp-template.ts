@@ -1,8 +1,8 @@
-import type { BuildEntry } from "./build-entry.js";
-import type { Issue } from "./issue.js";
-import { isRecord } from "./json-guards.js";
+import type { BuildEntry } from "../build-entry.js";
+import type { Issue } from "../issue.js";
+import { isRecord } from "../json-guards.js";
+import type { IssuePath } from "../validate-manifest.js";
 import { notAnObject, rewriteCommand } from "./template-command.js";
-import type { IssuePath } from "./validate-manifest.js";
 
 export interface McpTemplateResult {
   readonly mcpJson: object | undefined;

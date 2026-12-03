@@ -5,17 +5,17 @@ export { bundleEntries, bundlesModImport, isNeverBundled, MOD_NEVER_BUNDLE } fro
 
 export type { BundleEntriesResult, FileCopy } from "./bundle-entries.js";
 
-export { renderHookInputTypes } from "./hook-input-types.js";
+export { renderHookInputTypes } from "./template/hook-input-types.js";
 
-export type { HookInputTypesResult } from "./hook-input-types.js";
+export type { HookInputTypesResult } from "./template/hook-input-types.js";
 
-export { checkHookPlaceholders } from "./hook-placeholders.js";
+export { checkHookPlaceholders } from "./template/hook-placeholders.js";
 
-export type { HookPlaceholdersResult } from "./hook-placeholders.js";
+export type { HookPlaceholdersResult } from "./template/hook-placeholders.js";
 
-export { checkHookTypesPath, renderHooksTemplate } from "./hooks-template.js";
+export { checkHookTypesPath, renderHooksTemplate } from "./template/hooks-template.js";
 
-export type { HooksTemplateResult, HookTypesPathResult } from "./hooks-template.js";
+export type { HooksTemplateResult, HookTypesPathResult } from "./template/hooks-template.js";
 
 export { ISSUE_CODES } from "./issue.js";
 
@@ -25,9 +25,9 @@ export { pluginManifest } from "./map-manifest.js";
 
 export type { ManifestResult } from "./map-manifest.js";
 
-export { renderMcpTemplate } from "./mcp-template.js";
+export { renderMcpTemplate } from "./template/mcp-template.js";
 
-export type { McpTemplateResult } from "./mcp-template.js";
+export type { McpTemplateResult } from "./template/mcp-template.js";
 
 export { isRelativeSpecifier } from "./mod-check/ast.js";
 

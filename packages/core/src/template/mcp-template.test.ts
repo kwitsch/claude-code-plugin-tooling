@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import type { IssueCode, McpTemplateResult } from "./index.js";
-import { renderMcpTemplate } from "./index.js";
+import type { IssueCode, McpTemplateResult } from "../index.js";
+import { renderMcpTemplate } from "../index.js";
 
-import type { IssuePath } from "./validate-manifest.js";
+import type { IssuePath } from "../validate-manifest.js";
 
 const issue = (code: IssueCode, message: string, path: IssuePath) => ({
   severity: "error",

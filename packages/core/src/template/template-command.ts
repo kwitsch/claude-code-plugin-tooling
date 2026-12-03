@@ -1,11 +1,11 @@
 import { posix } from "node:path";
-import type { BuildEntry } from "./build-entry.js";
-import type { Issue, IssueCode } from "./issue.js";
-import type { JsonRecord } from "./json-guards.js";
-import { isStringArray } from "./json-guards.js";
-import { isAbsolute, nameOf } from "./source-path.js";
-import type { IssuePath } from "./validate-manifest.js";
-import { label, show } from "./validate-manifest.js";
+import type { BuildEntry } from "../build-entry.js";
+import type { Issue, IssueCode } from "../issue.js";
+import type { JsonRecord } from "../json-guards.js";
+import { isStringArray } from "../json-guards.js";
+import { isAbsolute, nameOf } from "../source-path.js";
+import type { IssuePath } from "../validate-manifest.js";
+import { label, show } from "../validate-manifest.js";
 
 const TYPESCRIPT_COMMAND = /^\S+\.m?ts(\s|$)/;
 

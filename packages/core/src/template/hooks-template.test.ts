@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { HooksTemplateResult, IssueCode, IssueSeverity } from "./index.js";
-import { checkHookTypesPath, renderHooksTemplate } from "./index.js";
+import type { HooksTemplateResult, IssueCode, IssueSeverity } from "../index.js";
+import { checkHookTypesPath, renderHooksTemplate } from "../index.js";
 
-import type { IssuePath } from "./validate-manifest.js";
+import type { IssuePath } from "../validate-manifest.js";
 
 const issue = (severity: IssueSeverity, code: IssueCode, message: string, path: IssuePath) => ({
   severity,

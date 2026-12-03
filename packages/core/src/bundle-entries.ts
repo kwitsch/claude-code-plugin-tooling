@@ -5,7 +5,7 @@ import type { Issue } from "./issue.js";
 import { isRecord } from "./json-guards.js";
 import { isScriptSource } from "./script-entries.js";
 import { isAbsolute } from "./source-path.js";
-import { invalid } from "./template-command.js";
+import { invalid } from "./template/template-command.js";
 import { show } from "./validate-manifest.js";
 
 /** Specifiers a mod imports that the build leaves external (not inlined). */

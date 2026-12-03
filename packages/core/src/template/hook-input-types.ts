@@ -1,8 +1,8 @@
-import type { Issue } from "./issue.js";
-import type { JsonRecord } from "./json-guards.js";
-import { isRecord } from "./json-guards.js";
+import type { Issue } from "../issue.js";
+import type { JsonRecord } from "../json-guards.js";
+import { isRecord } from "../json-guards.js";
+import type { IssuePath } from "../validate-manifest.js";
 import { invalid, notAnObject } from "./template-command.js";
-import type { IssuePath } from "./validate-manifest.js";
 
 export interface HookInputTypesResult {
   readonly source: string;

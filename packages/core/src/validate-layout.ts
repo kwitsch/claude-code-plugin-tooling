@@ -5,7 +5,7 @@ import type { Issue } from "./issue.js";
 import type { ManifestPath } from "./manifest-paths.js";
 import { manifestPaths } from "./manifest-paths.js";
 import type { PluginManifest } from "./plugin-manifest.js";
-import { OUTPUT_DIRS } from "./template-command.js";
+import { OUTPUT_DIRS } from "./template/template-command.js";
 import { label, show } from "./validate-manifest.js";
 
 export interface LayoutInput {
