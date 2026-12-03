@@ -34,3 +34,17 @@ describe("README redraw and skipped ui.render hooks", () => {
     expect(text).not.toContain("Not implemented: `redraw()`");
   });
 });
+
+describe("README client acts", () => {
+  it("documents all 18 members and the no-Client deviation", async () => {
+    const text = await readme();
+
+    expect(text).toContain("all 18 members");
+
+    expect(text).toContain("<act>: the drawing holds no Client");
+
+    expect(text).toContain("a mounted drawing: <field>: expected ...");
+
+    expect(text).not.toContain("Not implemented: the client acts");
+  });
+});

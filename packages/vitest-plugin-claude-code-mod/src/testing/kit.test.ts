@@ -935,14 +935,22 @@ test("the mounted handle has these members", { plugins: [NEXTER] }, async ($) =>
   const ui = await $.ui.mount(NEXTER_MOUNT);
 
   expect(Object.keys(ui).sort()).toEqual([
+    "advance",
     "drawn",
     "find",
     "findAll",
     "input",
     "keepsBeneath",
+    "key",
+    "pointer",
+    "post",
     "press",
     "redraw",
+    "resize",
     "select",
+    "setBeneath",
+    "setMotionReduced",
+    "setWindowFocused",
     "surface",
     "unmount",
   ]);
@@ -950,6 +958,14 @@ test("the mounted handle has these members", { plugins: [NEXTER] }, async ($) =>
 
 interface Loose {
   redraw(props?: unknown): Promise<void>;
+  key(event?: unknown): Promise<void>;
+  pointer(event?: unknown): Promise<void>;
+  post(data?: unknown): Promise<void>;
+  setBeneath(beneath?: unknown): Promise<void>;
+  resize(size?: unknown): Promise<void>;
+  setWindowFocused(isFocused?: unknown): Promise<void>;
+  setMotionReduced(isReduced?: unknown): Promise<void>;
+  advance(ms?: unknown): Promise<void>;
 }
 
 interface Drawn {
@@ -1153,4 +1169,100 @@ vitest("a ui.render hook that throws on the first draw does not reject the mount
   expect(result).toMatch(skipped("boomer"));
 
   expect(seen).toStrictEqual({ texts: [], beneath: true });
+});
+
+const ACT_CASES: ReadonlyArray<readonly [string, (ui: Loose) => Promise<void>, string]> = [
+  ["key()", (ui) => ui.key(), "a mounted drawing: event.key: expected string"],
+  ["key('a')", (ui) => ui.key("a"), "a mounted drawing: event.key: expected string"],
+  [
+    "pointer({})",
+    (ui) => ui.pointer({}),
+    "a mounted drawing: event.type: expected one of down, move, up, enter, leave; event.x: expected number; event.y: expected number",
+  ],
+  [
+    "pointer button",
+    (ui) => ui.pointer({ type: "down", x: 1, y: 2, button: "x" }),
+    "a mounted drawing: event.button: expected one of left, middle, right",
+  ],
+  ["post(undefined)", (ui) => ui.post(undefined), "a mounted drawing: data: expected nonoptional"],
+  ["setBeneath('x')", (ui) => ui.setBeneath("x"), "a mounted drawing: beneath: expected array"],
+  [
+    "setBeneath item",
+    (ui) => ui.setBeneath([{ type: "Text" }]),
+    "a mounted drawing: beneath.0.x: expected number; beneath.0.y: expected number; beneath.0.columns: expected number; beneath.0.rows: expected number; beneath.0.kind: expected one of interface, conversation",
+  ],
+  ["resize()", (ui) => ui.resize(), "a mounted drawing: columns: expected number; rows: expected number"],
+  ["resize(50)", (ui) => ui.resize(50), "a mounted drawing: columns: expected number; rows: expected number"],
+  ["setWindowFocused", (ui) => ui.setWindowFocused("yes"), "a mounted drawing: isFocused: expected boolean"],
+  ["setMotionReduced", (ui) => ui.setMotionReduced(1), "a mounted drawing: isReduced: expected boolean"],
+  ["advance('x')", (ui) => ui.advance("x"), "a mounted drawing: ms: expected number"],
+  ["advance(-1)", (ui) => ui.advance(-1), "a mounted drawing: ms: Too small: expected number to be >=0"],
+];
+
+test("every act rejects an invalid argument with the binary's exact text", { plugins: [BOOMER] }, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  const loose: Loose = ui;
+
+  for (const [label, run, expected] of ACT_CASES) {
+    expect([label, await failure(run(loose))]).toEqual([label, expected]);
+  }
+});
+
+test("key, pointer, post, setBeneath and resize reject with the no-Client text, the others resolve", {
+  plugins: [BOOMER],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  expect(await failure(ui.key({ key: "a" }))).toBe("key: the drawing holds no Client");
+
+  expect(await failure(ui.pointer({ type: "move", x: 0, y: 0 }))).toBe("pointer: the drawing holds no Client");
+
+  expect(await failure(ui.post({ type: "x" }))).toBe("post: the drawing holds no Client");
+
+  expect(await failure(ui.setBeneath([]))).toBe("setBeneath: the drawing holds no Client");
+
+  expect(await failure(ui.resize({ columns: 80, rows: 24 }))).toBe("resize: the drawing holds no Client");
+
+  expect(await ui.setWindowFocused(false)).toBeUndefined();
+
+  expect(await ui.setMotionReduced(false)).toBeUndefined();
+
+  expect(await ui.advance(0)).toBeUndefined();
+
+  expect(await ui.advance(5)).toBeUndefined();
+});
+
+test("after unmount an invalid argument still wins, and a valid one rejects as unmounted", {
+  plugins: [BOOMER],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  const loose: Loose = ui;
+
+  await ui.unmount();
+
+  expect(await failure(loose.key())).toBe("a mounted drawing: event.key: expected string");
+
+  expect(await failure(loose.pointer({}))).toBe(
+    "a mounted drawing: event.type: expected one of down, move, up, enter, leave; event.x: expected number; event.y: expected number",
+  );
+
+  expect(await failure(loose.redraw("x"))).toBe("a mounted drawing: props: expected record");
+
+  const valid = await Promise.all([
+    failure(ui.key({ key: "a" })),
+    failure(ui.pointer({ type: "up", x: 1, y: 1 })),
+    failure(ui.post({})),
+    failure(ui.setBeneath([])),
+    failure(ui.resize({ columns: 1, rows: 1 })),
+    failure(ui.setWindowFocused(true)),
+    failure(ui.setMotionReduced(true)),
+    failure(ui.advance(1)),
+    failure(ui.redraw()),
+    failure(ui.keepsBeneath()),
+    failure(ui.unmount()),
+  ]);
+
+  expect(valid).toEqual(Array.from({ length: 11 }, () => "this drawing was unmounted"));
 });

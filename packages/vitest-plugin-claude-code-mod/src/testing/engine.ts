@@ -305,6 +305,14 @@ export class Engine extends EngineCore {
 
         await site.drawing;
       },
+      key: async (event) => runAct("key", event, live),
+      pointer: async (event) => runAct("pointer", event, live),
+      post: async (data) => runAct("post", data, live),
+      setBeneath: async (beneath) => runAct("setBeneath", beneath, live),
+      resize: async (size) => runAct("resize", size, live),
+      setWindowFocused: async (isFocused) => runAct("setWindowFocused", isFocused, live),
+      setMotionReduced: async (isReduced) => runAct("setMotionReduced", isReduced, live),
+      advance: async (ms) => runAct("advance", ms, live),
       unmount: async () => {
         live();
 
