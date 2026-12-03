@@ -89,6 +89,18 @@ export class Engine extends EngineCore {
 
       const r: unknown = await sent;
 
+      if (event === "prompt.submit") {
+        if (r && typeof r === "object" && ("text" in r || "drop" in r)) {
+          return r;
+        }
+
+        const err = new Error(`${event}: returned neither { text } nor { drop }`);
+
+        this.fatal.push(err);
+
+        throw err;
+      }
+
       if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) {
         throw refuse(r.deny);
       }

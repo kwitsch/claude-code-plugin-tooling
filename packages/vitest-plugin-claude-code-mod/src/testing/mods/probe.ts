@@ -13,6 +13,10 @@ export const register: (on: On, options?: unknown) => void = (on, options) => {
     }
   });
 
+  on("command.run", { command: "submit" }, async ($) => ({
+    text: JSON.stringify(await $.prompt.submit({ text: "wake" })),
+  }));
+
   on("command.run", { command: "unhandled" }, async ($) => ({ text: await $.store.get("k") }));
 
   on("tool.call", () => {
