@@ -13,7 +13,6 @@ class Skipped extends Error {}
 
 const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny !== undefined);
 
-// The longest delay setTimeout takes; a larger one fires at once.
 const MAX_TIMER = 2 ** 31 - 1;
 
 let loads = 0;
@@ -228,7 +227,6 @@ export abstract class EngineCore {
     const hooks = this.chain(event, input, ctx.caller);
     const caller = ctx.caller;
 
-    // The host refuses any command.run made from a command.run hook, whatever the new chain holds.
     const reentered = caller?.active()
       && (event === "command.run"
         ? caller.path.some((h) => h.event === "command.run")

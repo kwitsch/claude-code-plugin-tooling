@@ -109,7 +109,10 @@ test("a command.run hook's call of another command is refused whatever lies bene
     name: "caller",
     register(on) {
       on("command.run", { command: "a" }, async ($) => ({
-        text: await $.command.run({ command: "b" }).then(() => "ran", (error: Error) => error.message),
+        text: await $.command.run({ command: "b" }).then(
+          () => "ran",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
       }));
     },
   }],
