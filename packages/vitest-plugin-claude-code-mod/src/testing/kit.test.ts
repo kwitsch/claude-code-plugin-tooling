@@ -743,6 +743,7 @@ vitest("a timed-out ui.render hook is reported as a skipped hook that fails the 
 
       for (let i = 0; !entered && i < 1000; i++) {
         await vi.advanceTimersByTimeAsync(1);
+        await new Promise((r) => setImmediate(r)); // real macrotask: the mount's I/O is slower on Windows
       }
 
       expect(entered).toBe(true);
