@@ -12,7 +12,7 @@ catalog:
   typescript: 7.0.2
   vite: 8.4.0
   vitest: 5.1.2
-  oxc-parser: 0.160.0
+  oxc-parser: 0.161.0
 
 allowBuilds:
   dprint: true
