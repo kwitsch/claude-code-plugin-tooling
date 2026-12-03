@@ -185,6 +185,74 @@ describe("checkMod", () => {
     });
   });
 
+  it.each(["process", "Buffer", "fetch", "require"])("does not report a typeof guard on %s", (name) => {
+    expect(checkMod(`export const has = typeof ${name} !== "undefined";\n${REGISTER}`, FILE, { rules: SANDBOX }))
+      .toEqual({ issues: [] });
+  });
+
+  it.each(["typeof (process)", "typeof ((process))"])("does not report the parenthesised typeof guard %s", (guard) => {
+    expect(checkMod(`export const has = ${guard} !== "undefined";\n${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [],
+    });
+  });
+
+  it("reports only the real use after a typeof guard, at its line", () => {
+    const code = `export const has = typeof process !== "undefined";\nexport const x = process.env.X;\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 2)],
+    });
+  });
+
+  it("reports a typeof guard before a later binding of the name, at the guard line", () => {
+    const guard = `if (typeof fetch === "undefined") {}\n`;
+    const bind = `const fetch = () => {};\n`;
+
+    expect(checkMod(`${guard}${bind}${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 1)],
+    });
+    expect(checkMod(`export function register() {\n${guard}${bind}}\n`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 2)],
+    });
+  });
+
+  it("does not report a typeof guard after its binding or in a function before a later module binding", () => {
+    expect(checkMod(`const fetch = () => {};\nif (typeof fetch === "undefined") {}\n${REGISTER}`, FILE, {
+      rules: SANDBOX,
+    })).toEqual({ issues: [] });
+    expect(checkMod(`function f() { return typeof fetch; }\nconst fetch = () => {};\nf();\n${REGISTER}`, FILE, {
+      rules: SANDBOX,
+    })).toEqual({ issues: [] });
+  });
+
+  it("still reports the issue's reproduction line", () => {
+    const code =
+      `export const dev = typeof process !== "undefined" && process.env.NODE_ENV === "development";\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("process"), 1)],
+    });
+  });
+
+  it.each(
+    [
+      ["typeof process.env", "globals", globalMessage("process")],
+      ["typeof globalThis.process", "globals", globalMessage("process")],
+      ["!process", "globals", globalMessage("process")],
+      ["typeof require(\"x\")", "globals", globalMessage("require")],
+      ["typeof setTimeout", "timers", timerMessage("setTimeout")],
+    ] as const,
+  )("still reports %s", (expression, rule, message) => {
+    expect(checkMod(`export const v = ${expression};\n${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue(rule, message, 1)],
+    });
+  });
+
+  it("still reports a TypeScript-wrapped typeof operand", () => {
+    expect(checkMod(`export const v = typeof (process as unknown);\n${REGISTER}`, TS_FILE, { rules: TS_RULES }))
+      .toEqual({ issues: [issue("globals", globalMessage("process"), 1, TS_FILE)] });
+  });
+
   it("leaves the globals and timers rules off by default", () => {
     expect(checkMod(`export const env = process.env;\nsetTimeout(() => {}, 0);\n${REGISTER}`, FILE)).toEqual({
       issues: [],
@@ -747,6 +815,10 @@ describe("bundlesModImport", () => {
 });
 
 describe("freeNames", () => {
+  it("still lists the operand of typeof", () => {
+    expect(freeNames("typeof process")).toEqual(["process"]);
+  });
+
   it("excludes the module's own imports but reports an unbound name", () => {
     expect(freeNames("import a, { b as c } from \"x\"; import * as d from \"y\"; a(); c(); d.e(); f();")).toEqual([
       "f",

@@ -31,6 +31,8 @@ export type { McpTemplateResult } from "./mcp-template.js";
 
 export { checkMod, freeNames, isRelativeSpecifier } from "./mod-check.js";
 
+export { checkModSandbox } from "./mod-sandbox.js";
+
 export type { ModCheckOptions, ModCheckResult, ModIssue, ModRule } from "./mod-check.js";
 
 export type { PackageAuthor, PackageJson, PackageRepository } from "./package-json.js";

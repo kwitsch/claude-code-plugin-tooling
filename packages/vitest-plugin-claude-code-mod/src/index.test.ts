@@ -413,6 +413,19 @@ describe("claudeCodeMod sandbox hooks", () => {
     expect(ctx.warn).toHaveBeenCalledWith(`${path.replaceAll("\\", "/")}:2: ${TIMER}`);
   });
 
+  it("does not report a typeof guard on a watched global", async () => {
+    const path = join(root, "hooks/register.js");
+    const code = "export function register() {}\nexport const dev = typeof process !== \"undefined\";\n";
+
+    const plugin = await sandboxPlugin(code);
+
+    const ctx = fakeContext();
+
+    await expect(callHook(plugin, "transform", ctx, code, path)).resolves.toBeNull();
+
+    expect(ctx.warn).not.toHaveBeenCalled();
+  });
+
   it("does not check a module outside the mod's graph", async () => {
     const plugin = await sandboxPlugin("export function register() {}\n");
 

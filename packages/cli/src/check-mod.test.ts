@@ -70,6 +70,29 @@ describe("checkModPath with a .js file", () => {
 
     expect(await checkModPath(path)).toEqual({ code: 0, lines: [`"${path}" meets the Claude Code mod rules`] });
   });
+
+  it("passes a mod whose only use of process is a typeof guard", async () => {
+    const root = await dir({
+      "register.js": "export function register() {}\nexport const dev = typeof process !== \"undefined\";\n",
+    });
+
+    const path = join(root, "register.js");
+
+    expect(await checkModPath(path)).toEqual({ code: 0, lines: [`"${path}" meets the Claude Code mod rules`] });
+  });
+
+  it("prints an oversized mod without a line", async () => {
+    const root = await dir({ "register.js": `export const s = "${"a".repeat(70_000)}";\n${VALID}` });
+
+    const path = join(root, "register.js");
+
+    expect(await checkModPath(path)).toEqual({
+      code: 1,
+      lines: [
+        `error mod-invalid: ${path}: source is longer than 65536 UTF-16 code units and is not parsed; split the mod into modules [syntax]`,
+      ],
+    });
+  });
 });
 
 const hooks = (value: unknown) => JSON.stringify(value);

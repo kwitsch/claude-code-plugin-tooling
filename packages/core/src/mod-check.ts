@@ -182,6 +182,7 @@ interface Use {
   readonly via: string;
   readonly scope: Scope;
   readonly hoisted?: true;
+  readonly typeofOperand?: true;
 }
 
 const FUNCTION_NODES: ReadonlySet<string> = new Set([
@@ -465,16 +466,19 @@ const collectUses = (
 
   const uses: Array<Use> = [];
   const exportLocals = new Set<AstNode>();
-  const stack: Array<readonly [AstNode, Scope, boolean]> = [[program, root, false]];
+  const stack: Array<readonly [AstNode, Scope, boolean, boolean]> = [[program, root, false, false]];
 
   for (let entry = stack.pop(); entry !== undefined; entry = stack.pop()) {
-    const [node, scope, isHit] = entry;
+    const [node, scope, isHit, typeofOperand] = entry;
 
     if (isHit) {
       const name = String(node["name"]);
+      const tag = typeofOperand ? { typeofOperand: true as const } : {};
 
       uses.push(
-        exportLocals.has(node) ? { node, name, via: name, scope, hoisted: true } : { node, name, via: name, scope },
+        exportLocals.has(node)
+          ? { node, name, via: name, scope, hoisted: true, ...tag }
+          : { node, name, via: name, scope, ...tag },
       );
     }
 
@@ -528,6 +532,8 @@ const collectUses = (
           && typeof name === "string"
           && watch(name)
           && isReference(node, key),
+          (node.type === "UnaryExpression" && node["operator"] === "typeof")
+          || (node.type === "ParenthesizedExpression" && typeofOperand),
         ]);
       }
     }
@@ -678,7 +684,11 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     for (const use of collectUses(parserResult.program, imported, (name) => WATCHED.has(name))) {
       const rule = WATCHED.get(use.name);
 
-      if (rule !== undefined && !isBound(use.scope, use.via, use.hoisted === true ? Infinity : use.node.start)) {
+      if (
+        rule !== undefined
+        && !(rule === "globals" && use.typeofOperand === true && !isBound(use.scope, use.via, Infinity))
+        && !isBound(use.scope, use.via, use.hoisted === true ? Infinity : use.node.start)
+      ) {
         add(rule, sandboxMessage(rule, use.name), use.node.start);
       }
     }
