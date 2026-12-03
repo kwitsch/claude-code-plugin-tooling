@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { parseRelations } from "../issue-loop/relations.mjs";
 
 const BLOCK = /^[|>]-?$/;
-const TOP_LEVEL = /^(name|description|title|labels):[ \t]*(\S.*)$/;
+const TOP_LEVEL = /^(name|description|title|labels|type):[ \t]*(\S.*)$/;
 const ITEM_TYPE = /^\s+- type:\s*(\S+)\s*$/;
 const ITEM_KEY = /^\s+(attributes|validations|id|label|required|description|value):[ \t]*(.*)$/;
 const RELATIONS_HEADING = /^#{2,3} Relations[ \t]*$/m;
