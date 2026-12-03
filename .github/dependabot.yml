@@ -11,6 +11,11 @@ updates:
         patterns:
           - "vitest"
           - "@vitest/*"
+      vitest-security:
+        applies-to: security-updates
+        patterns:
+          - "vitest"
+          - "@vitest/*"
   - package-ecosystem: github-actions
     directory: /
     schedule:
