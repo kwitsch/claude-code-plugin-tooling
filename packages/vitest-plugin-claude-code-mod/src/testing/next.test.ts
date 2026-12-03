@@ -104,6 +104,23 @@ test("a mods API call that would re-enter a running hook is refused", {
   );
 });
 
+test("a command.run hook's call of another command is refused whatever lies beneath it", {
+  plugins: [{
+    name: "caller",
+    register(on) {
+      on("command.run", { command: "a" }, async ($) => ({
+        text: await $.command.run({ command: "b" }).then(() => "ran", (error: Error) => error.message),
+      }));
+    },
+  }],
+}, async ($, on) => {
+  on("command.run", { command: "b" }, () => ({ text: "stub" }));
+
+  expect(await text($.command.run({ command: "a" }))).toBe(
+    "caller: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)",
+  );
+});
+
 test("a test's own prompt.edit stub reports its budget", async ($, on) => {
   on("prompt.edit", (_$, _e, next) => ({ text: JSON.stringify(next.budget), cursor: 0 }));
 

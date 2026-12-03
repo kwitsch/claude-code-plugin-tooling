@@ -13,6 +13,9 @@ class Skipped extends Error {}
 
 const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny !== undefined);
 
+// The longest delay setTimeout takes; a larger one fires at once.
+const MAX_TIMER = 2 ** 31 - 1;
+
 let loads = 0;
 
 export abstract class EngineCore {
@@ -47,18 +50,26 @@ export abstract class EngineCore {
     this.cfg = cfg;
   }
 
-  stubOn: (event: string, a: HookFn | Data, b?: HookFn) => { catch: (handler: HookFn) => void } = (event, a, b) => {
+  stubOn: (event: string, a: HookFn | Data, b?: HookFn) => { catch: (handler: HookFn) => void } = (event, a, b) =>
+    this.addStub(event, a, b, false);
+
+  addStub(
+    event: string,
+    a: HookFn | Data,
+    b: HookFn | undefined,
+    unmetered: boolean,
+  ): { catch: (handler: HookFn) => void } {
     if (this.started) {
       throw new Error(`on("${event}") after the test first called $`);
     }
 
     const { fn, matcher } = parseOn(event, a, b);
-    const hook: Hook = { plugin: "test", tier: "core", idx: Infinity, event, matcher, fn };
+    const hook: Hook = { plugin: "test", tier: "core", idx: Infinity, event, matcher, fn, unmetered };
 
     this.stubs.push(hook);
 
     return { catch: (handler: HookFn) => void (hook.catcher = handler) };
-  };
+  }
 
   load(): Promise<void> {
     this.started = true;
@@ -217,7 +228,11 @@ export abstract class EngineCore {
     const hooks = this.chain(event, input, ctx.caller);
     const caller = ctx.caller;
 
-    const reentered = caller?.active() ? hooks.find((h) => caller.path.includes(h)) : undefined;
+    // The host refuses any command.run made from a command.run hook, whatever the new chain holds.
+    const reentered = caller?.active()
+      && (event === "command.run"
+        ? caller.path.some((h) => h.event === "command.run")
+        : hooks.some((h) => caller.path.includes(h)));
 
     if (reentered) {
       return Promise.reject(
@@ -350,7 +365,7 @@ export abstract class EngineCore {
             return { m, mine, signal, below: AbortSignal.any([signal, own.signal]), out: false };
           };
 
-          const meter = { now: new Meter(event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
+          const meter = { now: new Meter(h.unmetered ? MAX_TIMER : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
 
           const track = (m: Meter, p: unknown) => {
             const held = m.held(Promise.resolve(p));

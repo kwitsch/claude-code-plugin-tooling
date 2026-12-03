@@ -3,7 +3,7 @@ import { expect, test as vitest, vi } from "vitest";
 import type { Body, Mounted, Plugin } from "./api-types.js";
 import type { On } from "./hooks.js";
 import { tier } from "./index.js";
-import { createKit } from "./kit.js";
+import { createKit, mock } from "./kit.js";
 import { isData } from "./payload.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
@@ -517,6 +517,41 @@ test("a hook past its 10 s budget is skipped and the chain goes on beneath it", 
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(await answer).toEqual({ result: "stub" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+let fired = false;
+
+test("a mock.clock timer outlives the hook budget in real time", {
+  plugins: [{
+    name: "later",
+    register(on) {
+      on("command.run", { command: "later" }, ($) => {
+        $.clock.after(60_000, () => void (fired = true));
+
+        return { text: "set" };
+      });
+    },
+  }],
+}, async ($, on) => {
+  const clock = mock.clock(on);
+
+  await $.command.run({ command: "origin" });
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  try {
+    await $.command.run({ command: "later" });
+
+    await clock.advance(0);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await clock.advance(60_000);
+
+    expect(fired).toBe(true);
   } finally {
     vi.useRealTimers();
   }

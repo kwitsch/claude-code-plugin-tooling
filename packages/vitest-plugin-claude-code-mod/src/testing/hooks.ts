@@ -64,4 +64,6 @@ export interface Hook {
   matcher?: Data;
   fn: HookFn;
   catcher?: HookFn;
+  /** A kit mock's stub: its waits are the fake clock's, so no real-time budget applies. */
+  unmetered?: boolean;
 }
