@@ -447,11 +447,63 @@ const aliasesOf = (node: AstNode, scope: Scope): ReadonlyArray<Alias> => {
   );
 };
 
-const isAliasUse = (use: Use, aliases: ReadonlyArray<Alias>): boolean => {
+interface Write {
+  readonly name: string;
+  readonly scope: Scope;
+  readonly at: number;
+}
+
+const writtenNames = (target: unknown): ReadonlyArray<string> => {
+  if (!isNode(target)) {
+    return [];
+  }
+
+  if (target.type === "Identifier") {
+    return [String(target["name"])];
+  }
+
+  if (TRANSPARENT.has(target.type)) {
+    return writtenNames(target["expression"]);
+  }
+
+  if (target.type === "AssignmentPattern") {
+    return writtenNames(target["left"]);
+  }
+
+  if (target.type === "RestElement") {
+    return writtenNames(target["argument"]);
+  }
+
+  if (target.type === "ArrayPattern") {
+    return listOf(target["elements"]).flatMap(writtenNames);
+  }
+
+  if (target.type === "ObjectPattern") {
+    return listOf(target["properties"]).flatMap((property) =>
+      isNode(property) && property.type === "Property" ? writtenNames(property["value"]) : writtenNames(property)
+    );
+  }
+
+  return [];
+};
+
+const writesOf = (node: AstNode, scope: Scope): ReadonlyArray<Write> => {
+  const target = node.type === "AssignmentExpression" || node.type === "ForInStatement"
+      || node.type === "ForOfStatement"
+    ? node["left"]
+    : node.type === "UpdateExpression"
+    ? node["argument"]
+    : undefined;
+
+  return writtenNames(target).map((name) => ({ name, scope, at: node.start }));
+};
+
+const isAliasUse = (use: Use, aliases: ReadonlyArray<Alias>, writes: ReadonlyArray<Write>): boolean => {
   const scope = bindingScope(use.scope, use.via, use.node.start);
 
   return scope !== undefined
     && !scope.repeated.has(use.via)
+    && !writes.some((write) => write.name === use.via && bindingScope(write.scope, write.name, write.at) === scope)
     && aliases.some((alias) =>
       alias.scope === scope && alias.name === use.via && !isBound(alias.site, "globalThis", alias.at)
     );
@@ -470,6 +522,7 @@ export const collectUses = (
 
   const uses: Array<Use> = [];
   const aliases: Array<Alias> = [];
+  const writes: Array<Write> = [];
   const exportLocals = new Set<AstNode>();
   const stack: Array<readonly [AstNode, Scope, boolean, boolean]> = [[program, root, false, false]];
 
@@ -496,6 +549,7 @@ export const collectUses = (
     const inner = enter(node, scope);
 
     aliases.push(...aliasesOf(node, scope));
+    writes.push(...writesOf(node, inner));
 
     for (const access of accesses(node)) {
       const head = unwrapped(access.source);
@@ -552,5 +606,5 @@ export const collectUses = (
     }
   }
 
-  return uses.filter((use) => use.aliased !== true || isAliasUse(use, aliases));
+  return uses.filter((use) => use.aliased !== true || isAliasUse(use, aliases, writes));
 };

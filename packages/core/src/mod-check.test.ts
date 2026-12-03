@@ -611,6 +611,18 @@ describe("checkMod", () => {
       "const globalThis = {};\nconst g = globalThis;\nexport const a = g.fetch;\n" + REGISTER,
     ],
     [
+      "an alias reassigned later",
+      "let g = globalThis;\ng = { fetch() {} };\nexport const a = g.fetch;\n" + REGISTER,
+    ],
+    [
+      "an alias written by a destructuring assignment",
+      "let g = globalThis;\n({ g } = { g: {} });\nexport const a = g.fetch;\n" + REGISTER,
+    ],
+    [
+      "an alias written by an update or a for-in head",
+      "var g = globalThis;\nfor (g in {}) {}\nexport const a = g.fetch;\n" + REGISTER,
+    ],
+    [
       "an alias of an alias",
       "const g = globalThis;\nconst h = g;\nexport const a = h.fetch;\n" + REGISTER,
     ],
