@@ -229,7 +229,7 @@ export abstract class EngineCore {
 
     const reentered = caller?.active()
       && (event === "command.run"
-        ? caller.path.some((h) => h.event === "command.run")
+        ? caller.path.some((h) => selects(h.event, "command.run"))
         : hooks.some((h) => caller.path.includes(h)));
 
     if (reentered) {

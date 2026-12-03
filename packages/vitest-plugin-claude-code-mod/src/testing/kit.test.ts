@@ -1453,3 +1453,19 @@ test("a redraw queued before unmount still draws", {
 
   expect(JSON.stringify(await ui.drawn())).toContain("x");
 });
+
+test("a command.run hook registered with a wildcard pattern cannot re-enter command.run", {
+  plugins: [{
+    name: "wild",
+    register(on) {
+      on("command.*", { command: "w" }, async ($) => ({
+        text: await $.command.run({ command: "w" }).then(
+          () => "ran",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
+      }));
+    },
+  }],
+}, async ($) => {
+  expect(await text($.command.run({ command: "w" }))).toContain("called from a command.run hook");
+});
