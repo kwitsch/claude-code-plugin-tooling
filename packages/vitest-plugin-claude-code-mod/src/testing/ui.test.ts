@@ -216,3 +216,45 @@ test("a forwarded empty string value still reaches the closure", async ($, on) =
 
   await ui.unmount();
 });
+
+test("keepsBeneath is true for a hook returning next(e), a hook wrapping it and a site with no hook", async ($) => {
+  for (const requestId of ["conformance-next", "conformance-beneath", "conformance-bare"]) {
+    const ui = await $.ui.mount({ ...PANE, requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, true]);
+
+    await ui.unmount();
+  }
+});
+
+test("keepsBeneath is false for a hook drawing its own tree and for a hook discarding next(e)", async ($) => {
+  for (const requestId of ["conformance-own", "conformance-discard"]) {
+    const ui = await $.ui.mount({ ...PANE, requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, false]);
+
+    await ui.unmount();
+  }
+});
+
+test("keepsBeneath rejects when the test has its own ui.render hook at the site", async ($, on) => {
+  on("ui.render", { component: "Pane", requestId: "conformance-stub" }, (h, e) => {
+    const { Text } = h.ui.resolve(e);
+
+    return Text({ children: ["stub text"] });
+  });
+
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-stub" });
+
+  expect(await failure(ui.keepsBeneath())).toMatch(/has its own ui\.render hook/);
+});
+
+test("after unmount keepsBeneath and a second unmount reject", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-next" });
+
+  await ui.unmount();
+
+  expect(await failure(ui.keepsBeneath())).toMatch(/was unmounted/);
+
+  expect(await failure(ui.unmount())).toMatch(/was unmounted/);
+});

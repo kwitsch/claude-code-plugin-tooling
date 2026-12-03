@@ -190,4 +190,26 @@ export function register(on, _options) {
   for (const requestId of Object.keys(FORWARDS)) {
     on("ui.render", { component: "Pane", requestId }, renderControls);
   }
+
+  on("ui.render", { component: "Pane", requestId: "conformance-next" }, async (_$, e, next) => next(e));
+
+  on("ui.render", { component: "Pane", requestId: "conformance-beneath" }, async ($, e, next) => {
+    const { Box, Text } = $.ui.resolve(e);
+
+    return Box({ children: [Text({ children: ["above"] }), await next(e)] });
+  });
+
+  on("ui.render", { component: "Pane", requestId: "conformance-own" }, ($, e) => {
+    const { Box, Text } = $.ui.resolve(e);
+
+    return Box({ children: [Text({ children: ["own"] })] });
+  });
+
+  on("ui.render", { component: "Pane", requestId: "conformance-discard" }, async ($, e, next) => {
+    await next(e);
+
+    const { Box, Text } = $.ui.resolve(e);
+
+    return Box({ children: [Text({ children: ["discard"] })] });
+  });
 }

@@ -24,6 +24,7 @@ export abstract class EngineCore {
   reported: Array<string> = [];
   fatal: Array<unknown> = [];
   mounts: Set<Site> = new Set();
+  engineRefs: Set<number> = new Set();
   activity = 0;
   seq = 0;
   state: Map<string, { value: unknown; version: number }> = new Map();
@@ -178,6 +179,14 @@ export abstract class EngineCore {
       }
 
       return { value: { isSet: true, version: now.version + 1 } };
+    }
+
+    if (event === "ui.render") {
+      const ref = this.engineRefs.size;
+
+      this.engineRefs.add(ref);
+
+      return { type: "engine", ref };
     }
 
     throw new Error(`no implementation for ${event}`);

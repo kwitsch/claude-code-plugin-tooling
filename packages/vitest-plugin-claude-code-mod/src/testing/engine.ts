@@ -250,6 +250,12 @@ export class Engine extends EngineCore {
       extra?: Data,
     ) => this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site, extra);
 
+    const live = (): void => {
+      if (!site.mounted) {
+        throw new Error("this drawing was unmounted");
+      }
+    };
+
     return {
       surface,
       drawn: async () => (await site.drawing, site.tree),
@@ -270,7 +276,24 @@ export class Engine extends EngineCore {
         ),
       select: ({ key, value }) =>
         drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", forwarded(f, value)), { value }),
+      keepsBeneath: async () => {
+        live();
+
+        await site.drawing;
+
+        if (this.chain("ui.render", site.e).some((h) => h.plugin === "test")) {
+          throw new Error(
+            "keepsBeneath: this test has its own ui.render hook at this site, so look for what it drew with find",
+          );
+        }
+
+        return nodes(site.tree).some((n) =>
+          n.type === "engine" && "ref" in n && typeof n.ref === "number" && this.engineRefs.has(n.ref)
+        );
+      },
       unmount: async () => {
+        live();
+
         await site.drawing;
 
         site.mounted = false;

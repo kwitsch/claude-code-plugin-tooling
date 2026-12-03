@@ -67,6 +67,8 @@ export interface Mounted {
   input(t: { key: string; text: string; kind?: string }): Promise<unknown>;
   /** Selects `value` in the drawn Select `key`; acts on the string `value` the hooks forward, else `value`. */
   select(t: { key: string; value: unknown }): Promise<unknown>;
+  /** Whether the drawing holds the engine node `next(e)` returned at the bottom of the `ui.render` chain; rejects when the test has its own `ui.render` hook at the site. */
+  keepsBeneath(): Promise<boolean>;
   /** Unmounts the site after its last draw. */
   unmount(): Promise<void>;
 }

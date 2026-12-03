@@ -1,5 +1,6 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
+import type { Plugin } from "./api-types.js";
 import type { On } from "./hooks.js";
 import { tier } from "./index.js";
 import { createKit } from "./kit.js";
@@ -839,4 +840,108 @@ test("a test-level stub for ui.press, ui.input and ui.select fires on the mounte
   expect(saved.get("submitted")).toBe("hi");
 
   expect(saved.get("picked")).toBe("a");
+});
+
+const NEXTER: Plugin = {
+  name: "nexter",
+  register(on) {
+    on("ui.render", { component: "Pane", requestId: "next" }, async (_$, e, next) => next(e));
+
+    on("ui.render", { component: "Pane", requestId: "wrapped" }, async ($, e, next) => {
+      const { Box } = $.ui.resolve(e);
+
+      return Box({ children: [await next(e)] });
+    });
+  },
+};
+
+const NEXTER_MOUNT = { plugin: "nexter", surface: "terminal", component: "Pane", requestId: "next" };
+
+test("a ui.render hook returning await next(e) mounts and the drawing holds an engine node", {
+  plugins: [NEXTER],
+}, async ($) => {
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  expect(await ui.keepsBeneath()).toBe(true);
+
+  expect(await ui.drawn()).toEqual({ type: "engine", ref: expect.any(Number) });
+});
+
+test("keepsBeneath is true for a wrapped next(e) and for a site no hook handles", { plugins: [NEXTER] }, async ($) => {
+  for (const requestId of ["wrapped", "nothing"]) {
+    const ui = await $.ui.mount({ ...NEXTER_MOUNT, requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, true]);
+  }
+});
+
+test("keepsBeneath is false for a hook drawing its own tree and for one discarding next(e)", {
+  plugins: [{
+    name: "drawers",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "own" }, ($, e) => {
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["own"] });
+      });
+
+      on("ui.render", { component: "Pane", requestId: "discard" }, async ($, e, next) => {
+        await next(e);
+
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["discard"] });
+      });
+    },
+  }],
+}, async ($) => {
+  for (const requestId of ["own", "discard"]) {
+    const ui = await $.ui.mount({ ...NEXTER_MOUNT, plugin: "drawers", requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, false]);
+  }
+});
+
+test("keepsBeneath rejects with the full message when the test has its own ui.render hook at the site", {
+  plugins: [NEXTER],
+}, async ($, on) => {
+  on("ui.render", { component: "Pane", requestId: "next" }, (h, e) => {
+    const { Text } = h.ui.resolve(e);
+
+    return Text({ children: ["stub text"] });
+  });
+
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  await expect(ui.keepsBeneath()).rejects.toThrow(
+    new Error("keepsBeneath: this test has its own ui.render hook at this site, so look for what it drew with find"),
+  );
+});
+
+test("after unmount keepsBeneath and a second unmount reject this drawing was unmounted", {
+  plugins: [NEXTER],
+}, async ($) => {
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  await ui.unmount();
+
+  await expect(ui.keepsBeneath()).rejects.toThrow(new Error("this drawing was unmounted"));
+
+  await expect(ui.unmount()).rejects.toThrow(new Error("this drawing was unmounted"));
+});
+
+test("the mounted handle has these members", { plugins: [NEXTER] }, async ($) => {
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  expect(Object.keys(ui).sort()).toEqual([
+    "drawn",
+    "find",
+    "findAll",
+    "input",
+    "keepsBeneath",
+    "press",
+    "select",
+    "surface",
+    "unmount",
+  ]);
 });
