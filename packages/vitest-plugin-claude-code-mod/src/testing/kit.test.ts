@@ -1565,3 +1565,29 @@ test("a command.run hook registered with a wildcard pattern cannot re-enter comm
 }, async ($) => {
   expect(await text($.command.run({ command: "w" }))).toContain("called from a command.run hook");
 });
+
+test("the re-entry refusal names the calling plugin, not the plugin of the re-entered hook", {
+  plugins: [
+    {
+      name: "b",
+      register(on) {
+        on("ui.close", { id: "x" }, async ($) => ({ value: await $.command.run({ command: "a" }) })).catch((
+          _,
+          _e,
+          next,
+        ) => ({ value: `${next.error?.kind}: ${next.error?.message}` }));
+      },
+    },
+    {
+      name: "a",
+      register(on) {
+        on("command.run", { command: "a" }, async ($) => ({ text: String(await $.ui.close({ id: "x" })) }));
+      },
+    },
+  ],
+}, async ($) => {
+  const message = await text($.command.run({ command: "a" }));
+
+  expect(message).toContain("throw: b: command.run: called from a command.run hook");
+  expect(message).not.toContain("a: command.run:");
+});
