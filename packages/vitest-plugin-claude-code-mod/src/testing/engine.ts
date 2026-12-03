@@ -77,7 +77,7 @@ export class Engine extends EngineCore {
 
       const sent = this.dispatch(event, input, { origin, caller, signal });
 
-      if (STREAMING.has(event)) {
+      if (STREAMING.has(event) || event === "tool.call") {
         return sent;
       }
 
