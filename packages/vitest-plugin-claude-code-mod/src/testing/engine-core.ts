@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import type { Caller, Ctx, EngineConfig, Plugin, Site } from "./api-types.js";
 import type { Hook, HookApi, HookFn } from "./hooks.js";
 import { fits, frozen, parseOn, selects } from "./match.js";
-import { hookError, Meter, withBudget, within } from "./meter.js";
+import { hookError, Meter, Timeout, withBudget, within } from "./meter.js";
 import type { Next, TargetTier } from "./next.js";
 import type { Data } from "./payload.js";
 import { isAssertion, isCallable, isData, message } from "./payload.js";
@@ -131,6 +131,12 @@ export abstract class EngineCore {
   }
 
   report(hook: Hook, err: unknown): void {
+    if (Timeout.is(err)) {
+      this.reported.push(`${hook.plugin}'s ${hook.event} hook was skipped: ${hook.plugin}: ${err.message}`);
+
+      return;
+    }
+
     if (isData(err) && err.constructor === Skipped) {
       this.reported.push(`${hook.plugin}'s ${hook.event} hook was skipped: ${message(err)}`);
       this.fatal.push(err);
@@ -144,6 +150,15 @@ export abstract class EngineCore {
 
     if (isAssertion(err)) {
       this.fatal.push(err);
+    }
+  }
+
+  caught(hook: Hook, err: unknown): void {
+    if (Timeout.is(err)) {
+      this.reported.push(
+        `hook failed closed: ${hook.plugin}: errorKind=HooksError errorChars=${err.message.length} (${hook.event}; its .catch answered)`,
+        `${hook.plugin}'s ${hook.event} hook: ${hook.plugin}: ${err.message}`,
+      );
     }
   }
 
@@ -308,6 +323,8 @@ export abstract class EngineCore {
               nextOf({ error: hookError(error, CATCH_BUDGET), called: called.value }, new Meter(CATCH_BUDGET)),
             ) as AsyncGenerator<unknown, unknown>;
 
+            this.caught(h, error);
+
             if (isAssertion(error)) {
               this.fatal.push(error);
             }
@@ -441,6 +458,8 @@ export abstract class EngineCore {
                 );
 
                 if (event !== "tool.call" || answered(r)) {
+                  this.caught(h, error);
+
                   if (isAssertion(error)) {
                     this.fatal.push(error);
                   }

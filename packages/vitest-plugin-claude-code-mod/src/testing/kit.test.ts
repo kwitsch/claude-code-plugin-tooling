@@ -395,7 +395,67 @@ vitest("a hook past its budget is skipped and listed under the engine reported",
     throw new Error("runner not called");
   }
 
-  await expect(body()).rejects.toThrow(/in slow's prompt\.edit hook: exceeded its 50 ms budget/);
+  await expect(body()).rejects.toThrow(/slow's prompt\.edit hook was skipped: slow: exceeded 50ms budget/);
+});
+
+vitest("a hook past its budget whose .catch answers lists both engine lines", async () => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_n, _o, fn) => (body = fn) });
+
+  capture("x", {
+    plugins: [{
+      name: "slow",
+      register(on) {
+        on("prompt.edit", () => new Promise(() => {})).catch(() => ({ text: "caught" }));
+      },
+    }],
+  }, async ($) => {
+    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "caught" });
+
+    expect(1).toBe(2);
+  });
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  const failure = await body().then(() => undefined, (error: unknown) => error);
+
+  expect(failure).toBeInstanceOf(Error);
+
+  const reported = failure instanceof Error ? failure.message : "";
+
+  expect(reported).toMatch(
+    /hook failed closed: slow: errorKind=HooksError errorChars=20 \(prompt\.edit; its \.catch answered\)/,
+  );
+
+  expect(reported).toMatch(/slow's prompt\.edit hook: slow: exceeded 50ms budget/);
+
+  expect(reported).not.toContain("was skipped");
+});
+
+vitest("a hook past its budget without a .catch does not fail a test that otherwise passes", async () => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_n, _o, fn) => (body = fn) });
+
+  capture("x", {
+    plugins: [{
+      name: "slow",
+      register(on) {
+        on("prompt.edit", () => new Promise(() => {}));
+      },
+    }],
+  }, async ($, on) => {
+    on("prompt.edit", () => ({ text: "stub" }));
+
+    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub" });
+  });
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  await expect(body()).resolves.toBeUndefined();
 });
 
 test("next.budget holds the hook's whole budget and what is left of it", {
@@ -429,7 +489,7 @@ vitest("a stub past its 50 ms prompt.edit budget is skipped and listed under the
     throw new Error("runner not called");
   }
 
-  await expect(body()).rejects.toThrow(/in the test's prompt\.edit hook: exceeded its 50 ms budget/);
+  await expect(body()).rejects.toThrow(/test's prompt\.edit hook was skipped: test: exceeded 50ms budget/);
 });
 
 const nap = () =>

@@ -3,7 +3,7 @@ import { isData, message } from "./payload.js";
 
 const timeouts = new WeakSet<object>();
 
-class Timeout extends Error {
+export class Timeout extends Error {
   constructor(text: string) {
     super(text);
 
@@ -79,7 +79,7 @@ export const within = (meter: Meter, expire: () => void, run: () => unknown): Pr
     meter.start(() => {
       expire();
 
-      reject(new Timeout(`exceeded its ${meter.ms} ms budget`));
+      reject(new Timeout(`exceeded ${meter.ms}ms budget`));
     });
   });
 
@@ -88,7 +88,7 @@ export const within = (meter: Meter, expire: () => void, run: () => unknown): Pr
   const timeout = (): never => {
     expire();
 
-    throw new Timeout(`exceeded its ${meter.ms} ms budget`);
+    throw new Timeout(`exceeded ${meter.ms}ms budget`);
   };
 
   const ran = new Promise<unknown>((resolve) => {
