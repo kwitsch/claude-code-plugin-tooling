@@ -5,7 +5,7 @@ import { PROVIDED_KEY } from "../provided.js";
 import type { Body, TestFn, TestOptions } from "./api-types.js";
 import { createKit } from "./kit.js";
 import type { Tier } from "./next.js";
-import { portableExpect } from "./portable.js";
+import { portableExpect, portablePlugins } from "./portable.js";
 
 export { describe } from "vitest";
 
@@ -31,6 +31,17 @@ export type { HookError, Next, NextBudget, Tier } from "./next.js";
 
 const TIERS: ReadonlySet<Tier> = new Set<Tier>(["prepend", "user", "append", "builtin"]);
 let current: { readonly tier: Tier; readonly file: string | undefined } | undefined;
+
+const reportedPlugins = new Set<string>();
+
+const warnOnce = (message: string): void => {
+  if (!reportedPlugins.has(message)) {
+    reportedPlugins.add(message);
+
+    // oxlint-disable-next-line no-console -- portable mode reports through the test's console by design
+    console.warn(message);
+  }
+};
 
 /**
  * Sets the tier of the mod under test: call it once, at the top of the test file.
@@ -70,7 +81,29 @@ export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
     kit.test(name, a);
   } else if (b === undefined) {
     throw new TypeError("body is not a function");
-  } else {
+  } else if (portable === false) {
     kit.test(name, a, b);
+  } else {
+    const frame = new Error().stack?.split("\n")[2];
+
+    kit.test(name, a, ($, on) => {
+      if (a.plugins !== undefined && a.plugins.length > 0) {
+        const { reports, unchecked } = portablePlugins(a.plugins, frame);
+
+        for (const message of unchecked) {
+          warnOnce(message);
+        }
+
+        if (portable === "error" && reports.length > 0) {
+          throw new Error(reports.join("\n"));
+        }
+
+        for (const message of reports) {
+          warnOnce(message);
+        }
+      }
+
+      return b($, on);
+    });
   }
 };
