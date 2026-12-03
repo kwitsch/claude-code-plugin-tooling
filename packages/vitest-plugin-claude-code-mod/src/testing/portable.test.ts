@@ -417,6 +417,45 @@ describe("README", () => {
   });
 });
 
+const read = (value: unknown): void => {
+  expect(value).toBeDefined();
+};
+
+const walk = (start: unknown, keys: ReadonlyArray<string>): void => {
+  let current: unknown = start;
+
+  for (const key of keys) {
+    if (typeof current !== "object" && typeof current !== "function") {
+      throw new TypeError(`${key}: the previous read is not an object`);
+    }
+
+    if (current === null) {
+      throw new TypeError(`${key}: the previous read is null`);
+    }
+
+    // oxlint-disable-next-line quality/no-reflect-get -- the test reads properties the chai types do not declare
+    current = Reflect.get(current, key);
+  }
+};
+
+const PROPERTY_READS: ReadonlyArray<readonly [string, (e: ExpectStatic) => void]> = [
+  ["true", (e) => {
+    read(e(true).to.be.true);
+  }],
+  ["ok", (e) => {
+    read(e(1).to.be.ok);
+  }],
+  ["null", (e) => {
+    read(e(null).to.be.null);
+  }],
+  ["empty", (e) => {
+    read(e([]).to.be.empty);
+  }],
+  ["exist", (e) => {
+    read(e(1).to.exist);
+  }],
+];
+
 describe("portable chai chains", () => {
   it("keeps a chainable method usable as a chain and warns once", () => {
     const { warn, check } = setup();
@@ -433,6 +472,101 @@ describe("portable chai chains", () => {
     for (let index = 0; index < 2; index += 1) {
       expect(() => check([1]).toHaveLength(1)).toThrow(/portable: toHaveLength\(\)/);
     }
+  });
+
+  it("reports a chai property assertion once with the key and the test file location", () => {
+    const { warn, check } = setup();
+
+    read(check(true).to.be.true);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/portable\.test\.ts:\d+: portable: true is not among/);
+    expect(String(warn.mock.calls[0]?.[0])).toContain(EIGHT.join(", "));
+  });
+
+  it.each(PROPERTY_READS)("names the property %s in its report", (name, call) => {
+    const { warn, check } = setup();
+
+    call(check);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(
+      new RegExp(String.raw`portable\.test\.ts:\d+: portable: ${name} is not among`),
+    );
+  });
+
+  it("throws on every property read under error mode", () => {
+    const { warn, check } = setup("error");
+
+    for (let index = 0; index < 2; index += 1) {
+      expect(() => read(check(true).to.be.true)).toThrow(/portable\.test\.ts:\d+: portable: true is not among/);
+    }
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stays silent for the modifiers under error mode", async () => {
+    const { warn, check } = setup("error");
+
+    check(1).not.toBe(2);
+
+    await check(Promise.resolve(1)).resolves.toBe(1);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stays silent for the chain words under error mode", () => {
+    const { check } = setup("error");
+
+    expect(() =>
+      walk(check(1), [
+        "to",
+        "be",
+        "been",
+        "is",
+        "that",
+        "which",
+        "and",
+        "has",
+        "have",
+        "with",
+        "at",
+        "of",
+        "same",
+        "but",
+      ])
+    ).not.toThrow();
+
+    expect(() => walk(check(1), ["to", "does", "still", "also"])).not.toThrow();
+
+    expect(() => walk(check({ a: 1 }), ["itself", "to", "have", "deep", "nested", "own", "ordered", "any", "all"]))
+      .not.toThrow();
+  });
+
+  it("reports only the matcher after a flag modifier", () => {
+    const { warn, check } = setup();
+
+    check({ a: 1 }).to.deep.equal({ a: 1 });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("equal()");
+  });
+
+  it("does not report the internal reads of a wrapped assertion under error mode", () => {
+    const { check } = setup("error");
+
+    expect(() => walk(check(1), ["__flags"])).not.toThrow();
+    expect(() => walk(check(1).to, ["__flags"])).not.toThrow();
+    expect(() => walk(check([1]).to.include, ["prototype"])).not.toThrow();
+  });
+
+  it.each([true, "error"] as const)("lets a failing property assertion throw its own error under mode %s", (mode) => {
+    const { warn, check } = setup(mode);
+
+    expect(() => read(check(false).to.be.true)).toThrow(/to be true/);
+    expect(() => read(check(false).to.be.true)).not.toThrow(/portable/);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
