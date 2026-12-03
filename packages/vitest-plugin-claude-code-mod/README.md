@@ -119,7 +119,7 @@ The `imports` rule follows the build. The tsdown preset inlines every import of 
 
 A `typeof` guard on a watched global (`typeof process !== "undefined"`) is still reported; `strictSandbox: { globals: false }` turns it into a warning.
 
-Limits: a name is exempt only where a binding of it is in an enclosing scope of the module; aliases such as `const { fetch } = globalThis` and `global`, `self` or `window` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
+Limits: a name is exempt only where a binding of it is in an enclosing scope of the module; an alias of an alias, an alias passed to a function or reassigned, a `for ... of` loop variable over `[globalThis]`, and `global`, `self` or `window` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
 
 ## Portable mode
 
