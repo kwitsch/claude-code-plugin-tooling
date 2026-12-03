@@ -216,3 +216,194 @@ test("a forwarded empty string value still reaches the closure", async ($, on) =
 
   await ui.unmount();
 });
+
+test("keepsBeneath is true for a hook returning next(e), a hook wrapping it and a site with no hook", async ($) => {
+  for (const requestId of ["conformance-next", "conformance-beneath", "conformance-bare"]) {
+    const ui = await $.ui.mount({ ...PANE, requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, true]);
+
+    await ui.unmount();
+  }
+});
+
+test("keepsBeneath is false for a hook drawing its own tree and for a hook discarding next(e)", async ($) => {
+  for (const requestId of ["conformance-own", "conformance-discard"]) {
+    const ui = await $.ui.mount({ ...PANE, requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, false]);
+
+    await ui.unmount();
+  }
+});
+
+test("keepsBeneath rejects when the test has its own ui.render hook at the site", async ($, on) => {
+  on("ui.render", { component: "Pane", requestId: "conformance-stub" }, (h, e) => {
+    const { Text } = h.ui.resolve(e);
+
+    return Text({ children: ["stub text"] });
+  });
+
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-stub" });
+
+  expect(await failure(ui.keepsBeneath())).toMatch(/has its own ui\.render hook/);
+});
+
+test("after unmount keepsBeneath and a second unmount reject", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-next" });
+
+  await ui.unmount();
+
+  expect(await failure(ui.keepsBeneath())).toMatch(/was unmounted/);
+
+  expect(await failure(ui.unmount())).toMatch(/was unmounted/);
+});
+
+test("a concurrent second unmount rejects", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-next" });
+
+  const [, second] = await Promise.all([ui.unmount(), failure(ui.unmount())]);
+
+  expect(second).toMatch(/was unmounted/);
+});
+
+interface Loose {
+  redraw(props?: unknown): Promise<void>;
+  key(event?: unknown): Promise<void>;
+  pointer(event?: unknown): Promise<void>;
+  post(data?: unknown): Promise<void>;
+  setBeneath(beneath?: unknown): Promise<void>;
+  resize(size?: unknown): Promise<void>;
+  setWindowFocused(isFocused?: unknown): Promise<void>;
+  setMotionReduced(isReduced?: unknown): Promise<void>;
+  advance(ms?: unknown): Promise<void>;
+}
+
+const shown = async (ui: { find(q: { type: string }): Promise<{ text: string } | undefined> }) =>
+  (await ui.find({ type: "Text" }))?.text;
+
+test("redraw replaces the mounted props, keeps them for a later redraw and resolves undefined", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-redraw", props: { title: "A" } });
+
+  expect(await shown(ui)).toBe("title=\"A\"");
+
+  expect(await ui.redraw()).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=\"A\"");
+
+  expect(await ui.redraw({ title: "B" })).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=\"B\"");
+
+  expect(await ui.redraw()).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=\"B\"");
+
+  expect(await ui.redraw({})).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=undefined");
+
+  expect(await ui.redraw({ title: null })).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=null");
+});
+
+test("redraw rejects a value that is not a record and leaves the drawing unchanged", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-redraw", props: { title: "A" } });
+
+  const loose: Loose = ui;
+
+  expect(await failure(loose.redraw("x"))).toMatch(/props: expected record/);
+
+  expect(await failure(loose.redraw(null))).toMatch(/props: expected record/);
+
+  expect(await shown(ui)).toBe("title=\"A\"");
+});
+
+test("after unmount redraw validates first, then rejects as unmounted", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-redraw", props: { title: "A" } });
+
+  const loose: Loose = ui;
+
+  await ui.unmount();
+
+  expect(await failure(loose.redraw("x"))).toMatch(/props: expected record/);
+
+  expect(await failure(ui.redraw())).toMatch(/was unmounted/);
+});
+
+const WRONG: ReadonlyArray<readonly [(ui: Loose) => Promise<void>, RegExp]> = [
+  [(ui) => ui.key(), /event\.key: expected string/],
+  [(ui) => ui.pointer({}), /event\.type: expected one of/],
+  [(ui) => ui.post(undefined), /data: expected nonoptional/],
+  [(ui) => ui.setBeneath("x"), /beneath: expected array/],
+  [(ui) => ui.setBeneath([{ type: "Text" }]), /beneath\.0\.kind: expected one of/],
+  [(ui) => ui.resize(), /columns: expected number/],
+  [(ui) => ui.setWindowFocused("yes"), /isFocused: expected boolean/],
+  [(ui) => ui.setMotionReduced(1), /isReduced: expected boolean/],
+  [(ui) => ui.advance("x"), /ms: expected number/],
+  [(ui) => ui.advance(-1), /Too small/],
+];
+
+test("an act rejects an invalid argument with the field path", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-bare" });
+
+  const loose: Loose = ui;
+
+  for (const [run, expected] of WRONG) {
+    expect(await failure(run(loose))).toMatch(expected);
+  }
+});
+
+test("key, pointer, post, setBeneath and resize reject on a drawing without a Client", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-bare" });
+
+  expect(await failure(ui.key({ key: "a" }))).toMatch(/holds no Client/);
+
+  expect(await failure(ui.pointer({ type: "down", x: 1, y: 2 }))).toMatch(/holds no Client/);
+
+  expect(await failure(ui.post({}))).toMatch(/holds no Client/);
+
+  expect(await failure(ui.post("x"))).toMatch(/holds no Client/);
+
+  expect(await failure(ui.setBeneath([]))).toMatch(/holds no Client/);
+
+  expect(await failure(ui.resize({ columns: 80, rows: 24 }))).toMatch(/holds no Client/);
+});
+
+test("advance, setWindowFocused and setMotionReduced resolve on a drawing without a Client", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-bare" });
+
+  expect(await ui.advance(0)).toBeUndefined();
+
+  expect(await ui.advance(10)).toBeUndefined();
+
+  expect(await ui.setWindowFocused(true)).toBeUndefined();
+
+  expect(await ui.setMotionReduced(true)).toBeUndefined();
+});
+
+test("after unmount an act with valid arguments rejects, and an invalid one still reports its field", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-bare" });
+
+  const loose: Loose = ui;
+
+  await ui.unmount();
+
+  const results = await Promise.all([
+    failure(ui.key({ key: "a" })),
+    failure(ui.pointer({ type: "down", x: 1, y: 2 })),
+    failure(ui.post({})),
+    failure(ui.setBeneath([])),
+    failure(ui.resize({ columns: 80, rows: 24 })),
+    failure(ui.setWindowFocused(true)),
+    failure(ui.setMotionReduced(true)),
+    failure(ui.advance(0)),
+  ]);
+
+  for (const result of results) {
+    expect(result).toMatch(/was unmounted/);
+  }
+
+  expect(await failure(loose.key())).toMatch(/event\.key: expected string/);
+});

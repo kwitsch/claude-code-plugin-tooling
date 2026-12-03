@@ -67,6 +67,33 @@ export interface Mounted {
   input(t: { key: string; text: string; kind?: string }): Promise<unknown>;
   /** Selects `value` in the drawn Select `key`; acts on the string `value` the hooks forward, else `value`. */
   select(t: { key: string; value: unknown }): Promise<unknown>;
+  /** Whether the drawing holds the engine node `next(e)` returned at the bottom of the `ui.render` chain; rejects when the test has its own `ui.render` hook at the site. */
+  keepsBeneath(): Promise<boolean>;
+  /** Draws this site again; given props replace the mounted props and persist; resolves `undefined`. */
+  redraw(props?: Record<string, unknown>): Promise<void>;
+  /** Sends a key to the drawing's Client; rejects with `key: the drawing holds no Client` on a drawing without one. */
+  key(event: { key: string }): Promise<void>;
+  /** Sends a pointer event to the drawing's Client; rejects with `pointer: the drawing holds no Client` on a drawing without one. */
+  pointer(event: {
+    type: "down" | "move" | "up" | "enter" | "leave";
+    x: number;
+    y: number;
+    button?: "left" | "middle" | "right";
+  }): Promise<void>;
+  /** Posts data to the drawing's Client; rejects with `post: the drawing holds no Client` on a drawing without one. */
+  post(data: unknown): Promise<void>;
+  /** Tells the drawing's Client what lies beneath it; rejects with `setBeneath: the drawing holds no Client` on a drawing without one. */
+  setBeneath(
+    beneath: ReadonlyArray<{ x: number; y: number; columns: number; rows: number; kind: "interface" | "conversation" }>,
+  ): Promise<void>;
+  /** Resizes the drawing's Client; rejects with `resize: the drawing holds no Client` on a drawing without one. */
+  resize(size: { columns: number; rows: number }): Promise<void>;
+  /** Sets whether the window is focused; resolves `undefined` on a drawing without a Client. */
+  setWindowFocused(isFocused: boolean): Promise<void>;
+  /** Sets whether motion is reduced; resolves `undefined` on a drawing without a Client. */
+  setMotionReduced(isReduced: boolean): Promise<void>;
+  /** Moves the drawing's clock forward by `ms`; resolves `undefined` on a drawing without a Client. */
+  advance(ms: number): Promise<void>;
   /** Unmounts the site after its last draw. */
   unmount(): Promise<void>;
 }
@@ -146,6 +173,7 @@ export interface Site {
   tree: unknown;
   drawing: Promise<unknown>;
   mounted: boolean;
+  unmounting: boolean;
   redraw: () => unknown;
 }
 

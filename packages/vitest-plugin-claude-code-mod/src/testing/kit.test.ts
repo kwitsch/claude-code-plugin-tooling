@@ -1,8 +1,10 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
+import type { Body, Mounted, Plugin } from "./api-types.js";
 import type { On } from "./hooks.js";
 import { tier } from "./index.js";
 import { createKit } from "./kit.js";
+import { isData } from "./payload.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
 const { test } = createKit({ modules: [probe], plugin: "probe", options: { a: 1, b: 1 } });
@@ -839,4 +841,557 @@ test("a test-level stub for ui.press, ui.input and ui.select fires on the mounte
   expect(saved.get("submitted")).toBe("hi");
 
   expect(saved.get("picked")).toBe("a");
+});
+
+const NEXTER: Plugin = {
+  name: "nexter",
+  register(on) {
+    on("ui.render", { component: "Pane", requestId: "next" }, async (_$, e, next) => next(e));
+
+    on("ui.render", { component: "Pane", requestId: "wrapped" }, async ($, e, next) => {
+      const { Box } = $.ui.resolve(e);
+
+      return Box({ children: [await next(e)] });
+    });
+  },
+};
+
+const NEXTER_MOUNT = { plugin: "nexter", surface: "terminal", component: "Pane", requestId: "next" };
+
+test("a ui.render hook returning await next(e) mounts and the drawing holds an engine node", {
+  plugins: [NEXTER],
+}, async ($) => {
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  expect(await ui.keepsBeneath()).toBe(true);
+
+  expect(await ui.drawn()).toEqual({ type: "engine", ref: expect.any(Number) });
+});
+
+test("keepsBeneath is true for a wrapped next(e) and for a site no hook handles", { plugins: [NEXTER] }, async ($) => {
+  for (const requestId of ["wrapped", "nothing"]) {
+    const ui = await $.ui.mount({ ...NEXTER_MOUNT, requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, true]);
+  }
+});
+
+test("keepsBeneath is false for a hook drawing its own tree and for one discarding next(e)", {
+  plugins: [{
+    name: "drawers",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "own" }, ($, e) => {
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["own"] });
+      });
+
+      on("ui.render", { component: "Pane", requestId: "discard" }, async ($, e, next) => {
+        await next(e);
+
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["discard"] });
+      });
+    },
+  }],
+}, async ($) => {
+  for (const requestId of ["own", "discard"]) {
+    const ui = await $.ui.mount({ ...NEXTER_MOUNT, plugin: "drawers", requestId });
+
+    expect([requestId, await ui.keepsBeneath()]).toEqual([requestId, false]);
+  }
+});
+
+test("keepsBeneath rejects with the full message when the test has its own ui.render hook at the site", {
+  plugins: [NEXTER],
+}, async ($, on) => {
+  on("ui.render", { component: "Pane", requestId: "next" }, (h, e) => {
+    const { Text } = h.ui.resolve(e);
+
+    return Text({ children: ["stub text"] });
+  });
+
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  await expect(ui.keepsBeneath()).rejects.toThrow(
+    new Error("keepsBeneath: this test has its own ui.render hook at this site, so look for what it drew with find"),
+  );
+});
+
+test("after unmount keepsBeneath and a second unmount reject this drawing was unmounted", {
+  plugins: [NEXTER],
+}, async ($) => {
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  await ui.unmount();
+
+  await expect(ui.keepsBeneath()).rejects.toThrow(new Error("this drawing was unmounted"));
+
+  await expect(ui.unmount()).rejects.toThrow(new Error("this drawing was unmounted"));
+});
+
+test("the mounted handle has these members", { plugins: [NEXTER] }, async ($) => {
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  expect(Object.keys(ui).sort()).toEqual([
+    "advance",
+    "drawn",
+    "find",
+    "findAll",
+    "input",
+    "keepsBeneath",
+    "key",
+    "pointer",
+    "post",
+    "press",
+    "redraw",
+    "resize",
+    "select",
+    "setBeneath",
+    "setMotionReduced",
+    "setWindowFocused",
+    "surface",
+    "unmount",
+  ]);
+});
+
+interface Loose {
+  redraw(props?: unknown): Promise<void>;
+  key(event?: unknown): Promise<void>;
+  pointer(event?: unknown): Promise<void>;
+  post(data?: unknown): Promise<void>;
+  setBeneath(beneath?: unknown): Promise<void>;
+  resize(size?: unknown): Promise<void>;
+  setWindowFocused(isFocused?: unknown): Promise<void>;
+  setMotionReduced(isReduced?: unknown): Promise<void>;
+  advance(ms?: unknown): Promise<void>;
+}
+
+interface Drawn {
+  first?: Array<string>;
+  redrawn?: unknown;
+  texts?: Array<string>;
+  beneath?: boolean | string;
+}
+
+const failure = async (p: Promise<unknown>): Promise<string> => {
+  try {
+    await p;
+
+    return "resolved";
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+};
+
+const BOOM_MOUNT = { plugin: "boomer", surface: "terminal", component: "Pane", requestId: "boom" };
+
+const BOOMER: Plugin = {
+  name: "boomer",
+  register(on) {
+    on("ui.render", { component: "Pane", requestId: "boom" }, ($, e) => {
+      if (isData(e.props) && e.props.boom) {
+        throw new Error("render boom");
+      }
+
+      const { Text } = $.ui.resolve(e);
+
+      return Text({ children: ["drawn"] });
+    });
+  },
+};
+
+const skipped = (plugin: string): RegExp =>
+  new RegExp(
+    `the engine reported:\\n(?: {2}.*\\n)* {2}${plugin}'s ui\\.render hook was skipped: ${plugin}: Error: render boom`,
+  );
+
+const reportOf = async (plugins: ReadonlyArray<Plugin>, body: Body): Promise<string> => {
+  let run: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (run = fn) });
+
+  capture("x", { plugins }, body);
+
+  if (!run) {
+    throw new Error("runner not called");
+  }
+
+  return failure(run());
+};
+
+const textsOf = async (ui: Mounted): Promise<Array<string>> => (await ui.findAll({ type: "Text" })).map((t) => t.text);
+
+test("redraw rejects a value that is not a record, then an unmounted drawing, in the binary's order", {
+  plugins: [BOOMER],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  const loose: Loose = ui;
+
+  for (const bad of ["x", null, [1]]) {
+    await expect(loose.redraw(bad)).rejects.toThrow(new Error("a mounted drawing: props: expected record"));
+  }
+
+  expect(await textsOf(ui)).toEqual(["drawn"]);
+
+  await ui.unmount();
+
+  await expect(loose.redraw("x")).rejects.toThrow(new Error("a mounted drawing: props: expected record"));
+
+  await expect(ui.redraw()).rejects.toThrow(new Error("this drawing was unmounted"));
+});
+
+vitest("a failing ui.render redraw is skipped: the drawing is the engine node and redraw resolves", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([BOOMER], async ($) => {
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+    seen.first = await textsOf(ui);
+
+    seen.redrawn = await ui.redraw({ boom: true });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(skipped("boomer"));
+
+  expect(seen).toStrictEqual({ first: ["drawn"], redrawn: undefined, texts: [], beneath: true });
+});
+
+vitest("a skipped ui.render hook falls through to a test-side stub beneath it", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([BOOMER], async ($, on) => {
+    on("ui.render", { component: "Pane", requestId: "boom" }, (h, e) => {
+      const { Text } = h.ui.resolve(e);
+
+      return Text({ children: ["stub text"] });
+    });
+
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, props: { boom: true } });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await failure(ui.keepsBeneath());
+  });
+
+  expect(result).toMatch(skipped("boomer"));
+
+  expect(seen).toStrictEqual({
+    texts: ["stub text"],
+    beneath: "keepsBeneath: this test has its own ui.render hook at this site, so look for what it drew with find",
+  });
+});
+
+vitest("a throwing first hook of one plugin skips its second hook and leaves the engine node", async () => {
+  const ran: Array<string> = [];
+
+  const twin: Plugin = {
+    name: "twin",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "boom" }, () => {
+        ran.push("first");
+
+        throw new Error("render boom");
+      });
+
+      on("ui.render", { component: "Pane", requestId: "boom" }, ($, e) => {
+        ran.push("second");
+
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["second"] });
+      });
+    },
+  };
+
+  const seen: Drawn = {};
+
+  const result = await reportOf([twin], async ($) => {
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, plugin: "twin" });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(skipped("twin"));
+
+  expect(seen).toStrictEqual({ texts: [], beneath: true });
+
+  expect(ran).toEqual(["first"]);
+});
+
+const NEVER_RAN: Array<string> = [];
+
+test("a drawing first hook of one plugin never reaches its throwing second hook", {
+  plugins: [{
+    name: "twin",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "boom" }, ($, e) => {
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["first"] });
+      });
+
+      on("ui.render", { component: "Pane", requestId: "boom" }, () => {
+        NEVER_RAN.push("second");
+
+        throw new Error("render boom");
+      });
+    },
+  }],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, plugin: "twin" });
+
+  expect(await textsOf(ui)).toEqual(["first"]);
+
+  expect(await ui.keepsBeneath()).toBe(false);
+
+  expect(NEVER_RAN).toEqual([]);
+});
+
+vitest("a ui.render hook that throws on the first draw does not reject the mount", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([BOOMER], async ($) => {
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, props: { boom: true } });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(skipped("boomer"));
+
+  expect(seen).toStrictEqual({ texts: [], beneath: true });
+});
+
+const ACT_CASES: ReadonlyArray<readonly [string, (ui: Loose) => Promise<void>, string]> = [
+  ["key()", (ui) => ui.key(), "a mounted drawing: event.key: expected string"],
+  ["key('a')", (ui) => ui.key("a"), "a mounted drawing: event.key: expected string"],
+  [
+    "pointer({})",
+    (ui) => ui.pointer({}),
+    "a mounted drawing: event.type: expected one of down, move, up, enter, leave; event.x: expected number; event.y: expected number",
+  ],
+  [
+    "pointer button",
+    (ui) => ui.pointer({ type: "down", x: 1, y: 2, button: "x" }),
+    "a mounted drawing: event.button: expected one of left, middle, right",
+  ],
+  ["post(undefined)", (ui) => ui.post(undefined), "a mounted drawing: data: expected nonoptional"],
+  ["setBeneath('x')", (ui) => ui.setBeneath("x"), "a mounted drawing: beneath: expected array"],
+  [
+    "setBeneath item",
+    (ui) => ui.setBeneath([{ type: "Text" }]),
+    "a mounted drawing: beneath.0.x: expected number; beneath.0.y: expected number; beneath.0.columns: expected number; beneath.0.rows: expected number; beneath.0.kind: expected one of interface, conversation",
+  ],
+  ["resize()", (ui) => ui.resize(), "a mounted drawing: columns: expected number; rows: expected number"],
+  ["resize(50)", (ui) => ui.resize(50), "a mounted drawing: columns: expected number; rows: expected number"],
+  ["setWindowFocused", (ui) => ui.setWindowFocused("yes"), "a mounted drawing: isFocused: expected boolean"],
+  ["setMotionReduced", (ui) => ui.setMotionReduced(1), "a mounted drawing: isReduced: expected boolean"],
+  ["advance('x')", (ui) => ui.advance("x"), "a mounted drawing: ms: expected number"],
+  ["advance(-1)", (ui) => ui.advance(-1), "a mounted drawing: ms: Too small: expected number to be >=0"],
+];
+
+test("every act rejects an invalid argument with the binary's exact text", { plugins: [BOOMER] }, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  const loose: Loose = ui;
+
+  for (const [label, run, expected] of ACT_CASES) {
+    expect([label, await failure(run(loose))]).toEqual([label, expected]);
+  }
+});
+
+test("key, pointer, post, setBeneath and resize reject with the no-Client text, the others resolve", {
+  plugins: [BOOMER],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  expect(await failure(ui.key({ key: "a" }))).toBe("key: the drawing holds no Client");
+
+  expect(await failure(ui.pointer({ type: "move", x: 0, y: 0 }))).toBe("pointer: the drawing holds no Client");
+
+  expect(await failure(ui.post({ type: "x" }))).toBe("post: the drawing holds no Client");
+
+  expect(await failure(ui.setBeneath([]))).toBe("setBeneath: the drawing holds no Client");
+
+  expect(await failure(ui.resize({ columns: 80, rows: 24 }))).toBe("resize: the drawing holds no Client");
+
+  expect(await ui.setWindowFocused(false)).toBeUndefined();
+
+  expect(await ui.setMotionReduced(false)).toBeUndefined();
+
+  expect(await ui.advance(0)).toBeUndefined();
+
+  expect(await ui.advance(5)).toBeUndefined();
+});
+
+test("after unmount an invalid argument still wins, and a valid one rejects as unmounted", {
+  plugins: [BOOMER],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  const loose: Loose = ui;
+
+  await ui.unmount();
+
+  expect(await failure(loose.key())).toBe("a mounted drawing: event.key: expected string");
+
+  expect(await failure(loose.pointer({}))).toBe(
+    "a mounted drawing: event.type: expected one of down, move, up, enter, leave; event.x: expected number; event.y: expected number",
+  );
+
+  expect(await failure(loose.redraw("x"))).toBe("a mounted drawing: props: expected record");
+
+  const valid = await Promise.all([
+    failure(ui.key({ key: "a" })),
+    failure(ui.pointer({ type: "up", x: 1, y: 1 })),
+    failure(ui.post({})),
+    failure(ui.setBeneath([])),
+    failure(ui.resize({ columns: 1, rows: 1 })),
+    failure(ui.setWindowFocused(true)),
+    failure(ui.setMotionReduced(true)),
+    failure(ui.advance(1)),
+    failure(ui.redraw()),
+    failure(ui.keepsBeneath()),
+    failure(ui.unmount()),
+  ]);
+
+  expect(valid).toEqual(Array.from({ length: 11 }, () => "this drawing was unmounted"));
+});
+
+const TWICE: Plugin = {
+  name: "twice",
+  register(on) {
+    on("ui.render", { component: "Pane", requestId: "twice" }, async ($, e, next) => {
+      await next(e);
+
+      throw new Error("late boom");
+    });
+
+    on("ui.render", { component: "Pane", requestId: "twice" }, ($, e) => {
+      const { Text } = $.ui.resolve(e);
+
+      return Text({ children: ["B text"] });
+    });
+  },
+};
+
+const TWICE_MOUNT = { plugin: "twice", surface: "terminal", component: "Pane", requestId: "twice" };
+
+vitest("a hook throwing after next(e) does not keep the drawing of its own plugin's later hook", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([TWICE], async ($) => {
+    const ui = await $.ui.mount(TWICE_MOUNT);
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(
+    /the engine reported:\n(?: {2}.*\n)* {2}twice's ui\.render hook was skipped: twice: Error: late boom/,
+  );
+
+  expect(seen).toStrictEqual({ texts: [], beneath: true });
+});
+
+vitest("a hook throwing after next(e) keeps a test stub's tree from beneath, the stub called once", async () => {
+  const seen: Drawn = {};
+  let calls = 0;
+
+  const lone: Plugin = {
+    name: "twice",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "twice" }, async (_$, e, next) => {
+        await next(e);
+
+        throw new Error("late boom");
+      });
+    },
+  };
+
+  await reportOf([lone], async ($, on) => {
+    on("ui.render", { component: "Pane", requestId: "twice" }, (h, e) => {
+      calls++;
+
+      const { Text } = h.ui.resolve(e);
+
+      return Text({ children: ["stub text"] });
+    });
+
+    const ui = await $.ui.mount(TWICE_MOUNT);
+
+    seen.texts = await textsOf(ui);
+  });
+
+  expect([seen.texts, calls]).toEqual([["stub text"], 1]);
+});
+
+test("a throwing test stub with a plain error passes the test and draws the engine node", {
+  plugins: [NEXTER],
+}, async ($, on) => {
+  on("ui.render", { component: "Pane", requestId: "next" }, () => {
+    throw new Error("stub broke");
+  });
+
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  expect(await textsOf(ui)).toEqual([]);
+});
+
+vitest("a failing expect inside a ui.render hook fails the test with the original assertion error", async () => {
+  const result = await reportOf([NEXTER], async ($, on) => {
+    on("ui.render", { component: "Pane", requestId: "next" }, () => {
+      expect(1).toBe(2);
+    });
+
+    await $.ui.mount(NEXTER_MOUNT);
+  });
+
+  expect(result).toMatch(/expected 1 to be 2/);
+});
+
+test("a concurrent second unmount and a redraw during an unmount reject", { plugins: [NEXTER] }, async ($) => {
+  const first = await $.ui.mount(NEXTER_MOUNT);
+
+  const twice = (await Promise.allSettled([first.unmount(), first.unmount()])).map((r) => r.status);
+
+  expect(twice).toEqual(["fulfilled", "rejected"]);
+
+  const second = await $.ui.mount(NEXTER_MOUNT);
+
+  const mixed = await Promise.allSettled([second.unmount(), second.redraw()]);
+
+  expect(mixed.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
+});
+
+test("a redraw queued before unmount still draws", {
+  plugins: [{
+    name: "counter",
+    register(on) {
+      on("ui.render", { component: "Pane" }, async ($, e) => {
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: [JSON.stringify(e.props ?? null)] });
+      });
+    },
+  }],
+}, async ($) => {
+  const ui = await $.ui.mount({ plugin: "counter", surface: "terminal", component: "Pane", requestId: "c" });
+
+  const pending = ui.redraw({ x: 1 });
+
+  await ui.unmount();
+  await pending;
+
+  expect(JSON.stringify(await ui.drawn())).toContain("x");
 });

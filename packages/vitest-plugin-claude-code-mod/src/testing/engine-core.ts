@@ -24,6 +24,7 @@ export abstract class EngineCore {
   reported: Array<string> = [];
   fatal: Array<unknown> = [];
   mounts: Set<Site> = new Set();
+  engineRefs: Set<number> = new Set();
   activity = 0;
   seq = 0;
   state: Map<string, { value: unknown; version: number }> = new Map();
@@ -180,6 +181,14 @@ export abstract class EngineCore {
       return { value: { isSet: true, version: now.version + 1 } };
     }
 
+    if (event === "ui.render") {
+      const ref = this.engineRefs.size;
+
+      this.engineRefs.add(ref);
+
+      return { type: "engine", ref };
+    }
+
     throw new Error(`no implementation for ${event}`);
   }
 
@@ -194,6 +203,8 @@ export abstract class EngineCore {
     const signal = ctx.signal ?? new AbortController().signal;
     const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
     const path = caller?.path ?? [];
+    const failed = new Set<string>();
+    let by: string | undefined;
 
     const skip = (i: number, tier: TargetTier) => {
       const from = hooks[i].tier;
@@ -284,12 +295,20 @@ export abstract class EngineCore {
           this.activity++;
 
           if (i === hooks.length) {
+            by = undefined;
+
             return bottom(e);
           }
 
           const h = hooks[i];
+
+          if (event === "ui.render" && failed.has(h.plugin)) {
+            return await step(i + 1, e, sig);
+          }
+
           const called = { value: false };
           let pending: unknown;
+          let pendingBy: string | undefined;
           let settled = false;
           const own = new AbortController();
 
@@ -308,7 +327,7 @@ export abstract class EngineCore {
 
             pending = held;
 
-            void held.then(() => (settled = true), () => (settled = true));
+            void held.then(() => (settled = true, pendingBy = by), () => (settled = true));
 
             return held;
           };
@@ -360,6 +379,8 @@ export abstract class EngineCore {
               throw new Skipped(`${h.plugin}: returned neither { result } nor { deny }`);
             }
 
+            by = h.plugin;
+
             return r;
           } catch (error) {
             const catcher = h.catcher;
@@ -381,6 +402,8 @@ export abstract class EngineCore {
                     this.fatal.push(error);
                   }
 
+                  by = h.plugin;
+
                   return r;
                 }
               } catch (error_) {
@@ -390,10 +413,30 @@ export abstract class EngineCore {
               }
             }
 
-            this.report(h, error);
+            if (event === "ui.render") {
+              if (h.plugin !== "test") {
+                this.report(h, new Skipped(`${h.plugin}: ${String(error)}`));
+
+                if (isAssertion(error)) {
+                  this.fatal[this.fatal.length - 1] = error;
+                }
+              } else if (isAssertion(error)) {
+                this.report(h, error);
+              }
+
+              failed.add(h.plugin);
+            } else {
+              this.report(h, error);
+            }
 
             if (pending) {
-              return pending;
+              if (event !== "ui.render") {
+                return pending;
+              }
+
+              const r = await (pending as Promise<unknown>);
+
+              return pendingBy === h.plugin || pendingBy === undefined ? bottom(e) : r;
             }
 
             return await step(i + 1, e, sig);

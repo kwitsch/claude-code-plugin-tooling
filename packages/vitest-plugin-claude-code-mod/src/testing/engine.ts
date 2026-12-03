@@ -1,4 +1,5 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
+import { runAct } from "./acts.js";
 import type { Caller, Mounted, Site, TestApi } from "./api-types.js";
 import { EngineCore } from "./engine-core.js";
 import type { Hook, HookApi, UiElement } from "./hooks.js";
@@ -192,7 +193,14 @@ export class Engine extends EngineCore {
     }
 
     const surface = e.surface;
-    const site: Site = { e, tree: undefined, drawing: Promise.resolve(), mounted: true, redraw: () => undefined };
+    const site: Site = {
+      e,
+      tree: undefined,
+      drawing: Promise.resolve(),
+      mounted: true,
+      unmounting: false,
+      redraw: () => undefined,
+    };
 
     const render = async () => {
       if (!site.mounted) {
@@ -201,11 +209,13 @@ export class Engine extends EngineCore {
 
       this.activity++;
 
-      const tree = await this.dispatch("ui.render", e, { origin: ENGINE });
+      const tree = await this.dispatch("ui.render", site.e, { origin: ENGINE });
 
       if (hasEscape(tree)) {
         throw new Error(
-          `${typeof e.plugin === "string" ? e.plugin : this.cfg.plugin}'s ui.render hook drew an escape sequence`,
+          `${
+            typeof site.e.plugin === "string" ? site.e.plugin : this.cfg.plugin
+          }'s ui.render hook drew an escape sequence`,
         );
       }
 
@@ -250,6 +260,12 @@ export class Engine extends EngineCore {
       extra?: Data,
     ) => this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site, extra);
 
+    const live = (): void => {
+      if (!site.mounted || site.unmounting) {
+        throw new Error("this drawing was unmounted");
+      }
+    };
+
     return {
       surface,
       drawn: async () => (await site.drawing, site.tree),
@@ -270,7 +286,45 @@ export class Engine extends EngineCore {
         ),
       select: ({ key, value }) =>
         drive("ui.select", "Select", key, (n, f) => handle(n, "onSelect", forwarded(f, value)), { value }),
+      keepsBeneath: async () => {
+        live();
+
+        await site.drawing;
+
+        if (this.chain("ui.render", site.e).some((h) => h.plugin === "test")) {
+          throw new Error(
+            "keepsBeneath: this test has its own ui.render hook at this site, so look for what it drew with find",
+          );
+        }
+
+        return nodes(site.tree).some((n) =>
+          n.type === "engine" && "ref" in n && typeof n.ref === "number" && this.engineRefs.has(n.ref)
+        );
+      },
+      redraw: async (props) => {
+        runAct("redraw", props, live);
+
+        if (props !== undefined) {
+          site.e = { ...site.e, props };
+        }
+
+        site.redraw();
+
+        await site.drawing;
+      },
+      key: async (event) => runAct("key", event, live),
+      pointer: async (event) => runAct("pointer", event, live),
+      post: async (data) => runAct("post", data, live),
+      setBeneath: async (beneath) => runAct("setBeneath", beneath, live),
+      resize: async (size) => runAct("resize", size, live),
+      setWindowFocused: async (isFocused) => runAct("setWindowFocused", isFocused, live),
+      setMotionReduced: async (isReduced) => runAct("setMotionReduced", isReduced, live),
+      advance: async (ms) => runAct("advance", ms, live),
       unmount: async () => {
+        live();
+
+        site.unmounting = true;
+
         await site.drawing;
 
         site.mounted = false;
