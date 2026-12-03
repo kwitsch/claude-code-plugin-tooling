@@ -254,6 +254,28 @@ describe("output checks", () => {
     );
   });
 
+  it("builds a mod whose only use of process is a typeof guard", async () => {
+    const root = await project({
+      ...MOD_FILES,
+      "src/register.ts": "export function register(): boolean { return typeof process !== \"undefined\"; }\n",
+    });
+
+    const { out } = await build(root, TEMPLATE);
+
+    expect(await files(out)).toContain("hooks/register.js");
+  });
+
+  it("prints an oversized mod without a line", async () => {
+    const root = await project({
+      ...MOD_FILES,
+      "src/register.ts": `export function register(): string { return "${"a".repeat(70_000)}"; }\n`,
+    });
+
+    await expect(build(root, TEMPLATE)).rejects.toThrow(
+      /mod-invalid {2}hooks\/register\.js: source is longer than 65536 UTF-16 code units and is not parsed; split the mod into modules \[syntax\]/,
+    );
+  });
+
   it("rejects an input that is not an entry of the template", async () => {
     const root = await project({ ...MOD_FILES, "src/other.ts": "export const x = 1;\n" });
 
