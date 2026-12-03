@@ -13,15 +13,15 @@ const usesOf = (code: string, imported: ReadonlyArray<string> = []) => {
   return collectUses(program, imported, (name) => WATCHED.has(name));
 };
 
+const free = (code: string, imported: ReadonlyArray<string> = []) =>
+  usesOf(code, imported).filter((use) => !isBound(use.scope, use.via, use.node.start)).length;
+
 describe("mod-check/scope-walk", () => {
   it("collects free uses of watched names", () => {
     expect(usesOf("fetch(1); setTimeout(f);").map((use) => use.name)).toEqual(["fetch", "setTimeout"]);
   });
 
   it("reports which uses are bound at their position", () => {
-    const free = (code: string, imported: ReadonlyArray<string> = []) =>
-      usesOf(code, imported).filter((use) => !isBound(use.scope, use.via, use.node.start)).length;
-
     expect(free("fetch;")).toBe(1);
     expect(free("const fetch = 1; fetch;")).toBe(0);
     expect(free("function f(process) { return process; }")).toBe(0);
