@@ -5,12 +5,11 @@ const SKIP_LABEL = "help wanted";
 
 /**
  * The `## Relations` lines of an issue body, as written by the file-issue skill. Prose elsewhere never blocks.
- * Fenced code blocks are ignored, so a heading or relation line inside one is never read.
+ * Fenced code blocks (fences indented up to three spaces) and HTML comments are ignored, whichever starts first.
  */
 export function parseRelations(body, owner, name) {
   const section = (body ?? "")
-    .replaceAll(/<!--[\s\S]*?-->/g, "")
-    .replaceAll(/^(([`~])\2{2,})(?:(?<=~)[^\n]*|[^`\n]*)\n[\s\S]*?^\1\2*[ \t]*\r?$/gm, "")
+    .replaceAll(/<!--[\s\S]*?-->|^ {0,3}(([`~])\2{2,})(?:(?<=~)[^\n]*|[^`\n]*)\n[\s\S]*?^ {0,3}\1\2*[ \t]*\r?$/gm, "")
     .split(/^#{2,3} /m)
     .find((s) => /^Relations[ \t]*(\r?\n|$)/.test(s))
     ?? "";

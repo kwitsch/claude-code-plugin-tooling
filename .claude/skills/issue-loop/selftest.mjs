@@ -90,6 +90,14 @@ export function selftest() {
 
   assert.deepEqual(parseRelations(inside, "o", "r").dependsOn, [6]);
 
+  const six = (b) => assert.deepEqual(parseRelations(b, "o", "r").dependsOn, [6]);
+  const rel6 = "### Relations\n- Depends on: #6";
+
+  six(`## Problem\n\n\`\`\`html\n<!-- example\n\`\`\`\n\n${rel6}\n\n<!-- note -->`);
+  six(`## Problem\n\n<!--\n\`\`\`\n-->\n\n${rel6}\n\n## Notes\n\`\`\`\nx\n\`\`\``);
+  six(`## Problem\n\n\`\`\`\ncode\n  \`\`\`\n\n${rel6}\n\n## Notes\n\`\`\`\nx\n\`\`\``);
+  six(`## Problem\n\n   \`\`\`\n### Relations\n- Depends on: #9\n   \`\`\`\n\n${rel6}`);
+
   assert.deepEqual(parseRelations("Depends on #31.", "o", "r"), { originPrs: [], originBranch: null, dependsOn: [] });
 
   const none = { originPrs: [], originBranch: null, dependsOn: [] };
