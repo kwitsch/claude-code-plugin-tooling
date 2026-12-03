@@ -121,7 +121,7 @@ export const locate: (frame: string | undefined) => string = (frame) => {
  * Wraps `expect` so that a matcher outside the eight the official kit documents, or a chai property assertion such as `.to.be.true`, is reported with the call site.
  *
  * @param base - The `expect` to wrap.
- * @param mode - `true` reports through `warn` and still runs the assertion; `"error"` throws instead.
+ * @param mode - `true` reports through `warn` and still runs the assertion; `"error"` throws instead. A chai property assertion runs before it is reported, so a failing one throws chai's own error first and the portable error appears only once it passes.
  * @param warn - Receives each report once per call site and matcher or chai property assertion.
  * @returns A Proxy of `base`; everything but the matcher calls and the chai property assertions (reported when the property is read) of an assertion passes through.
  */
