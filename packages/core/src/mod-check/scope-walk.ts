@@ -243,11 +243,33 @@ const patternAccesses = (target: unknown, sources: ReadonlyArray<unknown>): Read
   );
 };
 
+const forOfTarget = (left: unknown): AstNode | undefined => {
+  if (!isNode(left)) {
+    return undefined;
+  }
+
+  if (left.type !== "VariableDeclaration") {
+    return left;
+  }
+
+  const declarator = listOf(left["declarations"])[0];
+  const id = isNode(declarator) ? declarator["id"] : undefined;
+
+  return isNode(id) ? id : undefined;
+};
+
 const accesses = (node: AstNode): ReadonlyArray<Access> => {
   if (node.type === "MemberExpression") {
     const name = watchedKey(node["computed"] === true, node["property"]);
 
     return name === undefined ? [] : [{ node, name, source: node["object"] }];
+  }
+
+  if (node.type === "ForOfStatement") {
+    const right = node["right"];
+    const sources = isNode(right) && right.type === "ArrayExpression" ? listOf(right["elements"]) : [];
+
+    return patternAccesses(forOfTarget(node["left"]), sources);
   }
 
   const keys = DESTRUCTURING.get(node.type);

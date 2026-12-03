@@ -626,6 +626,44 @@ describe("checkMod", () => {
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
 
+  it.each([
+    [
+      "a declaration",
+      "for (const { fetch } of [globalThis]) { fetch(\"x\"); } export function register() {}",
+      1,
+    ],
+    [
+      "an assignment",
+      "let f; for ({ fetch: f } of [globalThis]) {} export function register() {}",
+      1,
+    ],
+    [
+      "an alias",
+      "const g = globalThis;\nfor (const { fetch } of [g]) {}\n" + REGISTER,
+      2,
+    ],
+  ])("reports fetch destructured in a for-of head (%s)", (_label, code, line) => {
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), line)],
+    });
+  });
+
+  it("reports setInterval destructured in a for-of head with the timers rule", () => {
+    const code = `for (const { setInterval } of [globalThis]) {}\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: { timers: true } })).toEqual({
+      issues: [issue("timers", timerMessage("setInterval"), 1)],
+    });
+  });
+
+  it.each([
+    ["a name that is not watched", "for (const { name } of [globalThis]) {}\n" + REGISTER],
+    ["an array without globalThis", "for (const { fetch } of [{}]) { fetch; }\n" + REGISTER],
+    ["a loop variable", "for (const g of [globalThis]) { g.fetch; }\n" + REGISTER],
+  ])("reports nothing for a for-of head over %s", (_label, code) => {
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
   it("flags import x = require() as a use of the global require", () => {
     const code = `export const a = 1;\nimport x = require("y");\n${REGISTER}`;
 
