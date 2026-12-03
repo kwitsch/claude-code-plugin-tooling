@@ -107,6 +107,31 @@ vitest("a tool.call stub answering { value } fails the test even when the body c
   );
 });
 
+for (const [label, reply] of [["{ value }", () => ({ value: "y" })], ["nothing", () => undefined]] as const) {
+  vitest(`a tool.call stub answering { value } with a catch handler answering ${label} fails the test`, async () => {
+    let body: (() => Promise<void>) | undefined;
+    const { test: capture } = createKit({
+      modules: [probe],
+      plugin: "probe",
+      runner: (_name, _opts, fn) => (body = fn),
+    });
+
+    capture("x", async ($, on) => {
+      on("tool.call", () => ({ value: "x" })).catch(reply);
+
+      await $.tool.call({ tool: "Grep" }).catch(() => undefined);
+    });
+
+    if (!body) {
+      throw new Error("runner not called");
+    }
+
+    await expect(body()).rejects.toThrow(
+      /the engine reported:\n(?: {2}.*\n)* {2}test's tool\.call hook was skipped: test: returned neither \{ result \} nor \{ deny \}/,
+    );
+  });
+}
+
 vitest(
   "a hook's $.tool.call against a { value } stub fails the test even when the hook catches the rejection",
   async () => {

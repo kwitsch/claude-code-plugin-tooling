@@ -98,6 +98,28 @@ test("a tool.call stub answering { result, value } resolves to both", async ($, 
   expect(await $.tool.call({ tool: "Grep" })).toEqual({ result: "x", value: "x" });
 });
 
+test("a catch handler answering { result } resolves a { value } stub's call", async ($, on) => {
+  on("tool.call", () => ({ value: "x" })).catch(() => ({ result: "y" }));
+
+  expect(await $.tool.call({ tool: "Grep" })).toEqual({ result: "y" });
+});
+
+test("a catch handler answering { result } resolves a throwing stub's call", async ($, on) => {
+  on("tool.call", () => {
+    throw new Error("broke");
+  }).catch(() => ({ result: "y" }));
+
+  expect(await $.tool.call({ tool: "Grep" })).toEqual({ result: "y" });
+});
+
+test("a catch handler answering { value } leaves a throwing stub's call unanswered", async ($, on) => {
+  on("tool.call", () => {
+    throw new Error("broke");
+  }).catch(() => ({ value: "y" }));
+
+  expect(await failure($.tool.call({ tool: "Grep" }))).toBe("no implementation for tool.call");
+});
+
 test("a tool.call stub answering { deny } resolves to it", async ($, on) => {
   on("tool.call", () => ({ deny: "no" }));
 
