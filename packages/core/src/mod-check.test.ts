@@ -204,6 +204,27 @@ describe("checkMod", () => {
     });
   });
 
+  it("reports a typeof guard before a later binding of the name, at the guard line", () => {
+    const guard = `if (typeof fetch === "undefined") {}\n`;
+    const bind = `const fetch = () => {};\n`;
+
+    expect(checkMod(`${guard}${bind}${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 1)],
+    });
+    expect(checkMod(`export function register() {\n${guard}${bind}}\n`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 2)],
+    });
+  });
+
+  it("does not report a typeof guard after its binding or in a function before a later module binding", () => {
+    expect(checkMod(`const fetch = () => {};\nif (typeof fetch === "undefined") {}\n${REGISTER}`, FILE, {
+      rules: SANDBOX,
+    })).toEqual({ issues: [] });
+    expect(checkMod(`function f() { return typeof fetch; }\nconst fetch = () => {};\nf();\n${REGISTER}`, FILE, {
+      rules: SANDBOX,
+    })).toEqual({ issues: [] });
+  });
+
   it("still reports the issue's reproduction line", () => {
     const code =
       `export const dev = typeof process !== "undefined" && process.env.NODE_ENV === "development";\n${REGISTER}`;

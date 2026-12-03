@@ -686,7 +686,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
 
       if (
         rule !== undefined
-        && !(rule === "globals" && use.typeofOperand === true)
+        && !(rule === "globals" && use.typeofOperand === true && !isBound(use.scope, use.via, Infinity))
         && !isBound(use.scope, use.via, use.hoisted === true ? Infinity : use.node.start)
       ) {
         add(rule, sandboxMessage(rule, use.name), use.node.start);
