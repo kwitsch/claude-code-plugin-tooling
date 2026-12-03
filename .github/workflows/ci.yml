@@ -29,6 +29,8 @@ jobs:
           fi
       - name: "Format check"
         run: pnpm format:check
+      - name: "Skill self-check: file-issue render"
+        run: node .claude/skills/file-issue/render.mjs selftest
       - name: "Build"
         run: pnpm build
       - name: "Hook types check"
