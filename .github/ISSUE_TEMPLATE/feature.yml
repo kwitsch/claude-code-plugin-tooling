@@ -1,7 +1,7 @@
 name: Feature request
 description: New behavior, an improvement or follow-up work
-title: ""
 labels: ["enhancement"]
+type: Feature
 body:
   - type: textarea
     id: problem
