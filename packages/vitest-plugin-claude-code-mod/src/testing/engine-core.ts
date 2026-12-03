@@ -323,8 +323,6 @@ export abstract class EngineCore {
               nextOf({ error: hookError(error, CATCH_BUDGET), called: called.value }, new Meter(CATCH_BUDGET)),
             ) as AsyncGenerator<unknown, unknown>;
 
-            this.caught(h, error);
-
             if (isAssertion(error)) {
               this.fatal.push(error);
             }

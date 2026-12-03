@@ -723,6 +723,45 @@ test("a ui.render result holding an escape sequence fails the mount", {
     .toThrow("painter's ui.render hook drew an escape sequence");
 });
 
+vitest("a timed-out ui.render hook is reported as a skipped hook that fails the test", async () => {
+  let body: (() => Promise<void>) | undefined;
+  let entered = false;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_n, _o, fn) => (body = fn) });
+
+  capture("x", {
+    plugins: [{
+      name: "slow",
+      register(on) {
+        on("ui.render", { component: "Pane", requestId: "hang" }, () => ((entered = true), new Promise(() => {})));
+      },
+    }],
+  }, async ($) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    try {
+      const mounted = $.ui.mount({ plugin: "slow", surface: "terminal", component: "Pane", requestId: "hang" });
+
+      for (let i = 0; !entered && i < 1000; i++) {
+        await vi.advanceTimersByTimeAsync(1);
+      }
+
+      expect(entered).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      await mounted;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  await expect(body()).rejects.toThrow(/slow's ui\.render hook was skipped: slow: .*exceeded 10000ms budget/);
+});
+
 test("a mounted input and select dispatch the engine's payload and act on the value a hook forwards", {
   plugins: [{
     name: "forms",

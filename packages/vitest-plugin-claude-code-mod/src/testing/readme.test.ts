@@ -93,6 +93,12 @@ describe("README engine-behaviour deviations", () => {
 
     expect(text).not.toContain("exceeded its <n> ms budget");
   });
+
+  it("states that the throw report line is the kit's own wording", async () => {
+    const text = await readme();
+
+    expect(text).toContain("A hook that throws is reported as `in <plugin>'s <event> hook: <message>`");
+  });
 });
 
 describe("README client acts", () => {
