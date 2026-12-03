@@ -725,14 +725,15 @@ test("a ui.render result holding an escape sequence fails the mount", {
 
 vitest("a timed-out ui.render hook is reported as a skipped hook that fails the test", async () => {
   let body: (() => Promise<void>) | undefined;
-  let entered = false;
+  const { promise: entered, resolve: enter } = Promise.withResolvers<void>();
+
   const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_n, _o, fn) => (body = fn) });
 
   capture("x", {
     plugins: [{
       name: "slow",
       register(on) {
-        on("ui.render", { component: "Pane", requestId: "hang" }, () => ((entered = true), new Promise(() => {})));
+        on("ui.render", { component: "Pane", requestId: "hang" }, () => (enter(), new Promise(() => {})));
       },
     }],
   }, async ($) => {
@@ -741,12 +742,7 @@ vitest("a timed-out ui.render hook is reported as a skipped hook that fails the 
     try {
       const mounted = $.ui.mount({ plugin: "slow", surface: "terminal", component: "Pane", requestId: "hang" });
 
-      for (let i = 0; !entered && i < 1000; i++) {
-        await vi.advanceTimersByTimeAsync(1);
-        await new Promise((r) => setImmediate(r)); // real macrotask: the mount's I/O is slower on Windows
-      }
-
-      expect(entered).toBe(true);
+      await entered;
 
       await vi.advanceTimersByTimeAsync(10_000);
 
