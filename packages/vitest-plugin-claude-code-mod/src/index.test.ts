@@ -60,13 +60,27 @@ describe("claudeCodeMod", () => {
       resolve: { alias: [{ find: /^claude-code\/testing$/, replacement: TESTING }] },
       test: {
         provide: {
-          claudeCodeMod: { plugin: "my-mod", mods: [join(root, "hooks/register.js")], userConfig: { greeting: "hi" } },
+          claudeCodeMod: {
+            plugin: "my-mod",
+            mods: [join(root, "hooks/register.js")],
+            userConfig: { greeting: "hi" },
+            declared: { greeting: { type: "string", default: "hi" }, flag: { type: "boolean" }, odd: "x" },
+          },
         },
         server: {
           deps: { inline: [expect.objectContaining({ source: inlinePattern(dirname(TESTING)).source })] },
         },
       },
     });
+  });
+
+  it("provides no declared entries when package.json declares no userConfig", async () => {
+    await writeProject({ name: "my-mod" });
+
+    expect(await runConfig(claudeCodeMod({ mod: "hooks/register.js" }))).toHaveProperty(
+      "test.provide.claudeCodeMod.declared",
+      {},
+    );
   });
 
   it("merges the userConfig option over the defaults, shallowly", async () => {

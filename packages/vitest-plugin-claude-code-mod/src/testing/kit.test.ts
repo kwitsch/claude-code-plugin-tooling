@@ -1640,3 +1640,58 @@ test("two stubs for one event with different matchers are allowed", async ($, on
 
   expect(await text($.command.run({ command: "b" }))).toBe("b");
 });
+
+const declared = {
+  n: { type: "number", title: "Num", min: 1, max: 10 },
+  s: { type: "string", title: "Str" },
+  b: { type: "boolean", title: "Bool" },
+  d: { type: "directory", title: "Dir" },
+  m: { type: "string", title: "Multi", multiple: true },
+  r: { type: "string", title: "Req", required: true },
+};
+
+for (
+  const [label, options, problem] of [
+    ["a string for a number", { r: "x", n: "10" }, "Num must be a number"],
+    ["a number below min", { r: "x", n: 0 }, "Num must be at least 1"],
+    ["a number above max", { r: "x", n: 11 }, "Num must be at most 10"],
+    ["a number for a string", { r: "x", s: 3 }, "Str must be a string"],
+    ["a string for a boolean", { r: "x", b: "yes" }, "Bool must be a boolean"],
+    ["a number for a directory", { r: "x", d: 3 }, "Dir must be a path string"],
+    ["a missing required option", {}, "Req is required but not provided"],
+  ] as const
+) {
+  vitest(`an option that does not fit userConfig fails the test as the engine does: ${label}`, async () => {
+    let body: (() => Promise<void>) | undefined;
+    const { test: capture } = createKit({
+      modules: [probe],
+      plugin: "probe",
+      userConfig: declared,
+      runner: (_name, _opts, fn) => (body = fn),
+    });
+
+    capture("x", { options }, () => undefined);
+
+    if (!body) {
+      throw new Error("runner not called");
+    }
+
+    await expect(body()).rejects.toThrow(
+      `probe: hooks module did not load: options do not fit plugin.json userConfig: ${problem}`,
+    );
+  });
+}
+
+vitest("options that fit userConfig, an unknown key and a multiple string run the test", async () => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({
+    modules: [probe],
+    plugin: "probe",
+    userConfig: declared,
+    runner: (_name, _opts, fn) => (body = fn),
+  });
+
+  capture("x", { options: { r: "x", n: 5, m: "a", extra: 1 } }, () => undefined);
+
+  await expect(body?.()).resolves.toBeUndefined();
+});

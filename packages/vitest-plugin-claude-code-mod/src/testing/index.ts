@@ -74,6 +74,7 @@ export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
     modules: provided.mods.map((p) => pathToFileURL(p)),
     plugin: provided.plugin,
     options: { ...provided.userConfig },
+    userConfig: provided.declared,
     tier: current?.file === vitestExpect.getState().testPath ? (current?.tier ?? "user") : "user",
   });
 

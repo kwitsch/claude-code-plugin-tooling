@@ -250,6 +250,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         plugin,
         mods,
         userConfig: { ...defaults, ...options.userConfig },
+        declared: isRecord(declared) ? declared : {},
         portable: options.portable ?? false,
       };
 

@@ -2,6 +2,7 @@ import { test as vitestTest } from "vitest";
 import type { Body, EngineConfig, Mock, TestFn, TestOptions } from "./api-types.js";
 import { Engine } from "./engine.js";
 import type { On } from "./hooks.js";
+import { userConfigProblem } from "./user-config.js";
 
 const engines = new WeakMap<On, Engine>();
 
@@ -140,7 +141,16 @@ export const createKit: (cfg: EngineConfig) => Kit = (cfg) => {
     const body = typeof a === "function" ? a : b;
 
     run(name, { timeout: opts.timeoutMs ?? 5000 }, async () => {
-      const engine = new Engine({ ...cfg, options: { ...cfg.options, ...opts.options }, plugins: opts.plugins });
+      const options = { ...cfg.options, ...opts.options };
+      const problem = cfg.userConfig === undefined ? undefined : userConfigProblem(cfg.userConfig, options);
+
+      if (problem !== undefined) {
+        throw new Error(
+          `${cfg.plugin}: hooks module did not load: options do not fit plugin.json userConfig: ${problem}`,
+        );
+      }
+
+      const engine = new Engine({ ...cfg, options, plugins: opts.plugins });
 
       engines.set(engine.stubOn, engine);
 
