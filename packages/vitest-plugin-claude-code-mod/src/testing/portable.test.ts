@@ -562,20 +562,20 @@ describe("portable chai chains", () => {
     expect(() => walk(check([1]).to.include, ["prototype"])).not.toThrow();
   });
 
-  it("does not report a read of _obj and returns the inner assertion itself", () => {
+  it("does not report a read of _obj and returns the subject unwrapped", () => {
     const { check } = setup("error");
-    const inner = expect(1);
-    const outer = check(inner) as unknown as { _obj: unknown };
+    const subject = { a: 1 };
 
-    expect(() => outer._obj).not.toThrow();
-    expect(outer._obj).toBe(inner);
+    expect(() => walk(check(subject), ["_obj"])).not.toThrow();
+
+    // oxlint-disable-next-line quality/no-reflect-get -- the test reads a property the chai types do not declare
+    expect(Reflect.get(check(subject), "_obj")).toBe(subject);
   });
 
   it("does not report a read of object from __flags", () => {
     const { check } = setup("error");
-    const outer = check(expect(1)) as unknown as { __flags: { object: unknown } };
 
-    expect(() => outer.__flags.object).not.toThrow();
+    expect(() => walk(check(expect(1)), ["__flags", "object"])).not.toThrow();
   });
 
   it.each([true, "error"] as const)("lets a failing property assertion throw its own error under mode %s", (mode) => {
