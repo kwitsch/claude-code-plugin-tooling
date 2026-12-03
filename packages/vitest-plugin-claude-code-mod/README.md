@@ -160,10 +160,11 @@ Rules:
 - The eight are what the official kit documents, not a runtime limit: `claude plugin test` currently also runs others, such as `toHaveLength`, but that wider set is undocumented and may change.
 - Only the `register` functions of the `plugins` option are checked. The reported line is the `test(...)` call, not the `register` itself. Under `"error"` the message fails only that test, before its body runs; `true` warns once per message.
 - A name that `register` only writes (`seen = e`, `count++`) is reported like one it reads.
+- `typeof x` on a name that Node does not define (`typeof window !== "undefined"`) is reported although the serialized `register` would run; `this` used inside `register` to reach sibling properties of the plugin is not reported although it breaks once only `register` is serialized.
 - An imported binding used inside `register` is reported as "an imported binding", because Vitest's transform renames it.
 - Globals inside `register` are not checked: names on the test process's `globalThis` are ignored, and `process`, `setTimeout` and the like exist there but not in the engine sandbox.
 - Runner globals (`vi`, `expect`, `describe`, `test`, `it`) used inside `register` are reported as an imported binding when the test file imports them. They are not detected when Vitest's `globals: true` puts them on `globalThis`.
-- A `register` whose source cannot be read (a bound or native function, a source the parser rejects) is not checked and gets a "was not checked" warning in both modes; it never fails the test.
+- A `register` whose source cannot be read (a bound or native function, a source the parser rejects, a source over the parser's size or nesting limit) is not checked and gets a "was not checked" warning in both modes; it never fails the test.
 - Under `coverage.provider: "istanbul"`, a `register` in an instrumented file carries istanbul's counter calls, which are reported as names from outside its source. Test files are excluded from coverage by default. For such coverage runs, use the v8 provider or leave `portable` off.
 
 ## Kit

@@ -747,6 +747,12 @@ describe("bundlesModImport", () => {
 });
 
 describe("freeNames", () => {
+  it("excludes the module's own imports but reports an unbound name", () => {
+    expect(freeNames("import a, { b as c } from \"x\"; import * as d from \"y\"; a(); c(); d.e(); f();")).toEqual([
+      "f",
+    ]);
+  });
+
   it.each<readonly [string, string]>([
     ["arguments of a non-arrow function", "(function () { return arguments.length; })"],
     ["a labelled break", "a: for (;;) { break a; }"],

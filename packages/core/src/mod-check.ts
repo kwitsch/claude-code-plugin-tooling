@@ -718,7 +718,7 @@ export function freeNames(code: string): ReadonlyArray<string> | undefined {
     return undefined;
   }
 
-  const { program, errors } = parseSync("free-names.js", code, { sourceType: "module" });
+  const { program, errors, module } = parseSync("free-names.js", code, { sourceType: "module" });
 
   if (errors.length > 0 || !isNode(program)) {
     return undefined;
@@ -726,7 +726,11 @@ export function freeNames(code: string): ReadonlyArray<string> | undefined {
 
   const names = new Set<string>();
 
-  for (const use of collectUses(program, [], () => true)) {
+  const imported = module.staticImports.flatMap((staticImport) =>
+    staticImport.entries.filter((entry) => !entry.isType).map((entry) => entry.localName.value)
+  );
+
+  for (const use of collectUses(program, imported, () => true)) {
     if (use.via === use.name && !isBound(use.scope, use.name, Infinity)) {
       names.add(use.name);
     }

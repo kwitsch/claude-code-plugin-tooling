@@ -499,12 +499,12 @@ describe("portablePlugins", () => {
   });
 
   it("reports a register that only assigns an outer variable", () => {
-    const seen: Array<unknown> = [];
+    let seen: unknown;
 
     const plugin: Plugin = {
       name: "writer",
       register(e) {
-        seen.push(e);
+        seen = e;
       },
     };
 
@@ -513,7 +513,7 @@ describe("portablePlugins", () => {
       unchecked: [],
     });
 
-    expect(seen).toEqual([]);
+    expect(seen).toBeUndefined();
   });
 
   it("stays silent for an arrow register that reads only its params and globals", () => {

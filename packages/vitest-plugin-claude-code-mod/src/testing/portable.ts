@@ -205,10 +205,11 @@ export const portablePlugins: (
       if (names === undefined) {
         unchecked.push(`${prefix} was not checked: its source could not be read`);
       } else {
-        const outside = names.filter((name) => !(name in globalThis));
-        const plain = outside.filter((name) => usageLabel(name) === name);
-        const labels = new Set(outside.map(usageLabel).filter((label) => !plain.includes(label)));
-        const uses = [...plain, ...labels];
+        const labelled = names.filter((name) => !(name in globalThis)).map((name) => [name, usageLabel(name)] as const);
+        const uses = [
+          ...labelled.filter(([name, label]) => name === label).map(([name]) => name),
+          ...new Set(labelled.filter(([name, label]) => name !== label).map(([, label]) => label)),
+        ];
 
         if (uses.length > 0) {
           reports.push(
