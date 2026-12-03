@@ -2,6 +2,7 @@
 // oxlint-disable eslint/no-console -- this CLI reports through stdout and stderr
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { parseRelations } from "../issue-loop/relations.mjs";
 
 const BLOCK = /^[|>]-?$/;
@@ -181,53 +182,30 @@ export function renderBody(fields, answers) {
 export function selftest() {
   const read = (kind) => parseForm(readFileSync(formUrl(kind), "utf8"));
 
-  const bug = read("bug");
+  const form = (kind, rows) =>
+    assert.deepEqual(read(kind), rows.map(([id, label, required]) => ({ id, label, required })));
 
-  assert.deepEqual(bug.map((f) => f.id), [
-    "problem",
-    "steps",
-    "expected",
-    "actual",
-    "notes",
-    "scope",
-    "acceptance",
-    "relations",
+  form("bug", [
+    ["problem", "Problem", true],
+    ["steps", "Steps to reproduce", true],
+    ["expected", "Expected behavior", true],
+    ["actual", "Actual behavior", true],
+    ["notes", "Notes", false],
+    ["scope", "Scope", true],
+    ["acceptance", "Acceptance", true],
+    ["relations", "Relations", false],
   ]);
 
-  assert.deepEqual(bug.map((f) => f.required), [true, true, true, true, false, true, true, false]);
-
-  assert.deepEqual(bug.map((f) => f.label), [
-    "Problem",
-    "Steps to reproduce",
-    "Expected behavior",
-    "Actual behavior",
-    "Notes",
-    "Scope",
-    "Acceptance",
-    "Relations",
+  form("feature", [
+    ["problem", "Problem", true],
+    ["proposal", "Proposal", true],
+    ["design-points", "Design points", false],
+    ["scope", "Scope", true],
+    ["acceptance", "Acceptance", true],
+    ["relations", "Relations", false],
   ]);
 
   const feature = read("feature");
-
-  assert.deepEqual(feature.map((f) => f.id), [
-    "problem",
-    "proposal",
-    "design-points",
-    "scope",
-    "acceptance",
-    "relations",
-  ]);
-
-  assert.deepEqual(feature.map((f) => f.required), [true, true, false, true, true, false]);
-
-  assert.deepEqual(feature.map((f) => f.label), [
-    "Problem",
-    "Proposal",
-    "Design points",
-    "Scope",
-    "Acceptance",
-    "Relations",
-  ]);
 
   const trap = [
     "name: Trap",
@@ -314,25 +292,27 @@ export function selftest() {
   return { selftest: "ok" };
 }
 
-const [cmd, answersPath, bodyPath] = process.argv.slice(2);
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const [cmd, answersPath, bodyPath] = process.argv.slice(2);
 
-if (cmd === "selftest") {
-  console.log(JSON.stringify(selftest()));
-} else if ((cmd === "bug" || cmd === "feature") && answersPath && bodyPath) {
-  try {
-    const fields = parseForm(readFileSync(formUrl(cmd), "utf8"));
-    const body = renderBody(fields, JSON.parse(readFileSync(answersPath, "utf8")));
+  if (cmd === "selftest") {
+    console.log(JSON.stringify(selftest()));
+  } else if ((cmd === "bug" || cmd === "feature") && answersPath && bodyPath) {
+    try {
+      const fields = parseForm(readFileSync(formUrl(cmd), "utf8"));
+      const body = renderBody(fields, JSON.parse(readFileSync(answersPath, "utf8")));
 
-    writeFileSync(bodyPath, body);
+      writeFileSync(bodyPath, body);
 
-    console.log(bodyPath);
-  } catch (error) {
-    console.error(error.message);
+      console.log(bodyPath);
+    } catch (error) {
+      console.error(error.message);
 
-    process.exit(1);
+      process.exit(1);
+    }
+  } else {
+    console.error("usage: render.mjs <bug|feature> <answers.json> <body.md> | selftest");
+
+    process.exit(2);
   }
-} else {
-  console.error("usage: render.mjs <bug|feature> <answers.json> <body.md> | selftest");
-
-  process.exit(2);
 }
