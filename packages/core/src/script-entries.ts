@@ -1,9 +1,9 @@
 import { posix } from "node:path";
 import type { BuildEntry } from "./build-entry.js";
+import { invalid, OUTPUT_DIRS } from "./issue-helpers.js";
 import type { Issue } from "./issue.js";
 import { isRecord } from "./json-guards.js";
 import { isAbsolute, nameOf } from "./source-path.js";
-import { invalid, OUTPUT_DIRS } from "./template/template-command.js";
 import type { IssuePath } from "./validate-manifest.js";
 import { show } from "./validate-manifest.js";
 

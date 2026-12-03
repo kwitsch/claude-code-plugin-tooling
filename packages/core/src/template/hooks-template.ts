@@ -1,10 +1,11 @@
 import { isAbsolute as isAbsolutePath, posix, relative, resolve, sep } from "node:path";
 import type { BuildEntry } from "../build-entry.js";
+import { invalid } from "../issue-helpers.js";
 import type { Issue } from "../issue.js";
 import { isRecord } from "../json-guards.js";
 import { isAbsolute, nameOf } from "../source-path.js";
 import type { IssuePath } from "../validate-manifest.js";
-import { invalid, notAnObject, rewriteCommand } from "./template-command.js";
+import { notAnObject, rewriteCommand } from "./template-command.js";
 
 export interface HooksTemplateResult {
   readonly hooksJson: object | undefined;
