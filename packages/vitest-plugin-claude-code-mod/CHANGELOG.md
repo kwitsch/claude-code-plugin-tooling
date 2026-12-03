@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.20.0
+
+### Minor Changes
+
+- 88f1a55: BREAKING: a test's second `on(...)` without a matcher for the same event, also after a `mock.*` helper registered it, now fails with the engine's `hooks module did not load: on("<event>") registered twice`.
+
 ## 0.19.0
 
 ### Minor Changes
