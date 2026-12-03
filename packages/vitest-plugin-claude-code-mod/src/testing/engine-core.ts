@@ -24,12 +24,18 @@ export abstract class EngineCore {
   reported: Array<string> = [];
   fatal: Array<unknown> = [];
   mounts: Set<Site> = new Set();
+  readers: Map<string, Set<Site>> = new Map();
   engineRefs: Set<number> = new Set();
   activity = 0;
   seq = 0;
   state: Map<string, { value: unknown; version: number }> = new Map();
 
-  abstract api(hook: Hook, path: ReadonlyArray<Hook>, meter: () => Meter): { $: HookApi; end: () => boolean };
+  abstract api(
+    hook: Hook,
+    path: ReadonlyArray<Hook>,
+    meter: () => Meter,
+    site?: Site,
+  ): { $: HookApi; end: () => boolean };
 
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
@@ -146,7 +152,7 @@ export abstract class EngineCore {
     return [...plugins, ...this.stubs.filter((h) => selects(h.event, event) && fits(h.matcher, e))];
   }
 
-  bottom(event: string, e: Data): unknown {
+  bottom(event: string, e: Data, site?: Site): unknown {
     if (event === "ui.invalidate") {
       for (const m of this.mounts) {
         if (e.event === "ui.render") {
@@ -166,6 +172,14 @@ export abstract class EngineCore {
       const now = this.state.get(key) ?? { value: undefined, version: 0 };
 
       if (event === "state.get") {
+        if (site) {
+          const set = this.readers.get(key) ?? new Set<Site>();
+
+          set.add(site);
+
+          this.readers.set(key, set);
+        }
+
         return { value: { ...now } };
       }
 
@@ -175,7 +189,7 @@ export abstract class EngineCore {
 
       this.state.set(key, { value: e.value, version: now.version + 1 });
 
-      for (const m of this.mounts) {
+      for (const m of this.readers.get(key) ?? []) {
         m.redraw();
       }
 
@@ -210,7 +224,7 @@ export abstract class EngineCore {
     }
 
     const signal = ctx.signal ?? new AbortController().signal;
-    const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
+    const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e, ctx.caller?.site));
     const path = caller?.path ?? [];
     const failed = new Set<string>();
     let by: string | undefined;
@@ -262,7 +276,7 @@ export abstract class EngineCore {
           unmetered,
         ) as Next;
 
-      const { $, end } = this.api(h, [...path, h], () => unmetered);
+      const { $, end } = this.api(h, [...path, h], () => unmetered, ctx.site);
 
       try {
         return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
@@ -379,7 +393,7 @@ export abstract class EngineCore {
             return r;
           };
 
-          const { $, end } = this.api(h, [...path, h], () => meter.now);
+          const { $, end } = this.api(h, [...path, h], () => meter.now, ctx.site);
 
           try {
             const ph = phase(meter.now);

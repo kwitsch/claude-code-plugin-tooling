@@ -61,6 +61,14 @@ describe("README engine-behaviour deviations", () => {
 
     expect(text).toContain("a hook's call of its own `command.run` is refused too");
   });
+
+  it("states the verified $.state redraw scope and drops the old deviation", async () => {
+    const text = await readme();
+
+    expect(text).toContain("A `$.state.set` redraws only the mounted sites whose `ui.render` hook read the value.");
+
+    expect(text).not.toContain("not only those that read the value");
+  });
 });
 
 describe("README client acts", () => {

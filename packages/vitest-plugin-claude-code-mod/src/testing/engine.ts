@@ -58,9 +58,14 @@ export class Engine extends EngineCore {
     ) as TestApi;
   }
 
-  api(hook: Hook, path: ReadonlyArray<Hook>, meter: () => Meter): { $: HookApi; end: () => boolean } {
+  api(
+    hook: Hook,
+    path: ReadonlyArray<Hook>,
+    meter: () => Meter,
+    site?: Site,
+  ): { $: HookApi; end: () => boolean } {
     let running = true;
-    const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running };
+    const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running, site };
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
 
     const call = async (event: string, input: Data, signal?: AbortSignal) => {
@@ -209,7 +214,7 @@ export class Engine extends EngineCore {
 
       this.activity++;
 
-      const tree = await this.dispatch("ui.render", site.e, { origin: ENGINE });
+      const tree = await this.dispatch("ui.render", site.e, { origin: ENGINE, site });
 
       if (hasEscape(tree)) {
         throw new Error(

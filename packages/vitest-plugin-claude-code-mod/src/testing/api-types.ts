@@ -149,6 +149,7 @@ export interface Caller {
   hook: Hook;
   path: ReadonlyArray<Hook>;
   active: () => boolean;
+  site?: Site | undefined;
 }
 
 export interface Ctx {
@@ -156,6 +157,7 @@ export interface Ctx {
   caller?: Caller;
   signal?: AbortSignal;
   bottom?: (e: Data) => unknown;
+  site?: Site | undefined;
 }
 
 /** An inline plugin of a test (`plugins` option). */
