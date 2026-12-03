@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.17.1
+
+### Patch Changes
+
+- 4545f29: The kit words a hook past its budget as Claude Code does, both when it is skipped and when its `.catch` handler answers, and the README lists the escape-sequence wording as a deviation.
+
 ## 0.17.0
 
 ### Minor Changes
