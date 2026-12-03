@@ -434,7 +434,7 @@ vitest("a stub past its 50 ms prompt.edit budget is skipped and listed under the
 
 const nap = () =>
   new Promise((r) => {
-    setTimeout(r, 40);
+    setTimeout(r, 30);
   });
 
 test("a hook's budget stands still while its next is in flight", {
