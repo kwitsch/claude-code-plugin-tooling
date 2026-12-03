@@ -29,8 +29,9 @@ export { renderMcpTemplate } from "./mcp-template.js";
 
 export type { McpTemplateResult } from "./mcp-template.js";
 
-export { checkMod, freeNames } from "./mod-check.js";
 export { isRelativeSpecifier } from "./mod-check/ast.js";
+
+export { checkMod, freeNames } from "./mod-check.js";
 
 export { checkModSandbox } from "./mod-sandbox.js";
 
