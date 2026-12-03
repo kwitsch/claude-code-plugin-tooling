@@ -1,7 +1,7 @@
 name: Feature request
 description: New behavior, an improvement or follow-up work
-title: ""
 labels: ["enhancement"]
+type: Feature
 body:
   - type: textarea
     id: problem
@@ -25,6 +25,21 @@ body:
       label: Design points
       description: |
         Constraints, edge cases, alternatives considered, and anything deliberately left out.
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      description: |
+        The package the issue is about; pick Other for CI, .claude, fixtures or several packages and say which under Scope.
+      options:
+        - core
+        - cli
+        - rolldown-plugin
+        - tsdown-preset
+        - vitest-plugin-claude-code-mod
+        - Other
+    validations:
+      required: true
   - type: textarea
     id: scope
     attributes:

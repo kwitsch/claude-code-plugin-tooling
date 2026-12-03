@@ -6,9 +6,9 @@ import { pathToFileURL } from "node:url";
 import { parseRelations } from "../issue-loop/relations.mjs";
 
 const BLOCK = /^[|>]-?$/;
-const TOP_LEVEL = /^(name|description|title|labels):[ \t]*(\S.*)$/;
+const TOP_LEVEL = /^(name|description|title|labels|type):[ \t]*(\S.*)$/;
 const ITEM_TYPE = /^\s+- type:\s*(\S+)\s*$/;
-const ITEM_KEY = /^\s+(attributes|validations|id|label|required|description|value):[ \t]*(.*)$/;
+const ITEM_KEY = /^\s+(attributes|validations|id|label|required|description|value|options):[ \t]*(.*)$/;
 const RELATIONS_HEADING = /^#{2,3} Relations[ \t]*$/m;
 const RELATIONS_LINE = /^- (?:(Originating PR|Depends on): #\d+(?:, #\d+)*|(Originating branch): \S+)[ \t]*$/;
 
@@ -23,7 +23,7 @@ const withLine = (line) =>
  * Reads the fields of a GitHub issue form: `{ id, label, required }` for each `body` item whose type is not
  * `markdown`, in file order. Throws `unrecognized line <n>: <line>` on any line outside the accepted subset.
  *
- * shortcut: parses only the issue-form subset used by .github/ISSUE_TEMPLATE (type, id, label, required; block-scalar descriptions skipped; any other line throws); switch to a YAML library if a form needs more
+ * shortcut: parses only the issue-form subset used by .github/ISSUE_TEMPLATE (type, id, label, required; block-scalar descriptions and dropdown options skipped; any other line throws); switch to a YAML library if a form needs more
  */
 export function parseForm(text) {
   const fields = [];
@@ -98,6 +98,12 @@ export function parseForm(text) {
 
       if (name === "required" && /^(true|false)$/.test(value)) {
         item.required = value === "true";
+
+        continue;
+      }
+
+      if (name === "options" && value === "") {
+        blockIndent = indent;
 
         continue;
       }
@@ -218,6 +224,7 @@ export function selftest() {
     ["expected", "Expected behavior", true],
     ["actual", "Actual behavior", true],
     ["notes", "Notes", false],
+    ["package", "Package", true],
     ["scope", "Scope", true],
     ["acceptance", "Acceptance", true],
     ["relations", "Relations", false],
@@ -227,6 +234,7 @@ export function selftest() {
     ["problem", "Problem", true],
     ["proposal", "Proposal", true],
     ["design-points", "Design points", false],
+    ["package", "Package", true],
     ["scope", "Scope", true],
     ["acceptance", "Acceptance", true],
     ["relations", "Relations", false],
@@ -269,6 +277,7 @@ export function selftest() {
   const valid = {
     problem: "It breaks.\n\n```md\n## Usage\n```",
     proposal: "Quote `<!-- issue-loop:stuck -->` verbatim.",
+    package: "Other",
     scope: ".claude",
     acceptance: "- a check",
   };
@@ -299,7 +308,7 @@ export function selftest() {
 
   rejects(
     { ...valid, propsal: "x" },
-    /unknown field "propsal" \(fields: problem, proposal, design-points, scope, acceptance, relations\)/,
+    /unknown field "propsal" \(fields: problem, proposal, design-points, package, scope, acceptance, relations\)/,
   );
 
   rejects({ ...valid, scope: 3 }, /answers must be a JSON object of strings/);
