@@ -108,7 +108,7 @@ export abstract class EngineCore {
   }
 
   report(hook: Hook, err: unknown): void {
-    if (err instanceof Skipped) {
+    if (isData(err) && err.constructor === Skipped) {
       this.reported.push(`${hook.plugin}'s ${hook.event} hook was skipped: ${message(err)}`);
       this.fatal.push(err);
 
