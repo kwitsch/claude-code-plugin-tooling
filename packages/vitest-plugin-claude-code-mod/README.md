@@ -119,7 +119,7 @@ The `imports` rule follows the build. The tsdown preset inlines every import of 
 
 A bare `typeof` guard on `process`, `Buffer`, `fetch` or `require` (`typeof process !== "undefined"`) is not reported; the timers rule has no such exemption, so `typeof setTimeout` and `typeof setInterval` are reported. Under Vitest the guard sees the real Node globals (`typeof process` is `"object"`, `typeof Buffer`, `fetch` and `require` are `"function"`), so a guarded branch can differ from the one `claude plugin test` takes, where all four are `undefined`.
 
-Limits: a name is exempt only where a binding of it is in an enclosing scope of the module; `globalThis` is followed through destructuring and through a name declared once from it, but not through an alias of an alias, a loop variable or a reassignment, and `global`, `self` or `window` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
+Limits: a name is exempt only where a binding of it is in an enclosing scope of the module; `globalThis` is followed through destructuring (also in a `for ... of` head) and through a name declared once from it, but not, for example, through an alias of an alias, a loop variable or a reassignment, and `global`, `self` or `window` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
 
 ## Portable mode
 
