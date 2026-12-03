@@ -61,6 +61,18 @@ test("a throwing stub's .catch handler answers in its place", async ($, on) => {
   expect(await text($.command.run({ command: "store" }))).toBe("9");
 });
 
+test("a mod's own $.prompt.submit takes the event's { text } answer", async ($, on) => {
+  on("prompt.submit", (_$, e) => ({ text: `got ${String(e.text)}` }));
+
+  expect(await text($.command.run({ command: "submit" }))).toBe(JSON.stringify({ text: "got wake" }));
+});
+
+test("a mod's own $.prompt.submit takes the event's { drop } answer", async ($, on) => {
+  on("prompt.submit", () => ({ drop: true }));
+
+  expect(await text($.command.run({ command: "submit" }))).toBe(JSON.stringify({ drop: true }));
+});
+
 test("a hook whose call rejects unhandled is skipped, so the event reaches the bottom", async ($) => {
   await expect($.command.run({ command: "unhandled" })).rejects.toThrow("no implementation for command.run");
 });
