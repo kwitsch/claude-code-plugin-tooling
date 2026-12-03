@@ -511,7 +511,7 @@ test("a hook's budget stands still while its next is in flight", {
     return next(e);
   });
 
-  on("prompt.edit", async () => {
+  on("prompt.edit", { text: "x" }, async () => {
     await nap();
 
     return { text: "slow" };
@@ -1590,4 +1590,41 @@ test("the re-entry refusal names the calling plugin, not the plugin of the re-en
 
   expect(message).toContain("throw: b: command.run: called from a command.run hook");
   expect(message).not.toContain("a: command.run:");
+});
+
+const twice = [
+  (on: On) => {
+    on("env.get", () => ({ value: "a" }));
+    on("env.get", () => ({ value: "b" }));
+  },
+  (on: On) => {
+    mock.clock(on);
+    on("clock.after", () => ({ value: undefined }));
+  },
+];
+
+for (const [i, arrange] of twice.entries()) {
+  vitest(`a second matcher-less on() for an event fails the test as the engine does (${i})`, async () => {
+    let body: (() => Promise<void>) | undefined;
+    const { test: capture } = createKit({
+      modules: [probe],
+      plugin: "probe",
+      runner: (_name, _opts, fn) => (body = fn),
+    });
+
+    capture("x", (_$, on) => arrange(on));
+
+    if (!body) {
+      throw new Error("runner not called");
+    }
+
+    await expect(body()).rejects.toThrow(/test: hooks module did not load: on\("[\w.]+"\) registered twice/);
+  });
+}
+
+test("two stubs for one event with different matchers are allowed", async ($, on) => {
+  on("command.run", { command: "a" }, () => ({ text: "a" }));
+  on("command.run", { command: "b" }, () => ({ text: "b" }));
+
+  expect(await text($.command.run({ command: "b" }))).toBe("b");
 });

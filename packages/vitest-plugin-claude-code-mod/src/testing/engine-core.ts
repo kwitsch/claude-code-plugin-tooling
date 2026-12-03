@@ -22,6 +22,7 @@ export abstract class EngineCore extends EngineBottom {
   cfg: EngineConfig;
   hooks: Array<Hook> = [];
   stubs: Array<Hook> = [];
+  bareStubs: Set<string> = new Set();
   started = false;
   loading: Promise<void> | undefined = undefined;
   reported: Array<string> = [];
@@ -56,6 +57,14 @@ export abstract class EngineCore extends EngineBottom {
     }
 
     const { fn, matcher } = parseOn(event, a, b);
+    if (matcher === undefined) {
+      if (this.bareStubs.has(event)) {
+        throw new Error(`test: hooks module did not load: on("${event}") registered twice`);
+      }
+
+      this.bareStubs.add(event);
+    }
+
     const hook: Hook = { plugin: "test", tier: "core", idx: Infinity, event, matcher, fn, unmetered };
 
     this.stubs.push(hook);
