@@ -549,6 +549,7 @@ export const collectUses = (
     const inner = enter(node, scope);
 
     aliases.push(...aliasesOf(node, scope));
+
     writes.push(...writesOf(node, inner));
 
     for (const access of accesses(node)) {
@@ -557,13 +558,11 @@ export const collectUses = (
       if (isNode(head) && head.type === "Identifier") {
         const via = String(head["name"]);
 
-        uses.push({
-          node: access.node,
-          name: access.name,
-          via,
-          scope: inner,
-          ...(via === "globalThis" ? {} : { aliased: true as const }),
-        });
+        if (via === "globalThis") {
+          uses.push({ node: access.node, name: access.name, via, scope: inner });
+        } else {
+          uses.push({ node: access.node, name: access.name, via, scope: inner, aliased: true });
+        }
       }
     }
 
