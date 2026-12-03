@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkHookPlaceholders } from "./index.js";
+import { checkHookPlaceholders } from "../index.js";
 
 const mcp = (input: unknown, server: unknown = "plugin:server", tool: unknown = "mcp_tool") => ({
   type: "mcp_tool",
