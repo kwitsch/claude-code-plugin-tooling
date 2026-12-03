@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.14.0
+
+### Minor Changes
+
+- 545b2b4: BREAKING: `portable` mode now also reports a chai property assertion such as `expect(x).to.be.true`, `.ok`, `.empty`, `.null` or `.exist` with the file and line of the read, so `portable: "error"` now fails a test that used one and `portable: true` logs a warning, while the default `portable: false` stays silent.
+
 ## 0.13.0
 
 ### Minor Changes
