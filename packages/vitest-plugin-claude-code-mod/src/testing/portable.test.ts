@@ -643,6 +643,28 @@ const CLEAN_SOURCE: ReadonlyArray<string> = [
   "",
 ];
 
+const MALFORMED_SOURCE: ReadonlyArray<string> = [
+  "import { test } from \"claude-code/testing\";",
+  "",
+  "test(\"bad\", { plugins: [undefined] }, async () => {});",
+  "",
+  "test(\"next\", async () => {});",
+  "",
+];
+
+const LATE_SOURCE: ReadonlyArray<string> = [
+  "import { beforeAll } from \"vitest\";",
+  "import { test } from \"claude-code/testing\";",
+  "",
+  "let seen;",
+  "const plugins = [];",
+  "",
+  "beforeAll(() => { plugins.push({ name: \"late\", register(on) { seen = on; } }); });",
+  "",
+  "test(\"x\", { plugins }, async () => {});",
+  "",
+];
+
 describe("portable inline plugins in a real Vitest run", () => {
   const runs = new Map<string, PortableRun>();
 
@@ -658,6 +680,10 @@ describe("portable inline plugins in a real Vitest run", () => {
     runs.set("bound", await runPortable({ portable: "error" }, BOUND_SOURCE));
 
     runs.set("clean", await runPortable({ portable: true }, CLEAN_SOURCE));
+
+    runs.set("malformed", await runPortable({ portable: true }, MALFORMED_SOURCE));
+
+    runs.set("late", await runPortable({ portable: true }, LATE_SOURCE));
   }, 180_000);
 
   it("warns with the test call's file and line under portable: true and still passes", () => {
@@ -702,5 +728,17 @@ describe("portable inline plugins in a real Vitest run", () => {
 
     expect(run?.state).toBe("passed");
     expect(run?.output).toBe("");
+  });
+
+  it("fails only a test with a malformed plugin entry and still runs the next test", () => {
+    const run = runs.get("malformed");
+
+    expect(run?.states).toEqual(["failed", "passed"]);
+  });
+
+  it("checks a plugins array filled in beforeAll", () => {
+    const run = runs.get("late");
+
+    expect(run?.output).toContain("inline plugin \"late\" register() uses seen from outside its own source");
   });
 });

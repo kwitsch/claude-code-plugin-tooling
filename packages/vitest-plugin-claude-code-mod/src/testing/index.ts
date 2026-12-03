@@ -81,15 +81,15 @@ export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
     kit.test(name, a);
   } else if (b === undefined) {
     throw new TypeError("body is not a function");
-  } else if (portable === false || a.plugins === undefined || a.plugins.length === 0) {
+  } else if (portable === false) {
     kit.test(name, a, b);
   } else {
-    const { reports, unchecked } = portablePlugins(a.plugins, new Error().stack?.split("\n")[2]);
+    const frame = new Error().stack?.split("\n")[2];
 
-    if (reports.length === 0 && unchecked.length === 0) {
-      kit.test(name, a, b);
-    } else {
-      kit.test(name, a, ($, on) => {
+    kit.test(name, a, ($, on) => {
+      if (a.plugins !== undefined && a.plugins.length > 0) {
+        const { reports, unchecked } = portablePlugins(a.plugins, frame);
+
         for (const message of unchecked) {
           warnOnce(message);
         }
@@ -101,9 +101,9 @@ export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
         for (const message of reports) {
           warnOnce(message);
         }
+      }
 
-        return b($, on);
-      });
-    }
+      return b($, on);
+    });
   }
 };
