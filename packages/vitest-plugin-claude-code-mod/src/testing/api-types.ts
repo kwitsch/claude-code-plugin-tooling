@@ -189,6 +189,8 @@ export interface EngineConfig {
   tier?: Tier;
   /** The `options` its `register(on, options)` gets. */
   options?: Data;
+  /** The `userConfig` entries the plugin declares; the options are checked against them as Claude Code checks them. */
+  userConfig?: Data;
   /** Inline plugins loaded with it. */
   plugins?: ReadonlyArray<Plugin>;
   /** What stands for vitest's `test` (the kit's own tests). */

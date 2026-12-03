@@ -48,6 +48,8 @@ The plugin name is the `name` in `package.json` (without the npm scope). The `op
 
 Projects that declare `userConfig` through the `manifest` option of the Rolldown plugin or the tsdown preset pass the values through `claudeCodeMod({ userConfig })` instead. A test's own `options` are merged over them.
 
+The options a mod would get are checked against the `userConfig` entries that `package.json` declares (`type`, `min`, `max`, `required`), and a mismatch fails the test with Claude Code's text, for example `options do not fit plugin.json userConfig: Limit must be a number`. Entries declared only through a `manifest` option are not checked.
+
 For type checking, map `claude-code/testing` to the kit's types when no generated `/plugin-types` declaration covers it:
 
 ```json
