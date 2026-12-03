@@ -1,5 +1,16 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.12.0
+
+### Minor Changes
+
+- db38647: BREAKING: `portable` mode now also reports, with the file and line of the `test(...)` call, an inline plugin whose `register` uses a variable of the test file, because `claude plugin test` serializes `register`; `portable: "error"` fails such a test, a `register` whose source cannot be read gets a "was not checked" warning, and the default `portable: false` stays silent.
+
+### Patch Changes
+
+- Updated dependencies [c0b3a02]
+  - @kwitsch/claude-code-plugin-core@0.16.0
+
 ## 0.11.0
 
 ### Minor Changes
