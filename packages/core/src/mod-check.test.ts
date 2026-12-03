@@ -587,6 +587,28 @@ describe("checkMod", () => {
 
   it.each([
     [
+      "a let alias that is never written",
+      "let g = globalThis;\nexport const a = g.fetch;\n" + REGISTER,
+      2,
+    ],
+    [
+      "an alias with a member write",
+      "const g = globalThis;\ng.x = 1;\nexport const a = g.fetch;\n" + REGISTER,
+      3,
+    ],
+    [
+      "an alias whose shadowing inner binding is written",
+      "let g = globalThis;\n{ let g = {}; g = {}; }\nexport const a = g.fetch;\n" + REGISTER,
+      3,
+    ],
+  ])("still reports fetch through %s", (_label, code, line) => {
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), line)],
+    });
+  });
+
+  it.each([
+    [
       "an alias declared inside a function whose parameter shadows globalThis",
       "export function register(globalThis) { const g = globalThis; return g.fetch; }\n",
     ],
@@ -619,8 +641,12 @@ describe("checkMod", () => {
       "let g = globalThis;\n({ g } = { g: {} });\nexport const a = g.fetch;\n" + REGISTER,
     ],
     [
-      "an alias written by an update or a for-in head",
+      "an alias written by a for-in head",
       "var g = globalThis;\nfor (g in {}) {}\nexport const a = g.fetch;\n" + REGISTER,
+    ],
+    [
+      "an alias written by an update expression",
+      "var g = globalThis;\ng++;\nexport const a = g.fetch;\n" + REGISTER,
     ],
     [
       "an alias of an alias",
