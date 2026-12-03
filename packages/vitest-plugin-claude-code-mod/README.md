@@ -117,7 +117,7 @@ No setting switches a rule off without a warning.
 
 The `imports` rule follows the build. The tsdown preset inlines every import of a mod except `claude-code`, so bare npm imports pass. `node:*` modules and bare Node builtins such as `fs` fail, because the built mod would still import them. `strictSandbox: { imports: false }` reports only these remaining cases as warnings.
 
-A `typeof` guard on a watched global (`typeof process !== "undefined"`) is still reported; `strictSandbox: { globals: false }` turns it into a warning.
+A bare `typeof` guard on a watched global (`typeof process !== "undefined"`) is not reported. Under Vitest the guard sees the real Node globals (`typeof process` is `"object"`, `typeof Buffer`, `fetch` and `require` are `"function"`), so a guarded branch can differ from the one `claude plugin test` takes, where all four are `undefined`.
 
 Limits: a name is exempt only where a binding of it is in an enclosing scope of the module; aliases such as `const { fetch } = globalThis` and `global`, `self` or `window` are not detected. In warning mode the warnings of the mod entry repeat for each test, because each test loads a fresh instance of it; Vite caches the transforms of its child modules, so their warnings appear once per run.
 
