@@ -22,7 +22,6 @@ const sourceOf = (code: string) => {
 describe("mod-check/ast", () => {
   it("re-exports isRelativeSpecifier from the package index", () => {
     expect(exported).toBe(isRelativeSpecifier);
-
     expect([isRelativeSpecifier("./a"), isRelativeSpecifier("../a"), isRelativeSpecifier("a")]).toEqual([
       true,
       true,
