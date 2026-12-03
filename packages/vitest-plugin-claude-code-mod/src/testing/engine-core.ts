@@ -203,7 +203,7 @@ export abstract class EngineCore {
       return Promise.reject(
         new Error(
           event === "command.run"
-            ? `${reentered.plugin}: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)`
+            ? `${caller?.plugin}: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)`
             : `${event}: re-entry`,
         ),
       );
