@@ -88,6 +88,7 @@ interface Scope {
   readonly parent: Scope | undefined;
   readonly isFunction: boolean;
   readonly names: Map<string, number>;
+  readonly repeated: Set<string>;
 }
 
 interface Use {
@@ -97,6 +98,7 @@ interface Use {
   readonly scope: Scope;
   readonly hoisted?: true;
   readonly typeofOperand?: true;
+  readonly aliased?: true;
 }
 
 const FUNCTION_NODES: ReadonlySet<string> = new Set([
@@ -126,9 +128,14 @@ const newScope = (parent: Scope | undefined, isFunction: boolean): Scope => ({
   parent,
   isFunction,
   names: new Map(),
+  repeated: new Set(),
 });
 
 const bind = (scope: Scope, name: string, from: number): void => {
+  if (scope.names.has(name)) {
+    scope.repeated.add(name);
+  }
+
   scope.names.set(name, Math.min(scope.names.get(name) ?? from, from));
 };
 
@@ -154,21 +161,23 @@ const varScope = (scope: Scope): Scope => {
   return current;
 };
 
-export const isBound = (scope: Scope, name: string, at: number): boolean => {
+const bindingScope = (scope: Scope, name: string, at: number): Scope | undefined => {
   let crossed = false;
 
   for (let current: Scope | undefined = scope; current !== undefined; current = current.parent) {
     const from = current.names.get(name);
 
     if (from !== undefined && (crossed || at >= from)) {
-      return true;
+      return current;
     }
 
     crossed ||= current.isFunction;
   }
 
-  return false;
+  return undefined;
 };
+
+export const isBound = (scope: Scope, name: string, at: number): boolean => bindingScope(scope, name, at) !== undefined;
 
 const TRANSPARENT: ReadonlySet<string> = new Set([
   "ParenthesizedExpression",
@@ -188,18 +197,21 @@ const watchedKey = (computed: boolean, property: unknown): string | undefined =>
   return typeof key === "string" && WATCHED.has(key) ? key : undefined;
 };
 
-const isGlobalThis = (value: unknown): boolean => {
+const unwrapped = (value: unknown): AstNode | undefined => {
   let current = value;
 
   while (isNode(current) && (TRANSPARENT.has(current.type) || current.type === "SequenceExpression")) {
     current = current.type === "SequenceExpression" ? listOf(current["expressions"]).at(-1) : current["expression"];
   }
 
-  return isNode(current) && current.type === "Identifier" && current["name"] === "globalThis";
+  return isNode(current) ? current : undefined;
 };
 
-const watchedMember = (node: AstNode): string | undefined =>
-  isGlobalThis(node["object"]) ? watchedKey(node["computed"] === true, node["property"]) : undefined;
+const isGlobalThis = (value: unknown): boolean => {
+  const current = unwrapped(value);
+
+  return isNode(current) && current.type === "Identifier" && current["name"] === "globalThis";
+};
 
 const DESTRUCTURING: ReadonlyMap<string, readonly [string, string]> = new Map([
   ["VariableDeclarator", ["id", "init"]],
@@ -207,21 +219,62 @@ const DESTRUCTURING: ReadonlyMap<string, readonly [string, string]> = new Map([
   ["AssignmentPattern", ["left", "right"]],
 ]);
 
-const destructuredUses = (node: AstNode, scope: Scope): ReadonlyArray<Use> => {
-  const keys = DESTRUCTURING.get(node.type);
-  const target = keys === undefined ? undefined : node[keys[0]];
+interface Access {
+  readonly node: AstNode;
+  readonly name: string;
+  readonly source: unknown;
+}
 
-  if (keys === undefined || !isNode(target) || target.type !== "ObjectPattern" || !isGlobalThis(node[keys[1]])) {
+const patternAccesses = (target: unknown, sources: ReadonlyArray<unknown>): ReadonlyArray<Access> => {
+  if (!isNode(target) || target.type !== "ObjectPattern") {
     return [];
   }
 
-  return listOf(target["properties"]).flatMap((property): ReadonlyArray<Use> => {
-    const name = isNode(property) && property.type === "Property"
-      ? watchedKey(property["computed"] === true, property["key"])
-      : undefined;
+  const properties = listOf(target["properties"]);
 
-    return isNode(property) && name !== undefined ? [{ node: property, name, via: "globalThis", scope }] : [];
-  });
+  return sources.flatMap((source) =>
+    properties.flatMap((property): ReadonlyArray<Access> => {
+      const name = isNode(property) && property.type === "Property"
+        ? watchedKey(property["computed"] === true, property["key"])
+        : undefined;
+
+      return isNode(property) && name !== undefined ? [{ node: property, name, source }] : [];
+    })
+  );
+};
+
+const forOfTarget = (left: unknown): AstNode | undefined => {
+  if (!isNode(left)) {
+    return undefined;
+  }
+
+  if (left.type !== "VariableDeclaration") {
+    return left;
+  }
+
+  const declarator = listOf(left["declarations"])[0];
+  const id = isNode(declarator) ? declarator["id"] : undefined;
+
+  return isNode(id) ? id : undefined;
+};
+
+const accesses = (node: AstNode): ReadonlyArray<Access> => {
+  if (node.type === "MemberExpression") {
+    const name = watchedKey(node["computed"] === true, node["property"]);
+
+    return name === undefined ? [] : [{ node, name, source: node["object"] }];
+  }
+
+  if (node.type === "ForOfStatement") {
+    const right = node["right"];
+    const sources = isNode(right) && right.type === "ArrayExpression" ? listOf(right["elements"]) : [];
+
+    return patternAccesses(forOfTarget(node["left"]), sources);
+  }
+
+  const keys = DESTRUCTURING.get(node.type);
+
+  return keys === undefined ? [] : patternAccesses(node[keys[0]], [node[keys[1]]]);
 };
 
 const bindIdentifier = (id: unknown, scope: Scope): void => {
@@ -253,7 +306,17 @@ const childScope = (node: AstNode, key: string, outer: Scope, inner: Scope): Sco
     return outer;
   }
 
-  return isDeferredInitializer(node, key) || isFunctionBody(node, key) ? newScope(inner, true) : inner;
+  if (isFunctionBody(node, key)) {
+    const body = newScope(inner, true);
+
+    for (const param of listOf(node["params"])) {
+      bindPattern(param, body, 0);
+    }
+
+    return body;
+  }
+
+  return isDeferredInitializer(node, key) ? newScope(inner, true) : inner;
 };
 
 const enter = (node: AstNode, scope: Scope): Scope => {
@@ -347,6 +410,105 @@ const qualifiedUse = (reference: AstNode, scope: Scope): Use | undefined => {
   return member === undefined ? undefined : { node: head, name: member, via: "globalThis", scope };
 };
 
+interface Alias {
+  readonly name: string;
+  readonly scope: Scope;
+  readonly site: Scope;
+  readonly at: number;
+}
+
+const aliasNames = (id: unknown): ReadonlyArray<string> => {
+  if (isNode(id) && id.type === "Identifier") {
+    return [String(id["name"])];
+  }
+
+  if (!isNode(id) || id.type !== "ObjectPattern") {
+    return [];
+  }
+
+  return listOf(id["properties"]).flatMap((property): ReadonlyArray<string> => {
+    const argument = isNode(property) && property.type === "RestElement" ? property["argument"] : undefined;
+
+    return isNode(argument) && argument.type === "Identifier" ? [String(argument["name"])] : [];
+  });
+};
+
+const aliasesOf = (node: AstNode, scope: Scope): ReadonlyArray<Alias> => {
+  if (node.type !== "VariableDeclaration") {
+    return [];
+  }
+
+  const target = node["kind"] === "var" ? varScope(scope) : scope;
+
+  return listOf(node["declarations"]).flatMap((declarator): ReadonlyArray<Alias> =>
+    isNode(declarator) && isGlobalThis(declarator["init"])
+      ? aliasNames(declarator["id"]).map((name) => ({ name, scope: target, site: scope, at: declarator.start }))
+      : []
+  );
+};
+
+interface Write {
+  readonly name: string;
+  readonly scope: Scope;
+  readonly at: number;
+}
+
+const writtenNames = (target: unknown): ReadonlyArray<string> => {
+  if (!isNode(target)) {
+    return [];
+  }
+
+  if (target.type === "Identifier") {
+    return [String(target["name"])];
+  }
+
+  if (TRANSPARENT.has(target.type)) {
+    return writtenNames(target["expression"]);
+  }
+
+  if (target.type === "AssignmentPattern") {
+    return writtenNames(target["left"]);
+  }
+
+  if (target.type === "RestElement") {
+    return writtenNames(target["argument"]);
+  }
+
+  if (target.type === "ArrayPattern") {
+    return listOf(target["elements"]).flatMap(writtenNames);
+  }
+
+  if (target.type === "ObjectPattern") {
+    return listOf(target["properties"]).flatMap((property) =>
+      isNode(property) && property.type === "Property" ? writtenNames(property["value"]) : writtenNames(property)
+    );
+  }
+
+  return [];
+};
+
+const writesOf = (node: AstNode, scope: Scope): ReadonlyArray<Write> => {
+  const target = node.type === "AssignmentExpression" || node.type === "ForInStatement"
+      || node.type === "ForOfStatement"
+    ? node["left"]
+    : node.type === "UpdateExpression"
+    ? node["argument"]
+    : undefined;
+
+  return writtenNames(target).map((name) => ({ name, scope, at: node.start }));
+};
+
+const isAliasUse = (use: Use, aliases: ReadonlyArray<Alias>, writes: ReadonlyArray<Write>): boolean => {
+  const scope = bindingScope(use.scope, use.via, use.node.start);
+
+  return scope !== undefined
+    && !scope.repeated.has(use.via)
+    && !writes.some((write) => write.name === use.via && bindingScope(write.scope, write.name, write.at) === scope)
+    && aliases.some((alias) =>
+      alias.scope === scope && alias.name === use.via && !isBound(alias.site, "globalThis", alias.at)
+    );
+};
+
 export const collectUses = (
   program: AstNode,
   imported: ReadonlyArray<string>,
@@ -359,6 +521,8 @@ export const collectUses = (
   }
 
   const uses: Array<Use> = [];
+  const aliases: Array<Alias> = [];
+  const writes: Array<Write> = [];
   const exportLocals = new Set<AstNode>();
   const stack: Array<readonly [AstNode, Scope, boolean, boolean]> = [[program, root, false, false]];
 
@@ -384,15 +548,23 @@ export const collectUses = (
 
     const inner = enter(node, scope);
 
-    if (node.type === "MemberExpression") {
-      const member = watchedMember(node);
+    aliases.push(...aliasesOf(node, scope));
 
-      if (member !== undefined) {
-        uses.push({ node, name: member, via: "globalThis", scope: inner });
+    writes.push(...writesOf(node, inner));
+
+    for (const access of accesses(node)) {
+      const head = unwrapped(access.source);
+
+      if (isNode(head) && head.type === "Identifier") {
+        const via = String(head["name"]);
+
+        if (via === "globalThis") {
+          uses.push({ node: access.node, name: access.name, via, scope: inner });
+        } else {
+          uses.push({ node: access.node, name: access.name, via, scope: inner, aliased: true });
+        }
       }
     }
-
-    uses.push(...destructuredUses(node, inner));
 
     const reference = node["moduleReference"];
 
@@ -433,5 +605,5 @@ export const collectUses = (
     }
   }
 
-  return uses;
+  return uses.filter((use) => use.aliased !== true || isAliasUse(use, aliases, writes));
 };
