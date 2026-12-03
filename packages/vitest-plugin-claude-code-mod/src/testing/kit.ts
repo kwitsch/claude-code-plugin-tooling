@@ -103,8 +103,10 @@ export const mock: Mock = {
     on("store.keys", () => ({ value: [...m.keys()] }));
   },
   env(on, variables) {
+    const copy = { ...variables };
+
     on("env.get", (_$, e) => ({
-      value: Object.hasOwn(variables, String(e.name)) ? variables[String(e.name)] : undefined,
+      value: Object.hasOwn(copy, String(e.name)) ? copy[String(e.name)] : undefined,
     }));
   },
   session(on) {
