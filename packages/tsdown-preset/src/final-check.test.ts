@@ -47,6 +47,39 @@ async function fakeClaude(body: string) {
 
 const exitWith = (code: number) => `echo "fake stdout"\necho "fake stderr" >&2\nexit ${code}`;
 
+const BIN =
+  "  ❯ bin: claude.ai refuses a plugin with files in its bin/ folder, though Claude Code loads it. To publish there, move the files to another folder and run them by path.";
+
+const report = (extra: ReadonlyArray<string>, ...warnings: ReadonlyArray<string>) =>
+  [
+    `⚠ Found ${warnings.length} warning:`,
+    "",
+    ...warnings,
+    "",
+    "Provides:",
+    "",
+    "  ❯ bin: hello.sh",
+    "",
+    ...extra,
+    "✘ Validation failed (--strict treats warnings as errors)",
+  ].map((line) => `echo "${line}"`).join("\n") + "\nexit 1";
+
+async function withBin() {
+  const root = await project({ ...FILES, "src/bin/hello.ts": "console.log(1);\n" });
+
+  const loaded = await loadProject({
+    root,
+    hooksTemplate: "hooks.template.json",
+    scripts: { bin: ["src/bin/hello.ts"] },
+  });
+
+  const outDir = join(root, "plugin");
+
+  await writeValidTree(outDir, loaded);
+
+  return { project: loaded, outDir, logger: { info: vi.fn<Log>(), warn: vi.fn<Log>() } };
+}
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -147,5 +180,45 @@ describe("validate", () => {
     await expect(run).rejects.toThrow(/did not finish \(terminated by SIGTERM\)/);
 
     await expect(run).rejects.toThrow(HINT);
+  });
+
+  describe("bin/ folder warning of claude plugin validate", () => {
+    it("is only a logged warning", async () => {
+      const { project: loaded, outDir, logger } = await withBin();
+
+      const { bin } = await fakeClaude(report([], BIN));
+
+      vi.stubEnv("PATH", bin);
+
+      await expect(finalCheck(loaded, { outDir, strict: true, validate: true }, logger)).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledOnce();
+    });
+
+    it("still fails the build for any other warning next to it", async () => {
+      const { project: loaded, outDir, logger } = await withBin();
+
+      const { bin } = await fakeClaude(report([], BIN, "  ❯ hooks: something else is wrong"));
+
+      vi.stubEnv("PATH", bin);
+
+      await expect(finalCheck(loaded, { outDir, strict: true, validate: true }, logger)).rejects.toThrow(
+        /exited with code 1/,
+      );
+
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("still fails the build for an error next to it", async () => {
+      const { project: loaded, outDir, logger } = await withBin();
+
+      const { bin } = await fakeClaude(report(["✘ manifest is invalid"], BIN));
+
+      vi.stubEnv("PATH", bin);
+
+      await expect(finalCheck(loaded, { outDir, strict: true, validate: true }, logger)).rejects.toThrow(
+        /exited with code 1/,
+      );
+    });
   });
 });

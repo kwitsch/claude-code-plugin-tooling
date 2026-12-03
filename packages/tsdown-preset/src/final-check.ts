@@ -17,6 +17,46 @@ export interface FinalCheckOptions {
 
 const VALIDATE_TIMEOUT_MS = 30_000;
 
+const BIN_WARNING = /^bin: .*\bbin\/ folder/;
+
+const STRICT_FOOTER = "Validation failed (--strict treats warnings as errors)";
+
+function onlyBinWarning(output: ReadonlyArray<string>): boolean {
+  const warnings: Array<string> = [];
+
+  let inWarnings = false;
+
+  for (const raw of output) {
+    const line = raw.trim();
+
+    if (line.startsWith("✘")) {
+      if (line.replace(/^✘\s*/, "") !== STRICT_FOOTER) {
+        return false;
+      }
+
+      continue;
+    }
+
+    if (/^⚠\s+Found \d+ warnings?:$/.test(raw)) {
+      inWarnings = true;
+
+      continue;
+    }
+
+    if (!/^\s/.test(raw)) {
+      inWarnings = false;
+
+      continue;
+    }
+
+    if (inWarnings && line.startsWith("❯ ")) {
+      warnings.push(line.slice(2));
+    }
+  }
+
+  return warnings.length > 0 && warnings.every((warning) => BIN_WARNING.test(warning));
+}
+
 function validateError(headline: string, output: ReadonlyArray<string>) {
   const details = [...output, "set validate: false to skip the Claude CLI check"].map((line) => `    ${line}`);
 
@@ -41,7 +81,11 @@ function report(issues: ReadonlyArray<Issue>, strict: boolean, logger: Pick<Logg
   }
 }
 
-async function runValidate(outDir: string, validate: true | "auto", logger: Pick<Logger, "info">) {
+async function runValidate(
+  outDir: string,
+  validate: true | "auto",
+  logger: Pick<Logger, "info" | "warn">,
+) {
   const run = promisify(execFile)("claude", ["plugin", "validate", "--strict", outDir], {
     timeout: VALIDATE_TIMEOUT_MS,
   });
@@ -74,6 +118,14 @@ async function runValidate(outDir: string, validate: true | "auto", logger: Pick
     }
 
     const output = `${stdout}\n${stderr}`.split("\n").filter((line) => line.trim() !== "");
+
+    if (typeof code === "number" && onlyBinWarning(output)) {
+      logger.warn(
+        "[claude-code] claude plugin validate warns about the bin/ folder; the files in it are shipped on purpose, so the build goes on",
+      );
+
+      return;
+    }
 
     if (typeof code === "number") {
       throw validateError(`error  claude plugin validate --strict exited with code ${code}`, output);
