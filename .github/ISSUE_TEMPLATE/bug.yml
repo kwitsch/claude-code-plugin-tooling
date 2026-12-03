@@ -39,6 +39,21 @@ body:
       label: Notes
       description: |
         Suspected cause or workaround, and the version or commit it was seen on. Say plainly what is unverified.
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      description: |
+        The package the issue is about; pick Other for CI, .claude, fixtures or several packages and say which under Scope.
+      options:
+        - core
+        - cli
+        - rolldown-plugin
+        - tsdown-preset
+        - vitest-plugin-claude-code-mod
+        - Other
+    validations:
+      required: true
   - type: textarea
     id: scope
     attributes:
