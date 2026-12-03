@@ -9,6 +9,10 @@ import type { Data } from "./payload.js";
 import { isAssertion, isCallable, isData, message } from "./payload.js";
 import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
 
+class Skipped extends Error {}
+
+const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny !== undefined);
+
 let loads = 0;
 
 export abstract class EngineCore {
@@ -104,6 +108,13 @@ export abstract class EngineCore {
   }
 
   report(hook: Hook, err: unknown): void {
+    if (isData(err) && err.constructor === Skipped) {
+      this.reported.push(`${hook.plugin}'s ${hook.event} hook was skipped: ${message(err)}`);
+      this.fatal.push(err);
+
+      return;
+    }
+
     const where = hook.plugin === "test" ? `the test's ${hook.event} hook` : `${hook.plugin}'s ${hook.event} hook`;
 
     this.reported.push(`in ${where}: ${message(err)}`);
@@ -343,7 +354,13 @@ export abstract class EngineCore {
           try {
             const ph = phase(meter.now);
 
-            return await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
+            const r = await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
+
+            if (event === "tool.call" && !answered(r)) {
+              throw new Skipped(`${h.plugin}: returned neither { result } nor { deny }`);
+            }
+
+            return r;
           } catch (error) {
             const catcher = h.catcher;
 
@@ -359,11 +376,13 @@ export abstract class EngineCore {
                     catcher($, frozen(e), nextOf(ph, { error: hookError(error, CATCH_BUDGET), called: called.value })),
                 );
 
-                if (isAssertion(error)) {
-                  this.fatal.push(error);
-                }
+                if (event !== "tool.call" || answered(r)) {
+                  if (isAssertion(error)) {
+                    this.fatal.push(error);
+                  }
 
-                return r;
+                  return r;
+                }
               } catch (error_) {
                 if (isAssertion(error_)) {
                   this.report(h, error_);

@@ -88,6 +88,89 @@ vitest("a failing test lists the skipped hooks under the engine reported", async
   await expect(body()).rejects.toThrow(/the engine reported:\n {2}in probe's tool\.call hook: probe broke/);
 });
 
+vitest("a tool.call stub answering { value } fails the test even when the body catches the rejection", async () => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (body = fn) });
+
+  capture("x", async ($, on) => {
+    on("tool.call", () => ({ value: "x" }));
+
+    await $.tool.call({ tool: "Grep" }).catch(() => undefined);
+  });
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  await expect(body()).rejects.toThrow(
+    /the engine reported:\n(?: {2}.*\n)* {2}test's tool\.call hook was skipped: test: returned neither \{ result \} nor \{ deny \}/,
+  );
+});
+
+for (const [label, reply] of [["{ value }", () => ({ value: "y" })], ["nothing", () => undefined]] as const) {
+  vitest(`a tool.call stub answering { value } with a catch handler answering ${label} fails the test`, async () => {
+    let body: (() => Promise<void>) | undefined;
+    const { test: capture } = createKit({
+      modules: [probe],
+      plugin: "probe",
+      runner: (_name, _opts, fn) => (body = fn),
+    });
+
+    capture("x", async ($, on) => {
+      on("tool.call", () => ({ value: "x" })).catch(reply);
+
+      await $.tool.call({ tool: "Grep" }).catch(() => undefined);
+    });
+
+    if (!body) {
+      throw new Error("runner not called");
+    }
+
+    await expect(body()).rejects.toThrow(
+      /the engine reported:\n(?: {2}.*\n)* {2}test's tool\.call hook was skipped: test: returned neither \{ result \} nor \{ deny \}/,
+    );
+  });
+}
+
+vitest(
+  "a hook's $.tool.call against a { value } stub fails the test even when the hook catches the rejection",
+  async () => {
+    let body: (() => Promise<void>) | undefined;
+    const { test: capture } = createKit({
+      modules: [probe],
+      plugin: "probe",
+      runner: (_name, _opts, fn) => (body = fn),
+    });
+
+    capture("x", {
+      plugins: [{
+        name: "relay",
+        register(on) {
+          on("command.run", { command: "relay" }, async ($) => {
+            try {
+              return { text: `OK:${JSON.stringify(await $.tool.call({ tool: "Grep" }))}` };
+            } catch (error) {
+              return { text: `ERR:${error instanceof Error ? error.message : String(error)}` };
+            }
+          });
+        },
+      }],
+    }, async ($, on) => {
+      on("tool.call", () => ({ value: "x" }));
+
+      await $.command.run({ command: "relay" });
+    });
+
+    if (!body) {
+      throw new Error("runner not called");
+    }
+
+    await expect(body()).rejects.toThrow(
+      /the engine reported:\n(?: {2}.*\n)* {2}test's tool\.call hook was skipped: test: returned neither \{ result \} nor \{ deny \}/,
+    );
+  },
+);
+
 test("a mods API call fires through the hooks of the plugins above the caller, then the stubs", {
   plugins: [{
     name: "closer",

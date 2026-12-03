@@ -85,3 +85,81 @@ test("a RegExp leaf in a matcher tests the field as a string", async ($, on) => 
 
   expect(await failure($.tool.call({ tool: "Read" }))).toMatch(/no implementation for tool\.call/);
 });
+
+test("a tool.call stub answering { result } resolves to it", async ($, on) => {
+  on("tool.call", () => ({ result: "x" }));
+
+  expect(await $.tool.call({ tool: "Grep" })).toEqual({ result: "x" });
+});
+
+test("a tool.call stub answering { result, value } resolves to both", async ($, on) => {
+  on("tool.call", () => ({ result: "x", value: "x" }));
+
+  expect(await $.tool.call({ tool: "Grep" })).toEqual({ result: "x", value: "x" });
+});
+
+test("a catch handler answering { result } resolves a { value } stub's call", async ($, on) => {
+  on("tool.call", () => ({ value: "x" })).catch(() => ({ result: "y" }));
+
+  expect(await $.tool.call({ tool: "Grep" })).toEqual({ result: "y" });
+});
+
+test("a catch handler answering { result } resolves a throwing stub's call", async ($, on) => {
+  on("tool.call", () => {
+    throw new Error("broke");
+  }).catch(() => ({ result: "y" }));
+
+  expect(await $.tool.call({ tool: "Grep" })).toEqual({ result: "y" });
+});
+
+test("a catch handler answering { value } leaves a throwing stub's call unanswered", async ($, on) => {
+  on("tool.call", () => {
+    throw new Error("broke");
+  }).catch(() => ({ value: "y" }));
+
+  expect(await failure($.tool.call({ tool: "Grep" }))).toBe("no implementation for tool.call");
+});
+
+test("a tool.call stub answering { deny } resolves to it", async ($, on) => {
+  on("tool.call", () => ({ deny: "no" }));
+
+  expect(await $.tool.call({ tool: "Grep" })).toEqual({ deny: "no" });
+});
+
+test("a hook's $.tool.call resolves to the whole reply", {
+  plugins: [{
+    name: "relay",
+    register(on) {
+      on("command.run", { command: "relay" }, async ($) => {
+        try {
+          return { text: `OK:${JSON.stringify(await $.tool.call({ tool: "Grep" }))}` };
+        } catch (error) {
+          return { text: `ERR:${error instanceof Error ? error.message : String(error)}` };
+        }
+      });
+    },
+  }],
+}, async ($, on) => {
+  on("tool.call", () => ({ result: "x" }));
+
+  expect(await text($.command.run({ command: "relay" }))).toBe("OK:{\"result\":\"x\"}");
+});
+
+test("a hook's $.tool.call resolves to a { deny } reply", {
+  plugins: [{
+    name: "relay",
+    register(on) {
+      on("command.run", { command: "relay" }, async ($) => {
+        try {
+          return { text: `OK:${JSON.stringify(await $.tool.call({ tool: "Grep" }))}` };
+        } catch (error) {
+          return { text: `ERR:${error instanceof Error ? error.message : String(error)}` };
+        }
+      });
+    },
+  }],
+}, async ($, on) => {
+  on("tool.call", () => ({ deny: "no" }));
+
+  expect(await text($.command.run({ command: "relay" }))).toBe("OK:{\"deny\":\"no\"}");
+});
