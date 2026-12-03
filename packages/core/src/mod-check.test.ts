@@ -436,6 +436,33 @@ describe("checkMod", () => {
   });
 
   it.each([
+    ["a declaration head", "for (const { fetch } of [globalThis]) {\n  fetch(\"x\");\n}\n", 2],
+    ["an assignment head", "let f;\nfor ({ fetch: f } of [globalThis]) {}\n", 3],
+  ])("flags a watched global destructured in a for-of head over globalThis (%s)", (_label, code, line) => {
+    expect(checkMod(`export const x = 1;\n${code}${REGISTER}`, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), line)],
+    });
+  });
+
+  it("flags a timer destructured in a for-of head over globalThis", () => {
+    const code = `export const x = 1;\nfor (const { setTimeout: t } of [globalThis]) {}\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: { timers: true } })).toEqual({
+      issues: [issue("timers", timerMessage("setTimeout"), 2)],
+    });
+  });
+
+  it.each([
+    ["a name that is not watched", "for (const { name } of [globalThis]) {}\n"],
+    ["a shadowed globalThis", "const globalThis = {};\nfor (const { fetch } of [globalThis]) {}\n"],
+    ["an array without globalThis", "for (const { fetch } of [{}]) {}\n"],
+    ["a source that is not an array literal", "for (const { fetch } of globalThis) {}\n"],
+    ["a rest pattern in the head", "for (const { ...rest } of [globalThis]) {}\n"],
+  ])("does not flag a for-of head with %s", (_label, code) => {
+    expect(checkMod(code + REGISTER, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it.each([
     [
       "a destructured parameter named globalThis",
       "export function register(globalThis) {\n  const { fetch } = globalThis;\n  return fetch;\n}\n",

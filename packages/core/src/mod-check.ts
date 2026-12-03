@@ -293,14 +293,20 @@ const watchedKey = (computed: boolean, property: unknown): string | undefined =>
   return typeof key === "string" && WATCHED.has(key) ? key : undefined;
 };
 
-const isGlobalThis = (value: unknown): boolean => {
+const unwrap = (value: unknown): AstNode | undefined => {
   let current = value;
 
   while (isNode(current) && (TRANSPARENT.has(current.type) || current.type === "SequenceExpression")) {
     current = current.type === "SequenceExpression" ? listOf(current["expressions"]).at(-1) : current["expression"];
   }
 
-  return isNode(current) && current.type === "Identifier" && current["name"] === "globalThis";
+  return isNode(current) ? current : undefined;
+};
+
+const isGlobalThis = (value: unknown): boolean => {
+  const current = unwrap(value);
+
+  return current?.type === "Identifier" && current["name"] === "globalThis";
 };
 
 const watchedMember = (node: AstNode): string | undefined =>
@@ -310,22 +316,48 @@ const DESTRUCTURING: ReadonlyMap<string, readonly [string, string]> = new Map([
   ["VariableDeclarator", ["id", "init"]],
   ["AssignmentExpression", ["left", "right"]],
   ["AssignmentPattern", ["left", "right"]],
+  ["ForOfStatement", ["left", "right"]],
 ]);
+
+const headPattern = (target: unknown): AstNode | undefined => {
+  if (!isNode(target)) {
+    return undefined;
+  }
+
+  if (target.type !== "VariableDeclaration") {
+    return target;
+  }
+
+  const declarator = listOf(target["declarations"]).at(0);
+  const id = isNode(declarator) ? declarator["id"] : undefined;
+
+  return isNode(id) ? id : undefined;
+};
+
+const forOfSources = (node: AstNode): ReadonlyArray<unknown> => {
+  const right = unwrap(node["right"]);
+
+  return right?.type === "ArrayExpression" ? listOf(right["elements"]) : [];
+};
 
 const destructuredUses = (node: AstNode, scope: Scope): ReadonlyArray<Use> => {
   const keys = DESTRUCTURING.get(node.type);
-  const target = keys === undefined ? undefined : node[keys[0]];
+  const pattern = keys === undefined ? undefined : headPattern(node[keys[0]]);
 
-  if (keys === undefined || !isNode(target) || target.type !== "ObjectPattern" || !isGlobalThis(node[keys[1]])) {
+  if (keys === undefined || pattern?.type !== "ObjectPattern") {
     return [];
   }
 
-  return listOf(target["properties"]).flatMap((property): ReadonlyArray<Use> => {
+  const sources = node.type === "ForOfStatement" ? forOfSources(node) : [node[keys[1]]];
+
+  return listOf(pattern["properties"]).flatMap((property): ReadonlyArray<Use> => {
     const name = isNode(property) && property.type === "Property"
       ? watchedKey(property["computed"] === true, property["key"])
       : undefined;
 
-    return isNode(property) && name !== undefined ? [{ node: property, name, via: "globalThis", scope }] : [];
+    return isNode(property) && name !== undefined
+      ? sources.filter(isGlobalThis).map((): Use => ({ node: property, name, via: "globalThis", scope }))
+      : [];
   });
 };
 
