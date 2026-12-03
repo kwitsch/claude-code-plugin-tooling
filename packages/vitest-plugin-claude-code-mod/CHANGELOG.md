@@ -1,5 +1,16 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.18.0
+
+### Minor Changes
+
+- f788eb8: BREAKING: the `globals` and `timers` checks of `checkMod` now also report a watched name reached through a name declared from `globalThis`, a rest pattern taken from it, or a `for ... of` head over an array literal holding it, so mods using these forms are now rejected.
+
+### Patch Changes
+
+- Updated dependencies [f788eb8]
+  - @kwitsch/claude-code-plugin-core@0.18.0
+
 ## 0.17.1
 
 ### Patch Changes
