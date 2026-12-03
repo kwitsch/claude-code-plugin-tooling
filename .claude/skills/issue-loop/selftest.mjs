@@ -53,6 +53,38 @@ export function selftest() {
 
   assert.deepEqual(parseRelations(hint, "o", "r"), { originPrs: [], originBranch: null, dependsOn: [3] });
 
+  const fenced = "## Problem\n\n```md\n### Relations\n- Depends on: #9\n```\n\n### Relations\n\n- Depends on: #6";
+
+  assert.deepEqual(parseRelations(fenced, "o", "r"), { originPrs: [], originBranch: null, dependsOn: [6] });
+
+  assert.deepEqual(parseRelations(fenced.replaceAll("\n", "\r\n"), "o", "r").dependsOn, [6]);
+
+  const only = "## Problem\n\n~~~\n### Relations\n- Depends on: #9\n~~~";
+
+  assert.deepEqual(parseRelations(only, "o", "r"), { originPrs: [], originBranch: null, dependsOn: [] });
+
+  const tilde = "## Problem\n\n~~~\n```\n### Relations\n- Depends on: #9\n~~~\n\n### Relations\n- Depends on: #6";
+
+  assert.deepEqual(parseRelations(tilde, "o", "r").dependsOn, [6]);
+
+  const unclosed = "## Problem\n\n```\ntext\n\n### Relations\n- Depends on: #6";
+
+  assert.deepEqual(parseRelations(unclosed, "o", "r").dependsOn, [6]);
+
+  const wrapped =
+    "## Problem\n\n````md\n```\n### Relations\n- Depends on: #9\n```\n````\n\n### Relations\n\n- Depends on: #6";
+
+  assert.deepEqual(parseRelations(wrapped, "o", "r").dependsOn, [6]);
+
+  const inline =
+    "## Problem\n\nUse ```code``` here.\n\n### Relations\n\n- Depends on: #6\n\n## Notes\n\nAnd ```more``` here.";
+
+  assert.deepEqual(parseRelations(inline, "o", "r").dependsOn, [6]);
+
+  const inside = "## Problem\n\ntext\n\n### Relations\n\n- Depends on: #6\n```\n- Depends on: #9\n```";
+
+  assert.deepEqual(parseRelations(inside, "o", "r").dependsOn, [6]);
+
   assert.deepEqual(parseRelations("Depends on #31.", "o", "r"), { originPrs: [], originBranch: null, dependsOn: [] });
 
   const none = { originPrs: [], originBranch: null, dependsOn: [] };

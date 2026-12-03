@@ -3,11 +3,17 @@ export const LABELS = ["bug", "enhancement"];
 export const STUCK_MARKER = "<!-- issue-loop:stuck -->";
 const SKIP_LABEL = "help wanted";
 
-/** The `## Relations` lines of an issue body, as written by the file-issue skill. Prose elsewhere never blocks. */
+/**
+ * The `## Relations` lines of an issue body, as written by the file-issue skill. Prose elsewhere never blocks.
+ * Fenced code blocks are ignored, so a heading or relation line inside one is never read.
+ */
 export function parseRelations(body, owner, name) {
-  const section =
-    (body ?? "").replaceAll(/<!--[\s\S]*?-->/g, "").split(/^#{2,3} /m).find((s) => /^Relations[ \t]*(\r?\n|$)/.test(s))
-      ?? "";
+  const section = (body ?? "")
+    .replaceAll(/<!--[\s\S]*?-->/g, "")
+    .replaceAll(/^(([`~])\2{2,})[^\n]*\n[\s\S]*?^\1\2*[ \t]*\r?$/gm, "")
+    .split(/^#{2,3} /m)
+    .find((s) => /^Relations[ \t]*(\r?\n|$)/.test(s))
+    ?? "";
 
   const numbers = (text) => {
     const refs = new Set();
