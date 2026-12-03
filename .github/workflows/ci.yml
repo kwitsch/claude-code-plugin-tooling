@@ -53,7 +53,6 @@ jobs:
           failed=0
           for d in packages/*/; do
             p=$(basename "$d")
-            grep -q '"test:coverage"' "${d}package.json" 2>/dev/null || continue
             status=0
             pnpm --dir "packages/$p" --silent test:coverage --reporter=dot 2>&1 | tee "$RUNNER_TEMP/coverage-$p.txt" || status=$?
             { echo "### $p"; if [ "$status" -ne 0 ]; then echo "test:coverage failed with exit code $status"; fi; echo '```text'; cat "$RUNNER_TEMP/coverage-$p.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
