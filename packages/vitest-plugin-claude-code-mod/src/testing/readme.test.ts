@@ -35,6 +35,18 @@ describe("README redraw and skipped ui.render hooks", () => {
   });
 });
 
+describe("README engine-behaviour deviations", () => {
+  it("states the verified .catch replacement and drops the unverified deviation", async () => {
+    const text = await readme();
+
+    expect(text).toContain(
+      "A `.catch` handler's result replaces the failing hook's result, even when the hook had already called `next`; the answer beneath is discarded.",
+    );
+
+    expect(text).not.toContain("its exact semantics in the engine are unverified");
+  });
+});
+
 describe("README client acts", () => {
   it("documents all 18 members and the no-Client deviation", async () => {
     const text = await readme();

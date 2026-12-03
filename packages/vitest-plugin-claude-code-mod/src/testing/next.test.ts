@@ -66,3 +66,15 @@ test("module variables live as long as the test's module instance", async ($, on
 test("each test loads a fresh module", async ($) => {
   expect(await text($.command.run({ command: "tally" }))).toBe("Claude has made 0 tool calls since this mod loaded");
 });
+
+test("a .catch handler's result replaces the failing hook's result", async ($, on) => {
+  on("command.run", { command: "catch-replace" }, () => ({ text: "beneath" }));
+
+  expect(await text($.command.run({ command: "catch-replace" }))).toBe("caught");
+});
+
+test("a .catch handler's result replaces the failing hook's result after it called next", async ($, on) => {
+  on("command.run", { command: "catch-after-next" }, () => ({ text: "beneath" }));
+
+  expect(await text($.command.run({ command: "catch-after-next" }))).toBe("throw true");
+});

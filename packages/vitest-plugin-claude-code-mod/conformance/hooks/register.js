@@ -56,6 +56,16 @@ export function register(on, _options) {
 
   on("command.run", { command: "origin" }, (_$, _e, next) => ({ text: JSON.stringify(next.origin) }));
 
+  on("command.run", { command: "catch-replace" }, () => {
+    throw new Error("conformance broke");
+  }).catch(() => ({ text: "caught" }));
+
+  on("command.run", { command: "catch-after-next" }, async (_$, _e, next) => {
+    await next({ command: "catch-after-next", args: "" });
+
+    throw new Error("conformance broke");
+  }).catch((_, _e, next) => ({ text: `${next.error.kind} ${next.called}` }));
+
   on("command.run", { command: "store" }, async ($) => {
     try {
       return { text: String(await $.store.get("k")) };
