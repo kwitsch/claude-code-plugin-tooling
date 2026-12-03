@@ -96,7 +96,7 @@ Here the hooks template has `"mod": "./src/register.ts"` and a command hook `"co
 - **Output:** `output.dir` is required (`output.file` is not supported) and `output.format` must be `"es"`. A mod ends in `.js`, everything else in `.mjs`.
 - **One chunk:** a mod or script build must produce exactly one chunk; only a bundle may load chunks with `import()`, named `<folder>/[name]-[hash].mjs`.
 - **Imports:** a mod may import only relative paths, `claude-code` and its subpaths; the build fails on `node:*` and on an import of a bundle. A script keeps only `node:*` and bundle entries external, a bundle only `node:*` and its own chunks.
-- **Globals:** the build fails when a mod chunk uses `process`, `Buffer`, `fetch` or `require`, because a mod runs without them; a local declaration of the same name is fine, a `typeof` guard is reported. Limits: a name is exempt only where a binding of it is in an enclosing scope; aliases such as `const { fetch } = globalThis` and `global`, `self` or `window` are not detected.
+- **Globals:** the build fails when a mod chunk uses `process`, `Buffer`, `fetch` or `require`, because a mod runs without them; a local declaration of the same name is fine, a `typeof` guard is reported. Limits: a name is exempt only where a binding of it is in an enclosing scope; an alias of an alias, an alias passed to a function or reassigned, a `for ... of` loop variable over `[globalThis]`, and `global`, `self` or `window` are not detected.
 - **Shebang:** scripts must start with `#!/usr/bin/env node`, mods and bundles must not.
 - **File modes:** the plugin sets no file mode on built entries. Hooks and MCP servers start via `node` and need none; run `chmod 755` on built `bin` scripts yourself (the preset does this for every script).
 
