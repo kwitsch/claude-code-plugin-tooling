@@ -376,7 +376,6 @@ export abstract class EngineCore {
                     catcher($, frozen(e), nextOf(ph, { error: hookError(error, CATCH_BUDGET), called: called.value })),
                 );
 
-                // an unanswered tool.call catcher reply skips the hook: the original error is reported below
                 if (event !== "tool.call" || answered(r)) {
                   if (isAssertion(error)) {
                     this.fatal.push(error);
