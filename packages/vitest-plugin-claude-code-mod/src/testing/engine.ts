@@ -316,9 +316,9 @@ export class Engine extends EngineCore {
       unmount: async () => {
         live();
 
-        await site.drawing;
-
         site.mounted = false;
+
+        await site.drawing;
 
         this.mounts.delete(site);
       },

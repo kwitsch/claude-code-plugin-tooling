@@ -259,6 +259,14 @@ test("after unmount keepsBeneath and a second unmount reject", async ($) => {
   expect(await failure(ui.unmount())).toMatch(/was unmounted/);
 });
 
+test("a concurrent second unmount rejects", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-next" });
+
+  const [, second] = await Promise.all([ui.unmount(), failure(ui.unmount())]);
+
+  expect(second).toMatch(/was unmounted/);
+});
+
 interface Loose {
   redraw(props?: unknown): Promise<void>;
   key(event?: unknown): Promise<void>;

@@ -204,6 +204,7 @@ export abstract class EngineCore {
     const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
     const path = caller?.path ?? [];
     const failed = new Set<string>();
+    let by: string | undefined;
 
     const skip = (i: number, tier: TargetTier) => {
       const from = hooks[i].tier;
@@ -294,6 +295,8 @@ export abstract class EngineCore {
           this.activity++;
 
           if (i === hooks.length) {
+            by = undefined;
+
             return bottom(e);
           }
 
@@ -305,6 +308,7 @@ export abstract class EngineCore {
 
           const called = { value: false };
           let pending: unknown;
+          let pendingBy: string | undefined;
           let settled = false;
           const own = new AbortController();
 
@@ -323,7 +327,7 @@ export abstract class EngineCore {
 
             pending = held;
 
-            void held.then(() => (settled = true), () => (settled = true));
+            void held.then(() => (settled = true, pendingBy = by), () => (settled = true));
 
             return held;
           };
@@ -375,6 +379,8 @@ export abstract class EngineCore {
               throw new Skipped(`${h.plugin}: returned neither { result } nor { deny }`);
             }
 
+            by = h.plugin;
+
             return r;
           } catch (error) {
             const catcher = h.catcher;
@@ -396,6 +402,8 @@ export abstract class EngineCore {
                     this.fatal.push(error);
                   }
 
+                  by = h.plugin;
+
                   return r;
                 }
               } catch (error_) {
@@ -406,7 +414,15 @@ export abstract class EngineCore {
             }
 
             if (event === "ui.render") {
-              this.report(h, new Skipped(`${h.plugin}: ${String(error)}`));
+              if (h.plugin !== "test") {
+                this.report(h, new Skipped(`${h.plugin}: ${String(error)}`));
+
+                if (isAssertion(error)) {
+                  this.fatal[this.fatal.length - 1] = error;
+                }
+              } else if (isAssertion(error)) {
+                this.report(h, error);
+              }
 
               failed.add(h.plugin);
             } else {
@@ -414,7 +430,13 @@ export abstract class EngineCore {
             }
 
             if (pending) {
-              return pending;
+              if (event !== "ui.render") {
+                return pending;
+              }
+
+              const r = await (pending as Promise<unknown>);
+
+              return pendingBy === h.plugin || pendingBy === undefined ? bottom(e) : r;
             }
 
             return await step(i + 1, e, sig);

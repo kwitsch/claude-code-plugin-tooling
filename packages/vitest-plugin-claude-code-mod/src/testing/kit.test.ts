@@ -1266,3 +1266,110 @@ test("after unmount an invalid argument still wins, and a valid one rejects as u
 
   expect(valid).toEqual(Array.from({ length: 11 }, () => "this drawing was unmounted"));
 });
+
+const TWICE: Plugin = {
+  name: "twice",
+  register(on) {
+    on("ui.render", { component: "Pane", requestId: "twice" }, async ($, e, next) => {
+      await next(e);
+
+      throw new Error("late boom");
+    });
+
+    on("ui.render", { component: "Pane", requestId: "twice" }, ($, e) => {
+      const { Text } = $.ui.resolve(e);
+
+      return Text({ children: ["B text"] });
+    });
+  },
+};
+
+const TWICE_MOUNT = { plugin: "twice", surface: "terminal", component: "Pane", requestId: "twice" };
+
+vitest("a hook throwing after next(e) does not keep the drawing of its own plugin's later hook", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([TWICE], async ($) => {
+    const ui = await $.ui.mount(TWICE_MOUNT);
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(
+    /the engine reported:\n(?: {2}.*\n)* {2}twice's ui\.render hook was skipped: twice: Error: late boom/,
+  );
+
+  expect(seen).toStrictEqual({ texts: [], beneath: true });
+});
+
+vitest("a hook throwing after next(e) keeps a test stub's tree from beneath, the stub called once", async () => {
+  const seen: Drawn = {};
+  let calls = 0;
+
+  const lone: Plugin = {
+    name: "twice",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "twice" }, async (_$, e, next) => {
+        await next(e);
+
+        throw new Error("late boom");
+      });
+    },
+  };
+
+  await reportOf([lone], async ($, on) => {
+    on("ui.render", { component: "Pane", requestId: "twice" }, (h, e) => {
+      calls++;
+
+      const { Text } = h.ui.resolve(e);
+
+      return Text({ children: ["stub text"] });
+    });
+
+    const ui = await $.ui.mount(TWICE_MOUNT);
+
+    seen.texts = await textsOf(ui);
+  });
+
+  expect([seen.texts, calls]).toEqual([["stub text"], 1]);
+});
+
+test("a throwing test stub with a plain error passes the test and draws the engine node", {
+  plugins: [NEXTER],
+}, async ($, on) => {
+  on("ui.render", { component: "Pane", requestId: "next" }, () => {
+    throw new Error("stub broke");
+  });
+
+  const ui = await $.ui.mount(NEXTER_MOUNT);
+
+  expect(await textsOf(ui)).toEqual([]);
+});
+
+vitest("a failing expect inside a ui.render hook fails the test with the original assertion error", async () => {
+  const result = await reportOf([NEXTER], async ($, on) => {
+    on("ui.render", { component: "Pane", requestId: "next" }, () => {
+      expect(1).toBe(2);
+    });
+
+    await $.ui.mount(NEXTER_MOUNT);
+  });
+
+  expect(result).toMatch(/expected 1 to be 2/);
+});
+
+test("a concurrent second unmount and a redraw during an unmount reject", { plugins: [NEXTER] }, async ($) => {
+  const first = await $.ui.mount(NEXTER_MOUNT);
+
+  const twice = (await Promise.allSettled([first.unmount(), first.unmount()])).map((r) => r.status);
+
+  expect(twice).toEqual(["fulfilled", "rejected"]);
+
+  const second = await $.ui.mount(NEXTER_MOUNT);
+
+  const mixed = await Promise.allSettled([second.unmount(), second.redraw()]);
+
+  expect(mixed.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
+});
