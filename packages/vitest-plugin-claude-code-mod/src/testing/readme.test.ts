@@ -81,6 +81,18 @@ describe("README engine-behaviour deviations", () => {
       "A streaming hook (`turn.step`, `process.spawn`) reports its budget in `next.budget`, but the kit neither counts it down nor enforces it.",
     );
   });
+
+  it("states both budget report forms and the escape-sequence deviation", async () => {
+    const text = await readme();
+
+    expect(text).toContain("`<plugin>'s <event> hook was skipped: <plugin>: exceeded <n>ms budget`");
+
+    expect(text).toContain("`<plugin>'s <event> hook: <plugin>: exceeded <n>ms budget`");
+
+    expect(text).toContain("a text child holds a control character (an escape sequence)");
+
+    expect(text).not.toContain("exceeded its <n> ms budget");
+  });
 });
 
 describe("README client acts", () => {
