@@ -209,6 +209,18 @@ describe("validate", () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
+    it("still fails the build when the strict footer is missing", async () => {
+      const { project: loaded, outDir, logger } = await withBin();
+
+      const { bin } = await fakeClaude(`${report([], BIN).replace(/echo "✘[^\n]*\n/, "")}`);
+
+      vi.stubEnv("PATH", bin);
+
+      await expect(finalCheck(loaded, { outDir, strict: true, validate: true }, logger)).rejects.toThrow(
+        /exited with code 1/,
+      );
+    });
+
     it("still fails the build for an error next to it", async () => {
       const { project: loaded, outDir, logger } = await withBin();
 

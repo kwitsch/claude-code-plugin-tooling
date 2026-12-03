@@ -26,6 +26,8 @@ function onlyBinWarning(output: ReadonlyArray<string>): boolean {
 
   let inWarnings = false;
 
+  let sawFooter = false;
+
   for (const raw of output) {
     const line = raw.trim();
 
@@ -33,6 +35,8 @@ function onlyBinWarning(output: ReadonlyArray<string>): boolean {
       if (line.replace(/^✘\s*/, "") !== STRICT_FOOTER) {
         return false;
       }
+
+      sawFooter = true;
 
       continue;
     }
@@ -54,7 +58,7 @@ function onlyBinWarning(output: ReadonlyArray<string>): boolean {
     }
   }
 
-  return warnings.length > 0 && warnings.every((warning) => BIN_WARNING.test(warning));
+  return sawFooter && warnings.length > 0 && warnings.every((warning) => BIN_WARNING.test(warning));
 }
 
 function validateError(headline: string, output: ReadonlyArray<string>) {
