@@ -498,7 +498,10 @@ describe("checkMod", () => {
     ["a name that is not watched", "const { name } = globalThis;\n"],
     ["a source that is not globalThis", "declare const deps: object;\nconst { fetch } = deps;\n"],
     ["a shadowed globalThis", "const globalThis = {};\nconst { fetch } = globalThis;\n"],
-    ["a rest pattern (not tracked)", "const { ...rest } = globalThis;\n"],
+    [
+      "a rest pattern read for a name that is not watched",
+      "const { ...rest } = globalThis;\nexport const a = rest.name;\n",
+    ],
   ])("does not flag destructuring of %s", (_label, code) => {
     expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({ issues: [] });
   });
@@ -527,6 +530,100 @@ describe("checkMod", () => {
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
       issues: [issue("globals", globalMessage("process"), 2)],
     });
+  });
+
+  it.each([
+    [
+      "an exported alias read inside an arrow",
+      "export const g = globalThis; export const a = (() => g.fetch)(); export function register() {}",
+      1,
+    ],
+    [
+      "a rest pattern taken from globalThis",
+      "const { ...rest } = globalThis; export const a = rest.fetch; export function register() {}",
+      1,
+    ],
+    [
+      "an alias declared after the function that reads it",
+      "export const a = () => g.fetch;\nconst g = globalThis;\n" + REGISTER,
+      1,
+    ],
+    [
+      "destructuring from an alias",
+      "const g = globalThis;\nconst { fetch } = g;\n" + REGISTER,
+      2,
+    ],
+    [
+      "an alias while a parameter shadows globalThis at the use",
+      "const g = globalThis;\nexport function register(globalThis) { return g.fetch; }\n",
+      2,
+    ],
+    [
+      "an alias read before globalThis itself",
+      "const g = globalThis;\nexport const a = g.fetch;\nexport const b = globalThis.fetch;\n" + REGISTER,
+      2,
+    ],
+  ])("reports fetch reached through %s", (_label, code, line) => {
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), line)],
+    });
+  });
+
+  it("reports fetch reached through a wrapped alias with a computed key", () => {
+    const code = `const g = globalThis;\nexport const a = (g as object)["fetch"];\n${REGISTER}`;
+
+    expect(checkMod(code, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 2, TS_FILE)],
+    });
+  });
+
+  it("reports setTimeout reached through an alias with the timers rule", () => {
+    const code = `const g = globalThis;\ng.setTimeout(() => {}, 0);\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: { timers: true } })).toEqual({
+      issues: [issue("timers", timerMessage("setTimeout"), 2)],
+    });
+  });
+
+  it.each([
+    [
+      "an alias declared inside a function whose parameter shadows globalThis",
+      "export function register(globalThis) { const g = globalThis; return g.fetch; }\n",
+    ],
+    [
+      "a var declared twice, the alias last",
+      "var g = {};\nexport const a = g.fetch;\nvar g = globalThis;\n" + REGISTER,
+    ],
+    [
+      "a var declared twice, the alias first",
+      "var g = globalThis;\nvar g = {};\nexport const a = g.fetch;\n" + REGISTER,
+    ],
+    [
+      "a parameter redeclared as a body var alias",
+      "export function register(g) { var g = globalThis; return g.fetch; }\n",
+    ],
+    [
+      "a parameter that hides the alias",
+      "const g = globalThis;\nexport function f(g) { return g.fetch; }\n" + REGISTER,
+    ],
+    [
+      "an alias of a shadowed globalThis",
+      "const globalThis = {};\nconst g = globalThis;\nexport const a = g.fetch;\n" + REGISTER,
+    ],
+    [
+      "an alias of an alias",
+      "const g = globalThis;\nconst h = g;\nexport const a = h.fetch;\n" + REGISTER,
+    ],
+    [
+      "an alias read for a name that is not watched",
+      "const g = globalThis;\nexport const a = g.name;\n" + REGISTER,
+    ],
+    [
+      "an ordinary object",
+      "export const a = (o) => o.fetch;\n" + REGISTER,
+    ],
+  ])("does not track %s", (_label, code) => {
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
 
   it("flags import x = require() as a use of the global require", () => {
