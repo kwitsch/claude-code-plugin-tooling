@@ -214,6 +214,8 @@ export class Engine extends EngineCore {
 
       this.activity++;
 
+      this.forget(site);
+
       const tree = await this.dispatch("ui.render", site.e, { origin: ENGINE, site });
 
       if (hasEscape(tree)) {
@@ -245,6 +247,8 @@ export class Engine extends EngineCore {
       await first;
     } catch (error) {
       site.mounted = false;
+
+      this.forget(site);
 
       this.mounts.delete(site);
 
@@ -333,6 +337,8 @@ export class Engine extends EngineCore {
         await site.drawing;
 
         site.mounted = false;
+
+        this.forget(site);
 
         this.mounts.delete(site);
       },

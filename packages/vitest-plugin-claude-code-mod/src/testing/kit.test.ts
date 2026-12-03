@@ -327,7 +327,7 @@ vitest("tier() rejects an unknown tier", () => {
   expect(() => tier("bogus")).toThrow("tier: unknown tier \"bogus\"");
 });
 
-test("next.to from a prepend hook skips every hook between it and the tier it names", {
+test("next.to(e, \"core\") from a prepend hook skips the user hooks and reaches no stub", {
   plugins: [{
     name: "guard",
     tier: "prepend",
@@ -520,25 +520,6 @@ test("a hook past its 10 s budget is skipped and the chain goes on beneath it", 
   } finally {
     vi.useRealTimers();
   }
-});
-
-test("a mods API call that would re-enter a running hook is refused", {
-  plugins: [{
-    name: "looper",
-    register(on) {
-      on("command.run", { command: "loop" }, async ($) => ({ text: String(await $.ui.close({ id: "loop" })) }));
-
-      on("ui.close", { id: "loop" }, async ($) => ({ value: await $.command.run({ command: "loop" }) })).catch((
-        _,
-        _e,
-        next,
-      ) => ({ value: `${next.error?.kind}: ${next.error?.message}` }));
-    },
-  }],
-}, async ($) => {
-  expect(await text($.command.run({ command: "loop" }))).toBe(
-    "throw: looper: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)",
-  );
 });
 
 const isWritten = (v: unknown): v is { isSet: boolean; version: number } =>

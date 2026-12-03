@@ -25,6 +25,12 @@ export abstract class EngineCore {
   fatal: Array<unknown> = [];
   mounts: Set<Site> = new Set();
   readers: Map<string, Set<Site>> = new Map();
+  forget(site: Site): void {
+    for (const set of this.readers.values()) {
+      set.delete(site);
+    }
+  }
+
   engineRefs: Set<number> = new Set();
   activity = 0;
   seq = 0;
@@ -259,7 +265,7 @@ export abstract class EngineCore {
       const called = { value: false };
       const shown = new Meter(BUDGET);
 
-      const nextOf = (extra: Pick<Next, "error" | "called"> = {}) =>
+      const nextOf = (extra: Pick<Next, "error" | "called"> = {}, meter = shown) =>
         withBudget(
           Object.assign((e2: Data) => (called.value = true, step(i + 1, e2)), {
             origin: ctx.origin,
@@ -273,10 +279,10 @@ export abstract class EngineCore {
               return step(j, e2);
             },
           }, extra),
-          shown,
+          meter,
         ) as Next;
 
-      const { $, end } = this.api(h, [...path, h], () => shown, ctx.site);
+      const { $, end } = this.api(h, [...path, h], () => shown, ctx.site ?? ctx.caller?.site);
 
       try {
         return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
@@ -286,7 +292,7 @@ export abstract class EngineCore {
             const r = yield* h.catcher(
               $,
               frozen(e),
-              nextOf({ error: hookError(error, CATCH_BUDGET), called: called.value }),
+              nextOf({ error: hookError(error, CATCH_BUDGET), called: called.value }, new Meter(CATCH_BUDGET)),
             ) as AsyncGenerator<unknown, unknown>;
 
             if (isAssertion(error)) {
@@ -392,7 +398,7 @@ export abstract class EngineCore {
             return r;
           };
 
-          const { $, end } = this.api(h, [...path, h], () => meter.now, ctx.site);
+          const { $, end } = this.api(h, [...path, h], () => meter.now, ctx.site ?? ctx.caller?.site);
 
           try {
             const ph = phase(meter.now);

@@ -16,9 +16,9 @@ export type TargetTier = Tier | "core";
 
 /** What `next.budget` reads: the hook's whole budget and what is left of it now, in ms. */
 export interface NextBudget {
-  /** The whole budget; 0 where nothing meters. */
+  /** The whole budget. */
   readonly ms: number;
-  /** What is left now, never below 0; Infinity where nothing meters. */
+  /** What is left now, never below 0. */
   readonly remainingMs: number;
 }
 
