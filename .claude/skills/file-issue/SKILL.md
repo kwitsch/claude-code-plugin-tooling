@@ -30,10 +30,10 @@ File it right when you find it, then mention the issue URL in your final message
    - **Decisions.** The `proposal` field (`notes` for a bug) names every choice the implementer has to make, each with a recommendation, so a headless run decides the way you would.
    - **Size.** One pull request. Split larger work into several issues chained with `Depends on`.
    - **Acceptance.** Checkable criteria only: a test, a command and its output, a file.
-4. Put the Relations lines into the `relations` answer, one per line, using exactly these line forms; the script rejects any other line. Leave `relations` out when no line applies. The rendered heading is `### Relations`, which `/issue-loop` reads (it accepts a `##` or `###` heading named Relations); references in the prose never block an issue.
+4. Put the Relations lines into the `relations` answer, one per line, using exactly these line forms, each key at most once; the script rejects any other line and a repeated key (put all numbers on one line). Leave `relations` out when no line applies. The rendered heading is `### Relations`, which `/issue-loop` reads (it accepts a `##` or `###` heading named Relations); references in the prose never block an issue.
    - `- Originating PR: #N` — the pull request whose work led to this issue. Use this session's open PR (`gh pr view --json number,state -q 'select(.state=="OPEN").number'` prints it; no output or an error means none) or the PR the user names. The loop waits until it is merged.
    - `- Originating branch: <branch>` — instead of the PR line when the current branch (`git branch --show-current`, not `main`) has no PR yet. The loop waits until that branch's PR is merged.
-   - `- Depends on: #A, #B` — issues that must be closed and PRs that must be merged before this one can start.
+   - `- Depends on: #A, #B` (real numbers such as `#12, #15`, never a bare number or a placeholder) — issues that must be closed and PRs that must be merged before this one can start.
 5. Pick labels: `bug` or `enhancement`; add `documentation` for doc-only work. Add `help wanted` when the work cannot be done unattended in this repository — it belongs in another repository, needs a maintainer decision, account, secret or settings access, or a manual or live step. `/issue-loop` skips those.
 6. Create it:
 
