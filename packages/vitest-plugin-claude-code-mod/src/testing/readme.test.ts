@@ -45,6 +45,14 @@ describe("README engine-behaviour deviations", () => {
 
     expect(text).not.toContain("its exact semantics in the engine are unverified");
   });
+
+  it("states where the test's stubs sit relative to core", async () => {
+    const text = await readme();
+
+    expect(text).toContain(
+      "The test's stubs sit beneath `core`: `next.to(e, \"core\")` skips them, while a plain `next` still reaches them.",
+    );
+  });
 });
 
 describe("README client acts", () => {

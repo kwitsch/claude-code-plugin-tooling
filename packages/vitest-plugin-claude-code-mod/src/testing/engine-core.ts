@@ -213,7 +213,9 @@ export abstract class EngineCore {
         throw new Error(`next.to: a ${from} hook cannot skip to ${tier}`);
       }
 
-      const j = hooks.findIndex((h, k) => k > i && RANKS.indexOf(h.tier) >= RANKS.indexOf(tier));
+      const j = hooks.findIndex((h, k) =>
+        k > i && RANKS.indexOf(h.tier) >= RANKS.indexOf(tier) && !(tier === "core" && h.plugin === "test")
+      );
 
       return j < 0 ? hooks.length : j;
     };

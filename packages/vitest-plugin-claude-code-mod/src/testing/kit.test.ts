@@ -343,7 +343,7 @@ test("next.to from a prepend hook skips every hook between it and the tier it na
 }, async ($, on) => {
   on("tool.call", () => ({ result: "core" }));
 
-  expect(await $.tool.call({ tool: "Bash" })).toEqual({ result: "core" });
+  await expect($.tool.call({ tool: "Bash" })).rejects.toThrow("no implementation for tool.call");
 });
 
 test("next.to from a user hook fails the hook", {
