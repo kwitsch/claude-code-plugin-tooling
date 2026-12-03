@@ -496,7 +496,9 @@ test("a mods API call that would re-enter a running hook is refused", {
     },
   }],
 }, async ($) => {
-  expect(await text($.command.run({ command: "loop" }))).toBe("throw: command.run: re-entry");
+  expect(await text($.command.run({ command: "loop" }))).toBe(
+    "throw: looper: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)",
+  );
 });
 
 const isWritten = (v: unknown): v is { isSet: boolean; version: number } =>

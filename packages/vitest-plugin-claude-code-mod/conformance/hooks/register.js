@@ -66,6 +66,12 @@ export function register(on, _options) {
     throw new Error("conformance broke");
   }).catch((_, _e, next) => ({ text: `${next.error.kind} ${next.called}` }));
 
+  on("command.run", { command: "self" }, async ($) => {
+    const nested = await $.command.run({ command: "self" });
+
+    return { text: `nested:${nested.text}` };
+  });
+
   on("command.run", { command: "store" }, async ($) => {
     try {
       return { text: String(await $.store.get("k")) };

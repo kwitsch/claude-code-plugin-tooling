@@ -78,3 +78,28 @@ test("a .catch handler's result replaces the failing hook's result after it call
 
   expect(await text($.command.run({ command: "catch-after-next" }))).toBe("throw true");
 });
+
+test("a hook's call of its own event reaches the test's stub", async ($, on) => {
+  on("command.run", { command: "self" }, () => ({ text: "stub" }));
+
+  expect(await text($.command.run({ command: "self" }))).toBe("stub");
+});
+
+test("a mods API call that would re-enter a running hook is refused", {
+  plugins: [{
+    name: "looper",
+    register(on) {
+      on("command.run", { command: "loop" }, async ($) => ({ text: String(await $.ui.close({ id: "loop" })) }));
+
+      on("ui.close", { id: "loop" }, async ($) => ({ value: await $.command.run({ command: "loop" }) })).catch((
+        _,
+        _e,
+        next,
+      ) => ({ value: `${next.error?.kind}: ${next.error?.message}` }));
+    },
+  }],
+}, async ($) => {
+  expect(await text($.command.run({ command: "loop" }))).toBe(
+    "throw: looper: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)",
+  );
+});

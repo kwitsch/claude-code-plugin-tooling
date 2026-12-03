@@ -53,6 +53,14 @@ describe("README engine-behaviour deviations", () => {
       "The test's stubs sit beneath `core`: `next.to(e, \"core\")` skips them, while a plain `next` still reaches them.",
     );
   });
+
+  it("states the verified command.run re-entry refusal and its self-call", async () => {
+    const text = await readme();
+
+    expect(text).toContain("as in Claude Code 2.1.335");
+
+    expect(text).toContain("a hook's call of its own `command.run` is refused too");
+  });
 });
 
 describe("README client acts", () => {

@@ -139,7 +139,8 @@ export abstract class EngineCore {
         return false;
       }
 
-      return h.plugin !== caller.plugin || (caller.hook !== undefined && caller.hook !== h && caller.active());
+      return h.plugin !== caller.plugin
+        || (caller.hook !== undefined && caller.active() && (caller.hook !== h || event === "command.run"));
     });
 
     return [...plugins, ...this.stubs.filter((h) => selects(h.event, event) && fits(h.matcher, e))];
@@ -196,8 +197,16 @@ export abstract class EngineCore {
     const hooks = this.chain(event, input, ctx.caller);
     const caller = ctx.caller;
 
-    if (caller?.active() && hooks.some((h) => caller.path.includes(h))) {
-      return Promise.reject(new Error(`${event}: re-entry`));
+    const reentered = caller?.active() ? hooks.find((h) => caller.path.includes(h)) : undefined;
+
+    if (reentered) {
+      return Promise.reject(
+        new Error(
+          event === "command.run"
+            ? `${reentered.plugin}: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)`
+            : `${event}: re-entry`,
+        ),
+      );
     }
 
     const signal = ctx.signal ?? new AbortController().signal;
