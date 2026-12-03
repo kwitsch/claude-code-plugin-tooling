@@ -1,8 +1,8 @@
-import { parseSync, visitorKeys } from "oxc-parser";
+import { parseSync } from "oxc-parser";
 import { isNeverBundled } from "./bundle-entries.js";
 import type { Issue } from "./issue.js";
-import type { JsonRecord } from "./json-guards.js";
-import { isRecord } from "./json-guards.js";
+import type { AstNode } from "./mod-check/ast.js";
+import { childrenOf, isNode, isRelativeSpecifier, listOf, staticSpecifier } from "./mod-check/ast.js";
 
 /** A rule of `checkMod`; every issue names the rule that produced it. */
 export type ModRule =
@@ -32,8 +32,6 @@ export interface ModIssue extends Issue {
 export interface ModCheckResult {
   readonly issues: ReadonlyArray<ModIssue>;
 }
-
-type AstNode = JsonRecord & { readonly type: string; readonly start: number };
 
 const ALLOWED = "a mod may import only relative paths, \"claude-code\" and its subpaths";
 const ALLOWED_BUNDLED =
@@ -125,26 +123,12 @@ const AMBIENT: ReadonlySet<string> = new Set([
   "TSEnumDeclaration",
 ]);
 
-/** A relative import specifier: starts with "./" or "../". */
-export const isRelativeSpecifier: (id: string) => boolean = (id) => id.startsWith("./") || id.startsWith("../");
-
-const isNode = (value: unknown): value is AstNode =>
-  isRecord(value) && typeof value["type"] === "string" && typeof value["start"] === "number";
-
 const isSkipped = (node: AstNode): boolean =>
   (node.type.startsWith("TS") && !RUNTIME_TS.has(node.type))
   || (node.type === "ExportNamedDeclaration" && (isNode(node["source"]) || node["exportKind"] === "type"))
   || (AMBIENT.has(node.type) && node["declare"] === true)
   || node.type === "ImportDeclaration"
   || (node.type === "TSImportEqualsDeclaration" && node["importKind"] === "type");
-
-const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
-  (visitorKeys[node.type] ?? []).flatMap((key) => {
-    const value = node[key];
-    const list: ReadonlyArray<unknown> = Array.isArray(value) ? value : [value];
-
-    return list.flatMap((child): ReadonlyArray<readonly [string, AstNode]> => (isNode(child) ? [[key, child]] : []));
-  });
 
 const isReference = (parent: AstNode, key: string): boolean =>
   parent["computed"] === true || !(NON_REFERENCE.get(parent.type)?.includes(key) ?? false);
@@ -208,8 +192,6 @@ const BLOCK_SCOPES: ReadonlySet<string> = new Set([
   "ClassExpression",
 ]);
 
-const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
-
 const newScope = (parent: Scope | undefined, isFunction: boolean): Scope => ({
   parent,
   isFunction,
@@ -265,24 +247,6 @@ const TRANSPARENT: ReadonlySet<string> = new Set([
   "TSNonNullExpression",
   "TSTypeAssertion",
 ]);
-
-const staticSpecifier = (source: AstNode): string | undefined => {
-  if (source.type === "Literal") {
-    const value = source["value"];
-
-    return typeof value === "string" ? value : undefined;
-  }
-
-  const quasis = source["quasis"];
-  const first: unknown = Array.isArray(quasis) ? quasis[0] : undefined;
-  const cooked = isRecord(first) && isRecord(first["value"]) ? first["value"]["cooked"] : undefined;
-  const expressions = source["expressions"];
-
-  return source.type === "TemplateLiteral" && Array.isArray(expressions) && expressions.length === 0
-      && typeof cooked === "string"
-    ? cooked
-    : undefined;
-};
 
 const watchedKey = (computed: boolean, property: unknown): string | undefined => {
   if (!isNode(property)) {
