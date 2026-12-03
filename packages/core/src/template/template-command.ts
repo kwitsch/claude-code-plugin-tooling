@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import type { BuildEntry } from "../build-entry.js";
-import type { Issue, IssueCode } from "../issue.js";
+import { invalid } from "../issue-helpers.js";
+import type { Issue } from "../issue.js";
 import type { JsonRecord } from "../json-guards.js";
 import { isStringArray } from "../json-guards.js";
 import { isAbsolute, nameOf } from "../source-path.js";
@@ -8,18 +9,6 @@ import type { IssuePath } from "../validate-manifest.js";
 import { label, show } from "../validate-manifest.js";
 
 const TYPESCRIPT_COMMAND = /^\S+\.m?ts(\s|$)/;
-
-export const invalid: (path: IssuePath, value: unknown, reason: string, code?: IssueCode) => Issue = (
-  path,
-  value,
-  reason,
-  code = "template-invalid",
-) => ({
-  severity: "error",
-  code,
-  message: `${label(path)} ${show(value)}: ${reason}`,
-  path,
-});
 
 export interface TemplateIssues {
   readonly issues: ReadonlyArray<Issue>;
@@ -32,8 +21,6 @@ export const notAnObject: (template: unknown) => TemplateIssues = (template) => 
     message: `template ${show(template)}: must be an object`,
   }],
 });
-
-export const OUTPUT_DIRS = { hooks: "hooks", mcp: "mcp", bin: "bin", skills: "skills" } as const;
 
 export type OutputDir = "hooks" | "mcp";
 
