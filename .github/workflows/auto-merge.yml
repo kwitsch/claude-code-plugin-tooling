@@ -21,7 +21,8 @@ jobs:
           steps.metadata.outputs.update-type != 'version-update:semver-major' &&
           !contains(steps.metadata.outputs.dependency-names, 'tsdown') &&
           !contains(format(', {0},', steps.metadata.outputs.dependency-names), ', vite,') &&
-          !contains(format(', {0},', steps.metadata.outputs.dependency-names), ', vitest,')
+          !contains(format(', {0},', steps.metadata.outputs.dependency-names), ', vitest,') &&
+          !contains(format(', {0},', steps.metadata.outputs.dependency-names), ', @vitest/coverage-v8,')
         name: "Enable auto-merge"
         run: gh pr merge --auto --squash "$PR_URL"
         env:
