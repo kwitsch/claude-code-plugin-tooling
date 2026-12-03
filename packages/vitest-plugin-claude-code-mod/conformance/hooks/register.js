@@ -212,4 +212,10 @@ export function register(on, _options) {
 
     return Box({ children: [Text({ children: ["discard"] })] });
   });
+
+  on("ui.render", { component: "Pane", requestId: "conformance-redraw" }, ($, e) => {
+    const { Box, Text } = $.ui.resolve(e);
+
+    return Box({ children: [Text({ children: ["title=" + JSON.stringify(e.props?.title)] })] });
+  });
 }

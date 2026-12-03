@@ -1,4 +1,5 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
+import { runAct } from "./acts.js";
 import type { Caller, Mounted, Site, TestApi } from "./api-types.js";
 import { EngineCore } from "./engine-core.js";
 import type { Hook, HookApi, UiElement } from "./hooks.js";
@@ -201,11 +202,13 @@ export class Engine extends EngineCore {
 
       this.activity++;
 
-      const tree = await this.dispatch("ui.render", e, { origin: ENGINE });
+      const tree = await this.dispatch("ui.render", site.e, { origin: ENGINE });
 
       if (hasEscape(tree)) {
         throw new Error(
-          `${typeof e.plugin === "string" ? e.plugin : this.cfg.plugin}'s ui.render hook drew an escape sequence`,
+          `${
+            typeof site.e.plugin === "string" ? site.e.plugin : this.cfg.plugin
+          }'s ui.render hook drew an escape sequence`,
         );
       }
 
@@ -290,6 +293,17 @@ export class Engine extends EngineCore {
         return nodes(site.tree).some((n) =>
           n.type === "engine" && "ref" in n && typeof n.ref === "number" && this.engineRefs.has(n.ref)
         );
+      },
+      redraw: async (props) => {
+        runAct("redraw", props, live);
+
+        if (props !== undefined) {
+          site.e = { ...site.e, props };
+        }
+
+        site.redraw();
+
+        await site.drawing;
       },
       unmount: async () => {
         live();

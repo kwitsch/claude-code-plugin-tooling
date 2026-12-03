@@ -258,3 +258,60 @@ test("after unmount keepsBeneath and a second unmount reject", async ($) => {
 
   expect(await failure(ui.unmount())).toMatch(/was unmounted/);
 });
+
+interface Loose {
+  redraw(props?: unknown): Promise<void>;
+}
+
+const shown = async (ui: { find(q: { type: string }): Promise<{ text: string } | undefined> }) =>
+  (await ui.find({ type: "Text" }))?.text;
+
+test("redraw replaces the mounted props, keeps them for a later redraw and resolves undefined", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-redraw", props: { title: "A" } });
+
+  expect(await shown(ui)).toBe("title=\"A\"");
+
+  expect(await ui.redraw()).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=\"A\"");
+
+  expect(await ui.redraw({ title: "B" })).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=\"B\"");
+
+  expect(await ui.redraw()).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=\"B\"");
+
+  expect(await ui.redraw({})).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=undefined");
+
+  expect(await ui.redraw({ title: null })).toBeUndefined();
+
+  expect(await shown(ui)).toBe("title=null");
+});
+
+test("redraw rejects a value that is not a record and leaves the drawing unchanged", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-redraw", props: { title: "A" } });
+
+  const loose: Loose = ui;
+
+  expect(await failure(loose.redraw("x"))).toMatch(/props: expected record/);
+
+  expect(await failure(loose.redraw(null))).toMatch(/props: expected record/);
+
+  expect(await shown(ui)).toBe("title=\"A\"");
+});
+
+test("after unmount redraw validates first, then rejects as unmounted", async ($) => {
+  const ui = await $.ui.mount({ ...PANE, requestId: "conformance-redraw", props: { title: "A" } });
+
+  const loose: Loose = ui;
+
+  await ui.unmount();
+
+  expect(await failure(loose.redraw("x"))).toMatch(/props: expected record/);
+
+  expect(await failure(ui.redraw())).toMatch(/was unmounted/);
+});

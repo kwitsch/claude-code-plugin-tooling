@@ -1,9 +1,10 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
-import type { Plugin } from "./api-types.js";
+import type { Body, Mounted, Plugin } from "./api-types.js";
 import type { On } from "./hooks.js";
 import { tier } from "./index.js";
 import { createKit } from "./kit.js";
+import { isData } from "./payload.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
 const { test } = createKit({ modules: [probe], plugin: "probe", options: { a: 1, b: 1 } });
@@ -940,8 +941,216 @@ test("the mounted handle has these members", { plugins: [NEXTER] }, async ($) =>
     "input",
     "keepsBeneath",
     "press",
+    "redraw",
     "select",
     "surface",
     "unmount",
   ]);
+});
+
+interface Loose {
+  redraw(props?: unknown): Promise<void>;
+}
+
+interface Drawn {
+  first?: Array<string>;
+  redrawn?: unknown;
+  texts?: Array<string>;
+  beneath?: boolean | string;
+}
+
+const failure = async (p: Promise<unknown>): Promise<string> => {
+  try {
+    await p;
+
+    return "resolved";
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+};
+
+const BOOM_MOUNT = { plugin: "boomer", surface: "terminal", component: "Pane", requestId: "boom" };
+
+const BOOMER: Plugin = {
+  name: "boomer",
+  register(on) {
+    on("ui.render", { component: "Pane", requestId: "boom" }, ($, e) => {
+      if (isData(e.props) && e.props.boom) {
+        throw new Error("render boom");
+      }
+
+      const { Text } = $.ui.resolve(e);
+
+      return Text({ children: ["drawn"] });
+    });
+  },
+};
+
+const skipped = (plugin: string): RegExp =>
+  new RegExp(
+    `the engine reported:\\n(?: {2}.*\\n)* {2}${plugin}'s ui\\.render hook was skipped: ${plugin}: Error: render boom`,
+  );
+
+const reportOf = async (plugins: ReadonlyArray<Plugin>, body: Body): Promise<string> => {
+  let run: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (run = fn) });
+
+  capture("x", { plugins }, body);
+
+  if (!run) {
+    throw new Error("runner not called");
+  }
+
+  return failure(run());
+};
+
+const textsOf = async (ui: Mounted): Promise<Array<string>> => (await ui.findAll({ type: "Text" })).map((t) => t.text);
+
+test("redraw rejects a value that is not a record, then an unmounted drawing, in the binary's order", {
+  plugins: [BOOMER],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+  const loose: Loose = ui;
+
+  for (const bad of ["x", null, [1]]) {
+    await expect(loose.redraw(bad)).rejects.toThrow(new Error("a mounted drawing: props: expected record"));
+  }
+
+  expect(await textsOf(ui)).toEqual(["drawn"]);
+
+  await ui.unmount();
+
+  await expect(loose.redraw("x")).rejects.toThrow(new Error("a mounted drawing: props: expected record"));
+
+  await expect(ui.redraw()).rejects.toThrow(new Error("this drawing was unmounted"));
+});
+
+vitest("a failing ui.render redraw is skipped: the drawing is the engine node and redraw resolves", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([BOOMER], async ($) => {
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, props: {} });
+
+    seen.first = await textsOf(ui);
+
+    seen.redrawn = await ui.redraw({ boom: true });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(skipped("boomer"));
+
+  expect(seen).toStrictEqual({ first: ["drawn"], redrawn: undefined, texts: [], beneath: true });
+});
+
+vitest("a skipped ui.render hook falls through to a test-side stub beneath it", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([BOOMER], async ($, on) => {
+    on("ui.render", { component: "Pane", requestId: "boom" }, (h, e) => {
+      const { Text } = h.ui.resolve(e);
+
+      return Text({ children: ["stub text"] });
+    });
+
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, props: { boom: true } });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await failure(ui.keepsBeneath());
+  });
+
+  expect(result).toMatch(skipped("boomer"));
+
+  expect(seen).toStrictEqual({
+    texts: ["stub text"],
+    beneath: "keepsBeneath: this test has its own ui.render hook at this site, so look for what it drew with find",
+  });
+});
+
+vitest("a throwing first hook of one plugin skips its second hook and leaves the engine node", async () => {
+  const ran: Array<string> = [];
+
+  const twin: Plugin = {
+    name: "twin",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "boom" }, () => {
+        ran.push("first");
+
+        throw new Error("render boom");
+      });
+
+      on("ui.render", { component: "Pane", requestId: "boom" }, ($, e) => {
+        ran.push("second");
+
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["second"] });
+      });
+    },
+  };
+
+  const seen: Drawn = {};
+
+  const result = await reportOf([twin], async ($) => {
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, plugin: "twin" });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(skipped("twin"));
+
+  expect(seen).toStrictEqual({ texts: [], beneath: true });
+
+  expect(ran).toEqual(["first"]);
+});
+
+const NEVER_RAN: Array<string> = [];
+
+test("a drawing first hook of one plugin never reaches its throwing second hook", {
+  plugins: [{
+    name: "twin",
+    register(on) {
+      on("ui.render", { component: "Pane", requestId: "boom" }, ($, e) => {
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: ["first"] });
+      });
+
+      on("ui.render", { component: "Pane", requestId: "boom" }, () => {
+        NEVER_RAN.push("second");
+
+        throw new Error("render boom");
+      });
+    },
+  }],
+}, async ($) => {
+  const ui = await $.ui.mount({ ...BOOM_MOUNT, plugin: "twin" });
+
+  expect(await textsOf(ui)).toEqual(["first"]);
+
+  expect(await ui.keepsBeneath()).toBe(false);
+
+  expect(NEVER_RAN).toEqual([]);
+});
+
+vitest("a ui.render hook that throws on the first draw does not reject the mount", async () => {
+  const seen: Drawn = {};
+
+  const result = await reportOf([BOOMER], async ($) => {
+    const ui = await $.ui.mount({ ...BOOM_MOUNT, props: { boom: true } });
+
+    seen.texts = await textsOf(ui);
+
+    seen.beneath = await ui.keepsBeneath();
+  });
+
+  expect(result).toMatch(skipped("boomer"));
+
+  expect(seen).toStrictEqual({ texts: [], beneath: true });
 });

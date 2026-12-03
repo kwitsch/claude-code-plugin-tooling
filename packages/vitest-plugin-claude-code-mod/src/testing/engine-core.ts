@@ -203,6 +203,7 @@ export abstract class EngineCore {
     const signal = ctx.signal ?? new AbortController().signal;
     const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
     const path = caller?.path ?? [];
+    const failed = new Set<string>();
 
     const skip = (i: number, tier: TargetTier) => {
       const from = hooks[i].tier;
@@ -297,6 +298,11 @@ export abstract class EngineCore {
           }
 
           const h = hooks[i];
+
+          if (event === "ui.render" && failed.has(h.plugin)) {
+            return await step(i + 1, e, sig);
+          }
+
           const called = { value: false };
           let pending: unknown;
           let settled = false;
@@ -399,7 +405,13 @@ export abstract class EngineCore {
               }
             }
 
-            this.report(h, error);
+            if (event === "ui.render") {
+              this.report(h, new Skipped(`${h.plugin}: ${String(error)}`));
+
+              failed.add(h.plugin);
+            } else {
+              this.report(h, error);
+            }
 
             if (pending) {
               return pending;

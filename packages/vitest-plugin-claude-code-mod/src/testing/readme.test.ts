@@ -18,3 +18,19 @@ describe("README mounted handle", () => {
     expect(text).not.toContain("no implementation for ui.render");
   });
 });
+
+describe("README redraw and skipped ui.render hooks", () => {
+  it("documents redraw, the skipped hook and the narrowed handle list", async () => {
+    const text = await readme();
+
+    expect(text).toContain("`keepsBeneath()`, `redraw()`");
+
+    expect(text).toContain("a mounted drawing: props: expected record");
+
+    expect(text).toContain("A failing `ui.render` hook is skipped");
+
+    expect(text).toContain("the handle's `redraw` is scoped to its own site");
+
+    expect(text).not.toContain("Not implemented: `redraw()`");
+  });
+});

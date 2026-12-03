@@ -69,6 +69,8 @@ export interface Mounted {
   select(t: { key: string; value: unknown }): Promise<unknown>;
   /** Whether the drawing holds the engine node `next(e)` returned at the bottom of the `ui.render` chain; rejects when the test has its own `ui.render` hook at the site. */
   keepsBeneath(): Promise<boolean>;
+  /** Draws this site again; given props replace the mounted props and persist; resolves `undefined`. */
+  redraw(props?: Record<string, unknown>): Promise<void>;
   /** Unmounts the site after its last draw. */
   unmount(): Promise<void>;
 }
