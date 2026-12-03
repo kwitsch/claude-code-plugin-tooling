@@ -42,3 +42,36 @@ test("next.to from a prepend hook skips the user tier", {
 
   expect(await $.tool.call({ tool: "Skip" })).toEqual({ result: "append" });
 });
+
+test("next.to from a prepend hook to core skips the test's own stubs and the user tier", {
+  plugins: [{
+    name: "guard",
+    tier: "prepend",
+    register(on) {
+      on("tool.call", { tool: "Core" }, (_$, e, next) => next.to(e, "core"));
+    },
+  }, {
+    name: "user-mod",
+    register(on) {
+      on("tool.call", () => ({ result: "user" }));
+    },
+  }],
+}, async ($, on) => {
+  on("tool.call", () => ({ result: "core" }));
+
+  await expect($.tool.call({ tool: "Core" })).rejects.toThrow("no implementation for tool.call");
+});
+
+test("a plain next from a prepend hook still reaches the test's own stubs", {
+  plugins: [{
+    name: "guard",
+    tier: "prepend",
+    register(on) {
+      on("tool.call", { tool: "Core" }, (_$, e, next) => next(e));
+    },
+  }],
+}, async ($, on) => {
+  on("tool.call", () => ({ result: "core" }));
+
+  expect(await $.tool.call({ tool: "Core" })).toEqual({ result: "core" });
+});

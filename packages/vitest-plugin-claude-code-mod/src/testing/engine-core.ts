@@ -13,6 +13,8 @@ class Skipped extends Error {}
 
 const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny !== undefined);
 
+const MAX_TIMER = 2 ** 31 - 1;
+
 let loads = 0;
 
 export abstract class EngineCore {
@@ -24,29 +26,49 @@ export abstract class EngineCore {
   reported: Array<string> = [];
   fatal: Array<unknown> = [];
   mounts: Set<Site> = new Set();
+  readers: Map<string, Set<Site>> = new Map();
+  forget(site: Site): void {
+    for (const set of this.readers.values()) {
+      set.delete(site);
+    }
+  }
+
   engineRefs: Set<number> = new Set();
   activity = 0;
   seq = 0;
   state: Map<string, { value: unknown; version: number }> = new Map();
 
-  abstract api(hook: Hook, path: ReadonlyArray<Hook>, meter: () => Meter): { $: HookApi; end: () => boolean };
+  abstract api(
+    hook: Hook,
+    path: ReadonlyArray<Hook>,
+    meter: () => Meter,
+    site?: Site,
+  ): { $: HookApi; end: () => boolean };
 
   constructor(cfg: EngineConfig) {
     this.cfg = cfg;
   }
 
-  stubOn: (event: string, a: HookFn | Data, b?: HookFn) => { catch: (handler: HookFn) => void } = (event, a, b) => {
+  stubOn: (event: string, a: HookFn | Data, b?: HookFn) => { catch: (handler: HookFn) => void } = (event, a, b) =>
+    this.addStub(event, a, b, false);
+
+  addStub(
+    event: string,
+    a: HookFn | Data,
+    b: HookFn | undefined,
+    unmetered: boolean,
+  ): { catch: (handler: HookFn) => void } {
     if (this.started) {
       throw new Error(`on("${event}") after the test first called $`);
     }
 
     const { fn, matcher } = parseOn(event, a, b);
-    const hook: Hook = { plugin: "test", tier: "core", idx: Infinity, event, matcher, fn };
+    const hook: Hook = { plugin: "test", tier: "core", idx: Infinity, event, matcher, fn, unmetered };
 
     this.stubs.push(hook);
 
     return { catch: (handler: HookFn) => void (hook.catcher = handler) };
-  };
+  }
 
   load(): Promise<void> {
     this.started = true;
@@ -139,13 +161,14 @@ export abstract class EngineCore {
         return false;
       }
 
-      return h.plugin !== caller.plugin || (caller.hook !== undefined && caller.hook !== h && caller.active());
+      return h.plugin !== caller.plugin
+        || (caller.hook !== undefined && caller.active() && (caller.hook !== h || event === "command.run"));
     });
 
     return [...plugins, ...this.stubs.filter((h) => selects(h.event, event) && fits(h.matcher, e))];
   }
 
-  bottom(event: string, e: Data): unknown {
+  bottom(event: string, e: Data, site?: Site): unknown {
     if (event === "ui.invalidate") {
       for (const m of this.mounts) {
         if (e.event === "ui.render") {
@@ -165,6 +188,14 @@ export abstract class EngineCore {
       const now = this.state.get(key) ?? { value: undefined, version: 0 };
 
       if (event === "state.get") {
+        if (site) {
+          const set = this.readers.get(key) ?? new Set<Site>();
+
+          set.add(site);
+
+          this.readers.set(key, set);
+        }
+
         return { value: { ...now } };
       }
 
@@ -174,7 +205,7 @@ export abstract class EngineCore {
 
       this.state.set(key, { value: e.value, version: now.version + 1 });
 
-      for (const m of this.mounts) {
+      for (const m of this.readers.get(key) ?? []) {
         m.redraw();
       }
 
@@ -196,12 +227,23 @@ export abstract class EngineCore {
     const hooks = this.chain(event, input, ctx.caller);
     const caller = ctx.caller;
 
-    if (caller?.active() && hooks.some((h) => caller.path.includes(h))) {
-      return Promise.reject(new Error(`${event}: re-entry`));
+    const reentered = caller?.active()
+      && (event === "command.run"
+        ? caller.path.some((h) => selects(h.event, "command.run"))
+        : hooks.some((h) => caller.path.includes(h)));
+
+    if (reentered) {
+      return Promise.reject(
+        new Error(
+          event === "command.run"
+            ? `${caller?.plugin}: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)`
+            : `${event}: re-entry`,
+        ),
+      );
     }
 
     const signal = ctx.signal ?? new AbortController().signal;
-    const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e));
+    const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e, ctx.caller?.site));
     const path = caller?.path ?? [];
     const failed = new Set<string>();
     let by: string | undefined;
@@ -213,7 +255,9 @@ export abstract class EngineCore {
         throw new Error(`next.to: a ${from} hook cannot skip to ${tier}`);
       }
 
-      const j = hooks.findIndex((h, k) => k > i && RANKS.indexOf(h.tier) >= RANKS.indexOf(tier));
+      const j = hooks.findIndex((h, k) =>
+        k > i && RANKS.indexOf(h.tier) >= RANKS.indexOf(tier) && !(tier === "core" && h.plugin === "test")
+      );
 
       return j < 0 ? hooks.length : j;
     };
@@ -232,9 +276,9 @@ export abstract class EngineCore {
 
       const h = hooks[i];
       const called = { value: false };
-      const unmetered = new Meter(0);
+      const shown = new Meter(BUDGET);
 
-      const nextOf = (extra: Pick<Next, "error" | "called"> = {}) =>
+      const nextOf = (extra: Pick<Next, "error" | "called"> = {}, meter = shown) =>
         withBudget(
           Object.assign((e2: Data) => (called.value = true, step(i + 1, e2)), {
             origin: ctx.origin,
@@ -248,10 +292,10 @@ export abstract class EngineCore {
               return step(j, e2);
             },
           }, extra),
-          unmetered,
+          meter,
         ) as Next;
 
-      const { $, end } = this.api(h, [...path, h], () => unmetered);
+      const { $, end } = this.api(h, [...path, h], () => shown, ctx.site ?? ctx.caller?.site);
 
       try {
         return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
@@ -261,7 +305,7 @@ export abstract class EngineCore {
             const r = yield* h.catcher(
               $,
               frozen(e),
-              nextOf({ error: hookError(error, CATCH_BUDGET), called: called.value }),
+              nextOf({ error: hookError(error, CATCH_BUDGET), called: called.value }, new Meter(CATCH_BUDGET)),
             ) as AsyncGenerator<unknown, unknown>;
 
             if (isAssertion(error)) {
@@ -319,8 +363,7 @@ export abstract class EngineCore {
             return { m, mine, signal, below: AbortSignal.any([signal, own.signal]), out: false };
           };
 
-          const stub = h.plugin === "test";
-          const meter = { now: new Meter(stub ? 0 : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
+          const meter = { now: new Meter(h.unmetered ? MAX_TIMER : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
 
           const track = (m: Meter, p: unknown) => {
             const held = m.held(Promise.resolve(p));
@@ -368,7 +411,7 @@ export abstract class EngineCore {
             return r;
           };
 
-          const { $, end } = this.api(h, [...path, h], () => meter.now);
+          const { $, end } = this.api(h, [...path, h], () => meter.now, ctx.site ?? ctx.caller?.site);
 
           try {
             const ph = phase(meter.now);
@@ -386,7 +429,7 @@ export abstract class EngineCore {
             const catcher = h.catcher;
 
             if (catcher) {
-              meter.now = new Meter(stub ? 0 : CATCH_BUDGET);
+              meter.now = new Meter(CATCH_BUDGET);
 
               const ph = phase(meter.now);
 

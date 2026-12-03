@@ -10,6 +10,16 @@ const failure = async (p: Promise<unknown>) => {
   }
 };
 
+const text = async (p: Promise<unknown>) => {
+  const answer = await p;
+
+  if (typeof answer !== "object" || answer === null || !("text" in answer) || typeof answer.text !== "string") {
+    throw new TypeError("the answer has no text");
+  }
+
+  return answer.text;
+};
+
 const PANE = {
   plugin: "vitest-plugin-claude-code-mod",
   component: "Pane",
@@ -406,4 +416,32 @@ test("after unmount an act with valid arguments rejects, and an invalid one stil
   }
 
   expect(await failure(loose.key())).toMatch(/event\.key: expected string/);
+});
+
+test("a $.state write redraws mounted sites by reader scope", async ($) => {
+  const reads = await $.ui.mount({ ...PANE, requestId: "conformance-state-reads" });
+
+  const plain = await $.ui.mount({ ...PANE, requestId: "conformance-state-plain" });
+
+  await reads.drawn();
+
+  await plain.drawn();
+
+  const before: unknown = JSON.parse(await text($.command.run({ command: "renders" })));
+
+  await $.command.run({ command: "state-bump" });
+
+  await reads.drawn();
+
+  await plain.drawn();
+
+  const after: unknown = JSON.parse(await text($.command.run({ command: "renders" })));
+
+  expect(before).toEqual({ reads: 1, plain: 1 });
+
+  expect(after).toEqual({ reads: 2, plain: 1 });
+
+  await reads.unmount();
+
+  await plain.unmount();
 });

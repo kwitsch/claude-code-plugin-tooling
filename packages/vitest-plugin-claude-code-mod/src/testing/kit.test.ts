@@ -3,7 +3,7 @@ import { expect, test as vitest, vi } from "vitest";
 import type { Body, Mounted, Plugin } from "./api-types.js";
 import type { On } from "./hooks.js";
 import { tier } from "./index.js";
-import { createKit } from "./kit.js";
+import { createKit, mock } from "./kit.js";
 import { isData } from "./payload.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
@@ -327,7 +327,7 @@ vitest("tier() rejects an unknown tier", () => {
   expect(() => tier("bogus")).toThrow("tier: unknown tier \"bogus\"");
 });
 
-test("next.to from a prepend hook skips every hook between it and the tier it names", {
+test("next.to(e, \"core\") from a prepend hook skips the user hooks and reaches no stub", {
   plugins: [{
     name: "guard",
     tier: "prepend",
@@ -343,7 +343,7 @@ test("next.to from a prepend hook skips every hook between it and the tier it na
 }, async ($, on) => {
   on("tool.call", () => ({ result: "core" }));
 
-  expect(await $.tool.call({ tool: "Bash" })).toEqual({ result: "core" });
+  await expect($.tool.call({ tool: "Bash" })).rejects.toThrow("no implementation for tool.call");
 });
 
 test("next.to from a user hook fails the hook", {
@@ -413,11 +413,29 @@ test("next.budget holds the hook's whole budget and what is left of it", {
   expect(budget.remainingMs).toBeLessThanOrEqual(50);
 });
 
-test("a stub's next.budget meters nothing", async ($, on) => {
-  on("prompt.edit", (_$, _e, next) => ({ text: `${next.budget.ms} ${next.budget.remainingMs}` }));
+vitest("a stub past its 50 ms prompt.edit budget is skipped and listed under the engine reported", async () => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_n, _o, fn) => (body = fn) });
 
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "0 Infinity" });
+  capture("x", async ($, on) => {
+    on("prompt.edit", () => new Promise(() => {}));
+
+    await $.prompt.edit({ text: "x" }).catch(() => undefined);
+
+    expect(1).toBe(2);
+  });
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  await expect(body()).rejects.toThrow(/in the test's prompt\.edit hook: exceeded its 50 ms budget/);
 });
+
+const nap = () =>
+  new Promise((r) => {
+    setTimeout(r, 30);
+  });
 
 test("a hook's budget stands still while its next is in flight", {
   plugins: [{
@@ -427,11 +445,33 @@ test("a hook's budget stands still while its next is in flight", {
     },
   }],
 }, async ($, on) => {
-  on("prompt.edit", () => new Promise((r) => {
-    setTimeout(() => r({ text: "slow" }), 120);
-  }));
+  on("prompt.edit", async (_$, e, next) => {
+    await nap();
+
+    return next(e);
+  });
+
+  on("prompt.edit", async () => {
+    await nap();
+
+    return { text: "slow" };
+  });
 
   expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "slow" });
+});
+
+test("a streaming hook's next.budget reports the budget without counting down", async ($, on) => {
+  on("turn.step", async function*(_$, _e, next) {
+    yield next.budget.ms;
+  });
+
+  const seen: Array<unknown> = [];
+
+  for await (const x of $.turn.step({})) {
+    seen.push(x);
+  }
+
+  expect(seen).toEqual([10_000]);
 });
 
 test("a .catch handler past its 1 s budget is skipped with its hook", {
@@ -482,21 +522,39 @@ test("a hook past its 10 s budget is skipped and the chain goes on beneath it", 
   }
 });
 
-test("a mods API call that would re-enter a running hook is refused", {
-  plugins: [{
-    name: "looper",
-    register(on) {
-      on("command.run", { command: "loop" }, async ($) => ({ text: String(await $.ui.close({ id: "loop" })) }));
+let fired = false;
 
-      on("ui.close", { id: "loop" }, async ($) => ({ value: await $.command.run({ command: "loop" }) })).catch((
-        _,
-        _e,
-        next,
-      ) => ({ value: `${next.error?.kind}: ${next.error?.message}` }));
+test("a mock.clock timer outlives the hook budget in real time", {
+  plugins: [{
+    name: "later",
+    register(on) {
+      on("command.run", { command: "later" }, ($) => {
+        $.clock.after(60_000, () => void (fired = true));
+
+        return { text: "set" };
+      });
     },
   }],
-}, async ($) => {
-  expect(await text($.command.run({ command: "loop" }))).toBe("throw: command.run: re-entry");
+}, async ($, on) => {
+  const clock = mock.clock(on);
+
+  await $.command.run({ command: "origin" });
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  try {
+    await $.command.run({ command: "later" });
+
+    await clock.advance(0);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await clock.advance(60_000);
+
+    expect(fired).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 const isWritten = (v: unknown): v is { isSet: boolean; version: number } =>
@@ -1394,4 +1452,20 @@ test("a redraw queued before unmount still draws", {
   await pending;
 
   expect(JSON.stringify(await ui.drawn())).toContain("x");
+});
+
+test("a command.run hook registered with a wildcard pattern cannot re-enter command.run", {
+  plugins: [{
+    name: "wild",
+    register(on) {
+      on("command.*", { command: "w" }, async ($) => ({
+        text: await $.command.run({ command: "w" }).then(
+          () => "ran",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
+      }));
+    },
+  }],
+}, async ($) => {
+  expect(await text($.command.run({ command: "w" }))).toContain("called from a command.run hook");
 });

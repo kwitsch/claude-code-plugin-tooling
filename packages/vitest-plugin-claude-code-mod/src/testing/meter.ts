@@ -26,7 +26,7 @@ export class Meter {
 
   constructor(ms: number) {
     this.ms = ms;
-    this.left = ms === 0 ? Infinity : ms;
+    this.left = ms;
   }
 
   get remainingMs(): number {
@@ -34,10 +34,6 @@ export class Meter {
   }
 
   start(expire: () => void): void {
-    if (this.ms === 0) {
-      return;
-    }
-
     this.expire = expire;
     this.live = true;
 
@@ -87,7 +83,7 @@ export const within = (meter: Meter, expire: () => void, run: () => unknown): Pr
     });
   });
 
-  const over = () => meter.live && meter.ms !== 0 && meter.remainingMs === 0;
+  const over = () => meter.live && meter.remainingMs === 0;
 
   const timeout = (): never => {
     expire();

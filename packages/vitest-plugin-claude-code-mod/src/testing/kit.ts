@@ -46,7 +46,12 @@ export const mock: Mock = {
     on("clock.now", () => ({ value: now }));
 
     for (const ev of ["clock.sleep", "clock.after", "clock.every"]) {
-      on(ev, async (_$, e, next) => (await wait(Number(e.ms), next.signal), { value: undefined }));
+      engine.addStub(
+        ev,
+        async (_$, e, next) => (await wait(Number(e.ms), next.signal), { value: undefined }),
+        undefined,
+        true,
+      );
     }
 
     const advance = async (ms: number) => {

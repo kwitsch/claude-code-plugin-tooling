@@ -66,3 +66,69 @@ test("module variables live as long as the test's module instance", async ($, on
 test("each test loads a fresh module", async ($) => {
   expect(await text($.command.run({ command: "tally" }))).toBe("Claude has made 0 tool calls since this mod loaded");
 });
+
+test("a .catch handler's result replaces the failing hook's result", async ($, on) => {
+  on("command.run", { command: "catch-replace" }, () => ({ text: "beneath" }));
+
+  expect(await text($.command.run({ command: "catch-replace" }))).toBe("caught");
+});
+
+test("a .catch handler's result replaces the failing hook's result after it called next", async ($, on) => {
+  on("command.run", { command: "catch-after-next" }, () => ({ text: "beneath" }));
+
+  expect(await text($.command.run({ command: "catch-after-next" }))).toBe("throw true");
+});
+
+test("a hook's call of its own event reaches the test's stub", async ($, on) => {
+  on("command.run", { command: "self" }, () => ({ text: "stub" }));
+
+  expect(await text($.command.run({ command: "self" }))).toBe("stub");
+});
+
+test("a mods API call that would re-enter a running hook is refused", {
+  plugins: [{
+    name: "looper",
+    register(on) {
+      on("command.run", { command: "loop" }, async ($) => ({ text: String(await $.ui.close({ id: "loop" })) }));
+
+      on("ui.close", { id: "loop" }, async ($) => ({ value: await $.command.run({ command: "loop" }) })).catch((
+        _,
+        _e,
+        next,
+      ) => ({ value: `${next.error?.kind}: ${next.error?.message}` }));
+    },
+  }],
+}, async ($) => {
+  expect(await text($.command.run({ command: "loop" }))).toBe(
+    "throw: looper: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)",
+  );
+});
+
+test("a command.run hook's call of another command is refused whatever lies beneath it", {
+  plugins: [{
+    name: "caller",
+    register(on) {
+      on("command.run", { command: "a" }, async ($) => ({
+        text: await $.command.run({ command: "b" }).then(
+          () => "ran",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
+      }));
+    },
+  }],
+}, async ($, on) => {
+  on("command.run", { command: "b" }, () => ({ text: "stub" }));
+
+  expect(await text($.command.run({ command: "a" }))).toBe(
+    "caller: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)",
+  );
+});
+
+test("a test's own prompt.edit stub reports its budget", async ($, on) => {
+  on("prompt.edit", (_$, _e, next) => ({ text: JSON.stringify(next.budget), cursor: 0 }));
+
+  const budget = JSON.parse(await text($.prompt.edit(edit("x"))));
+
+  expect(budget.ms).toBe(50);
+  expect(budget.remainingMs > 0 && budget.remainingMs <= 50).toBe(true);
+});

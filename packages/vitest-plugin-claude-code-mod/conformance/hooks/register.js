@@ -2,6 +2,8 @@ let calls = 0;
 
 const COUNT = { plugin: "vitest-plugin-claude-code-mod", key: "count" };
 
+const renders = { reads: 0, plain: 0 };
+
 const CONTROLS = "conformance-controls";
 
 const FORWARDS = {
@@ -56,6 +58,22 @@ export function register(on, _options) {
 
   on("command.run", { command: "origin" }, (_$, _e, next) => ({ text: JSON.stringify(next.origin) }));
 
+  on("command.run", { command: "catch-replace" }, () => {
+    throw new Error("conformance broke");
+  }).catch(() => ({ text: "caught" }));
+
+  on("command.run", { command: "catch-after-next" }, async (_$, _e, next) => {
+    await next({ command: "catch-after-next", args: "" });
+
+    throw new Error("conformance broke");
+  }).catch((_, _e, next) => ({ text: `${next.error.kind} ${next.called}` }));
+
+  on("command.run", { command: "self" }, async ($) => {
+    const nested = await $.command.run({ command: "self" });
+
+    return { text: `nested:${nested.text}` };
+  });
+
   on("command.run", { command: "store" }, async ($) => {
     try {
       return { text: String(await $.store.get("k")) };
@@ -89,6 +107,14 @@ export function register(on, _options) {
   });
 
   on("command.run", { command: "peek" }, async ($) => ({ text: String((await $.state.get(COUNT)).value) }));
+
+  on("command.run", { command: "state-bump" }, async ($) => {
+    await $.state.set(COUNT, 100);
+
+    return {};
+  });
+
+  on("command.run", { command: "renders" }, () => ({ text: JSON.stringify(renders) }));
 
   on("command.run", { command: "countdown" }, ($, e) => {
     let left = Number(e.args);
@@ -217,5 +243,23 @@ export function register(on, _options) {
     const { Box, Text } = $.ui.resolve(e);
 
     return Box({ children: [Text({ children: ["title=" + JSON.stringify(e.props?.title)] })] });
+  });
+
+  on("ui.render", { component: "Pane", requestId: "conformance-state-reads" }, async ($, e) => {
+    renders.reads++;
+
+    await $.state.get(COUNT);
+
+    const { Text } = $.ui.resolve(e);
+
+    return Text({ children: ["reads"] });
+  });
+
+  on("ui.render", { component: "Pane", requestId: "conformance-state-plain" }, ($, e) => {
+    renders.plain++;
+
+    const { Text } = $.ui.resolve(e);
+
+    return Text({ children: ["plain"] });
   });
 }
