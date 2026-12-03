@@ -1,5 +1,11 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.13.1
+
+### Patch Changes
+
+- 209f375: The final `claude plugin validate --strict` check no longer fails the build on its warning that claude.ai refuses files in `bin/`, (the project ships those files on purpose); it logs the warning instead.
+
 ## 0.13.0
 
 ### Minor Changes
