@@ -193,7 +193,14 @@ export class Engine extends EngineCore {
     }
 
     const surface = e.surface;
-    const site: Site = { e, tree: undefined, drawing: Promise.resolve(), mounted: true, redraw: () => undefined };
+    const site: Site = {
+      e,
+      tree: undefined,
+      drawing: Promise.resolve(),
+      mounted: true,
+      unmounting: false,
+      redraw: () => undefined,
+    };
 
     const render = async () => {
       if (!site.mounted) {
@@ -254,7 +261,7 @@ export class Engine extends EngineCore {
     ) => this.control(event, { plugin: e.plugin, requestId: e.requestId, key }, type, act, site, extra);
 
     const live = (): void => {
-      if (!site.mounted) {
+      if (!site.mounted || site.unmounting) {
         throw new Error("this drawing was unmounted");
       }
     };
@@ -316,9 +323,11 @@ export class Engine extends EngineCore {
       unmount: async () => {
         live();
 
-        site.mounted = false;
+        site.unmounting = true;
 
         await site.drawing;
+
+        site.mounted = false;
 
         this.mounts.delete(site);
       },

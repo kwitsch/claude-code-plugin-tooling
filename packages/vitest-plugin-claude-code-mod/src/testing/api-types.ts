@@ -173,6 +173,7 @@ export interface Site {
   tree: unknown;
   drawing: Promise<unknown>;
   mounted: boolean;
+  unmounting: boolean;
   redraw: () => unknown;
 }
 

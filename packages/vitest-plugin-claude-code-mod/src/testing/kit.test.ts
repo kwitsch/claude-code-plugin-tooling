@@ -1373,3 +1373,25 @@ test("a concurrent second unmount and a redraw during an unmount reject", { plug
 
   expect(mixed.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
 });
+
+test("a redraw queued before unmount still draws", {
+  plugins: [{
+    name: "counter",
+    register(on) {
+      on("ui.render", { component: "Pane" }, async ($, e) => {
+        const { Text } = $.ui.resolve(e);
+
+        return Text({ children: [JSON.stringify(e.props ?? null)] });
+      });
+    },
+  }],
+}, async ($) => {
+  const ui = await $.ui.mount({ plugin: "counter", surface: "terminal", component: "Pane", requestId: "c" });
+
+  const pending = ui.redraw({ x: 1 });
+
+  await ui.unmount();
+  await pending;
+
+  expect(JSON.stringify(await ui.drawn())).toContain("x");
+});
