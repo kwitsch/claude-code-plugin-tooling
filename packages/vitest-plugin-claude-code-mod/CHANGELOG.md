@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.21.0
+
+### Minor Changes
+
+- 307991c: BREAKING: a test's `options` are checked against the `userConfig` declared in `package.json` (type, `min`, `max`, `required`) and fail the test with Claude Code's `options do not fit plugin.json userConfig: <Title> must be ...` text instead of reaching the mod.
+
 ## 0.20.0
 
 ### Minor Changes
