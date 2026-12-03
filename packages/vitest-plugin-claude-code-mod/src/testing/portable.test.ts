@@ -410,6 +410,7 @@ describe("README", () => {
     expect(readme).toContain("toMatchInlineSnapshot");
     expect(readme).toContain("is also verified behind `.resolves` and `.rejects`");
     expect(readme).not.toContain("not verified behind");
+    expect(readme).toContain("chai property assertions");
 
     for (const name of OFFICIAL_MATCHERS) {
       expect(readme).toContain(`\`${name}\``);
