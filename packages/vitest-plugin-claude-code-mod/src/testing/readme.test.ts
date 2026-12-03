@@ -69,6 +69,18 @@ describe("README engine-behaviour deviations", () => {
 
     expect(text).not.toContain("not only those that read the value");
   });
+
+  it("states the verified budget scope and drops the old unmetered sentence", async () => {
+    const text = await readme();
+
+    expect(text).not.toContain(
+      "The test's own stubs and streaming hooks (`turn.step`, `process.spawn`) run without a budget",
+    );
+
+    expect(text).toContain(
+      "A streaming hook (`turn.step`, `process.spawn`) reports its budget in `next.budget`, but the kit neither counts it down nor enforces it.",
+    );
+  });
 });
 
 describe("README client acts", () => {

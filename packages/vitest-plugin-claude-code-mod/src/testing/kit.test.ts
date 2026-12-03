@@ -413,11 +413,29 @@ test("next.budget holds the hook's whole budget and what is left of it", {
   expect(budget.remainingMs).toBeLessThanOrEqual(50);
 });
 
-test("a stub's next.budget meters nothing", async ($, on) => {
-  on("prompt.edit", (_$, _e, next) => ({ text: `${next.budget.ms} ${next.budget.remainingMs}` }));
+vitest("a stub past its 50 ms prompt.edit budget is skipped and listed under the engine reported", async () => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: capture } = createKit({ modules: [probe], plugin: "probe", runner: (_n, _o, fn) => (body = fn) });
 
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "0 Infinity" });
+  capture("x", async ($, on) => {
+    on("prompt.edit", () => new Promise(() => {}));
+
+    await $.prompt.edit({ text: "x" }).catch(() => undefined);
+
+    expect(1).toBe(2);
+  });
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  await expect(body()).rejects.toThrow(/in the test's prompt\.edit hook: exceeded its 50 ms budget/);
 });
+
+const nap = () =>
+  new Promise((r) => {
+    setTimeout(r, 40);
+  });
 
 test("a hook's budget stands still while its next is in flight", {
   plugins: [{
@@ -427,11 +445,33 @@ test("a hook's budget stands still while its next is in flight", {
     },
   }],
 }, async ($, on) => {
-  on("prompt.edit", () => new Promise((r) => {
-    setTimeout(() => r({ text: "slow" }), 120);
-  }));
+  on("prompt.edit", async (_$, e, next) => {
+    await nap();
+
+    return next(e);
+  });
+
+  on("prompt.edit", async () => {
+    await nap();
+
+    return { text: "slow" };
+  });
 
   expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "slow" });
+});
+
+test("a streaming hook's next.budget reports the budget without counting down", async ($, on) => {
+  on("turn.step", async function*(_$, _e, next) {
+    yield next.budget.ms;
+  });
+
+  const seen: Array<unknown> = [];
+
+  for await (const x of $.turn.step({})) {
+    seen.push(x);
+  }
+
+  expect(seen).toEqual([10_000]);
 });
 
 test("a .catch handler past its 1 s budget is skipped with its hook", {

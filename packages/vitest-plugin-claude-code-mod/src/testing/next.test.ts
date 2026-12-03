@@ -103,3 +103,12 @@ test("a mods API call that would re-enter a running hook is refused", {
     "throw: looper: command.run: called from a command.run hook, it would wait on the turn this hook is holding; answer { text } instead, or run it from a later event (turn.complete) (host check)",
   );
 });
+
+test("a test's own prompt.edit stub reports its budget", async ($, on) => {
+  on("prompt.edit", (_$, _e, next) => ({ text: JSON.stringify(next.budget), cursor: 0 }));
+
+  const budget = JSON.parse(await text($.prompt.edit(edit("x"))));
+
+  expect(budget.ms).toBe(50);
+  expect(budget.remainingMs > 0 && budget.remainingMs <= 50).toBe(true);
+});

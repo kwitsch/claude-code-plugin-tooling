@@ -257,7 +257,7 @@ export abstract class EngineCore {
 
       const h = hooks[i];
       const called = { value: false };
-      const unmetered = new Meter(0);
+      const shown = new Meter(BUDGET);
 
       const nextOf = (extra: Pick<Next, "error" | "called"> = {}) =>
         withBudget(
@@ -273,10 +273,10 @@ export abstract class EngineCore {
               return step(j, e2);
             },
           }, extra),
-          unmetered,
+          shown,
         ) as Next;
 
-      const { $, end } = this.api(h, [...path, h], () => unmetered, ctx.site);
+      const { $, end } = this.api(h, [...path, h], () => shown, ctx.site);
 
       try {
         return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
@@ -344,8 +344,7 @@ export abstract class EngineCore {
             return { m, mine, signal, below: AbortSignal.any([signal, own.signal]), out: false };
           };
 
-          const stub = h.plugin === "test";
-          const meter = { now: new Meter(stub ? 0 : event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
+          const meter = { now: new Meter(event === "prompt.edit" ? EDIT_BUDGET : BUDGET) };
 
           const track = (m: Meter, p: unknown) => {
             const held = m.held(Promise.resolve(p));
@@ -411,7 +410,7 @@ export abstract class EngineCore {
             const catcher = h.catcher;
 
             if (catcher) {
-              meter.now = new Meter(stub ? 0 : CATCH_BUDGET);
+              meter.now = new Meter(CATCH_BUDGET);
 
               const ph = phase(meter.now);
 
