@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.16.0
+
+### Minor Changes
+
+- c0b3a02: Add `freeNames(code)`, which lists the names a script reads or writes without binding them itself, for example the variables a function's source closes over; it returns `undefined` when the source does not parse or exceeds `checkMod`'s size or nesting limits.
+
 ## 0.15.0
 
 ### Minor Changes
