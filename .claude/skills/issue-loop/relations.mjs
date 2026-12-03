@@ -10,7 +10,7 @@ const SKIP_LABEL = "help wanted";
 export function parseRelations(body, owner, name) {
   const section = (body ?? "")
     .replaceAll(/<!--[\s\S]*?-->/g, "")
-    .replaceAll(/^(([`~])\2{2,})[^\n]*\n[\s\S]*?^\1\2*[ \t]*\r?$/gm, "")
+    .replaceAll(/^(([`~])\2{2,})(?:(?<=~)[^\n]*|[^`\n]*)\n[\s\S]*?^\1\2*[ \t]*\r?$/gm, "")
     .split(/^#{2,3} /m)
     .find((s) => /^Relations[ \t]*(\r?\n|$)/.test(s))
     ?? "";

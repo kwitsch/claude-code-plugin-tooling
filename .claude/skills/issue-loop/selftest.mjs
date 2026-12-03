@@ -67,6 +67,11 @@ export function selftest() {
 
   assert.deepEqual(parseRelations(tilde, "o", "r").dependsOn, [6]);
 
+  const inlineFence =
+    "## Problem\n\n```code``` is inline\n\n### Relations\n- Depends on: #6\n\n## Notes\n\n```js\nx\n```";
+
+  assert.deepEqual(parseRelations(inlineFence, "o", "r").dependsOn, [6]);
+
   const unclosed = "## Problem\n\n```\ntext\n\n### Relations\n- Depends on: #6";
 
   assert.deepEqual(parseRelations(unclosed, "o", "r").dependsOn, [6]);
