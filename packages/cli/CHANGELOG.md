@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-cli
 
+## 0.12.1
+
+### Patch Changes
+
+- 893ecd1: The README explains that `claude-code-check-mod` checks each file on its own and that only the main file of a mod built with `modSplit` passes it.
+
 ## 0.12.0
 
 ### Minor Changes

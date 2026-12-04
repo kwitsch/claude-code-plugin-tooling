@@ -1,5 +1,16 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.14.0
+
+### Minor Changes
+
+- 0580012: `pluginConfig` accepts `modSplit: true` and forwards it to each mod build, which then splits the mod into `.js` chunks with a 60000-byte target of module source each; a chunk that still renders above the mod size limit fails the build.
+
+### Patch Changes
+
+- Updated dependencies [50aa339]
+  - @kwitsch/rolldown-plugin-claude-code@0.15.0
+
 ## 0.13.1
 
 ### Patch Changes
