@@ -71,7 +71,7 @@ For type checking, map `claude-code/testing` to the kit's types when no generate
 | `mod`           | required              | The mod's register module, relative to the Vite root or absolute. An array loads several modules in order, as one plugin.                                                                                                                                                                                     |
 | `userConfig`    | `userConfig` defaults | The `options` handed to `register`, merged shallowly over the `package.json` defaults. Must be JSON-serializable.                                                                                                                                                                                             |
 | `alias`         | `true`                | Map the `claude-code/testing` import to this package's kit.                                                                                                                                                                                                                                                   |
-| `strictSandbox` | `true`                | Check the mod's modules against the Claude Code mod sandbox and fail the test that loads a violating module. `false`, or `false` for a single rule (`{ timers: false }`), only warns. See [Sandbox check](#sandbox-check).                                                                                    |
+| `strictSandbox` | `true`                | Check the mod's modules against the Claude Code mod sandbox and fail the test that loads a violating module. `false`, or `false` for a single rule (`{ timers: false }`; the rules are `imports`, `computedImport`, `globals`, `timers` and `size`), only warns. See [Sandbox check](#sandbox-check).         |
 | `portable`      | `false`               | Warns, with file and line, when a test calls an `expect` matcher that is not among the eight the official kit documents, and when an inline plugin's `register` uses a variable of the test file; `"error"` fails the test instead. The default `false` reports nothing. See [Portable mode](#portable-mode). |
 
 Invalid options and an unreadable `package.json`, a missing `name` or a missing mod file stop Vitest with a `claudeCodeMod:` error before any test runs.
@@ -116,6 +116,8 @@ export default defineConfig({
 `strictSandbox` is stricter than the build: the build and `claude-code-check-mod` enforce only the `globals` rule, while the `timers` rule also fails here. Timers run in a mod on Claude Code 2.1.334, but they are not documented and may stop working, so the message points to `$.clock`.
 
 No setting switches a rule off without a warning.
+
+The `size` rule is the limit of 65536 UTF-16 code units per source file, which the check applies to the unbundled source: a mod with long doc comments can build to a small bundle and still exceed it here. A file above the limit is not parsed, so no other rule checks it. `strictSandbox: { size: false }` reports it as a warning and lets the tests run; the other rules keep their setting.
 
 The `imports` rule follows the build. The tsdown preset inlines every import of a mod except `claude-code`, so bare npm imports pass. `node:*` modules and bare Node builtins such as `fs` fail, because the built mod would still import them. `strictSandbox: { imports: false }` reports only these remaining cases as warnings.
 

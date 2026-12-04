@@ -237,7 +237,7 @@ describe("claudeCodeMod", () => {
       // @ts-expect-error the input is invalid on purpose
       return claudeCodeMod({ mod: "m.js", strictSandbox });
     }).toThrow(
-      "claudeCodeMod: strictSandbox must be a boolean or an object of boolean switches for imports, computedImport, globals and timers",
+      "claudeCodeMod: strictSandbox must be a boolean or an object of boolean switches for imports, computedImport, globals, timers and size",
     );
   });
 
@@ -245,6 +245,7 @@ describe("claudeCodeMod", () => {
     { strictSandbox: true },
     { strictSandbox: false },
     { strictSandbox: { timers: false } },
+    { strictSandbox: { size: false } },
   ])("accepts the strictSandbox $strictSandbox", ({ strictSandbox }) => {
     expect(() => claudeCodeMod({ mod: "m.js", strictSandbox })).not.toThrow();
   });
@@ -425,6 +426,29 @@ describe("claudeCodeMod sandbox hooks", () => {
     expect(String(error)).toContain(`${path.replaceAll("\\", "/")}:3: global "process" is not available in a mod`);
     expect(String(error)).not.toContain("setTimeout");
     expect(ctx.warn).toHaveBeenCalledWith(`${path.replaceAll("\\", "/")}:2: ${TIMER}`);
+  });
+
+  it("fails a source above the size limit, and only warns with size: false while the other rules stay strict", async () => {
+    const path = join(root, "hooks/register.js");
+    const code = `export function register() {}\n/*${" ".repeat(70_000)}*/\n`;
+
+    const strict = await sandboxPlugin(code, { strictSandbox: { imports: false, timers: false } });
+
+    const failing: unknown = await callHook(strict, "transform", fakeContext(), code, path).catch((error: unknown) =>
+      error
+    );
+
+    expect(String(failing)).toContain("source is longer than 65536 UTF-16 code units");
+
+    const lenient = await sandboxPlugin(code, { strictSandbox: { size: false } });
+
+    const ctx = fakeContext();
+
+    await expect(callHook(lenient, "transform", ctx, code, path)).resolves.toBeNull();
+
+    expect(ctx.warn).toHaveBeenCalledTimes(1);
+
+    expect(ctx.warn).toHaveBeenCalledWith(expect.stringContaining("source is longer than 65536 UTF-16 code units"));
   });
 
   it("does not report a typeof guard on a watched global", async () => {
