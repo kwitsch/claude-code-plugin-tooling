@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.22.0
+
+### Minor Changes
+
+- 8384c15: `strictSandbox: { size: false }` reports a mod source above 65536 UTF-16 code units as a warning, so a mod with long doc comments that builds small can run its tests without switching the whole sandbox check off.
+
 ## 0.21.1
 
 ### Patch Changes
