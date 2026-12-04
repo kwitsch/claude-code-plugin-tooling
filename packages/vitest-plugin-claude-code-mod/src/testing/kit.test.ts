@@ -1,9 +1,10 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
 import type { Body, Mounted, Plugin } from "./api-types.js";
-import type { On } from "./hooks.js";
+import type { HookFn, On } from "./hooks.js";
 import { tier } from "./index.js";
 import { createKit, mock } from "./kit.js";
+import type { Data } from "./payload.js";
 import { isData } from "./payload.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
@@ -1602,6 +1603,44 @@ test("the re-entry refusal names the calling plugin, not the plugin of the re-en
 
   expect(message).toContain("throw: b: command.run: called from a command.run hook");
   expect(message).not.toContain("a: command.run:");
+});
+
+const wrap = (on: On): On => (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
+  rest.length === 1 ? on(event, rest[0]) : on(event, rest[0], rest[1]);
+
+test("mock.clock accepts a function that wraps the test's on, as the engine does", async (_$, on) => {
+  const clock = mock.clock(wrap(on));
+
+  await clock.advance(1);
+
+  expect(clock.now()).toBe(1);
+});
+
+vitest("concurrent tests each resolve a wrapped on to their own engine", async () => {
+  const bodies: Array<() => Promise<void>> = [];
+  const { test: capture } = createKit({
+    modules: [probe],
+    plugin: "probe",
+    runner: (_name, _opts, fn) => void bodies.push(fn),
+  });
+
+  const nows: Array<number> = [];
+
+  for (const start of [10, 20]) {
+    capture("x", async (_$, on) => {
+      await Promise.resolve();
+
+      nows.push(mock.clock(wrap(on), { now: start }).now());
+    });
+  }
+
+  await Promise.all(bodies.map(async (body) => body()));
+
+  expect(nows.toSorted((a, b) => a - b)).toEqual([10, 20]);
+});
+
+vitest("a mock called outside a test still throws", () => {
+  expect(() => mock.clock(() => ({ catch: () => undefined }))).toThrow("mock: pass the test's own on");
 });
 
 const twice = [

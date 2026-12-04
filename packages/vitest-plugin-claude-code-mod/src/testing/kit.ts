@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { test as vitestTest } from "vitest";
 import type { Body, EngineConfig, Mock, TestFn, TestOptions } from "./api-types.js";
 import { Engine } from "./engine.js";
@@ -6,11 +7,13 @@ import { userConfigProblem } from "./user-config.js";
 
 const engines = new WeakMap<On, Engine>();
 
+const running = new AsyncLocalStorage<Engine>();
+
 const engineOf = (on: On) => {
-  const e = engines.get(on);
+  const e = engines.get(on) ?? (typeof on === "function" ? running.getStore() : undefined);
 
   if (!e) {
-    throw new Error("mock: pass the test's own on");
+    throw new Error("mock: pass the test's own on, or a function that wraps it, from inside a test");
   }
 
   return e;
@@ -161,7 +164,7 @@ export const createKit: (cfg: EngineConfig) => Kit = (cfg) => {
           throw new TypeError("body is not a function");
         }
 
-        await body(engine.engine(), engine.stubOn);
+        await running.run(engine, async () => body(engine.engine(), engine.stubOn));
 
         if (engine.fatal.length) {
           throw engine.fatal[0];
