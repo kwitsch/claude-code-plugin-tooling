@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.25.0
+
+### Minor Changes
+
+- 315ebfa: `claudeCodeMod` accepts a `declared` option with the `userConfig` entries of a project that declares them outside package.json (for example through the `manifest` option); a test's `options` are checked against them as against the package.json entries.
+
 ## 0.24.0
 
 ### Minor Changes
