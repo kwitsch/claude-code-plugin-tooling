@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Environment, Plugin, UserConfig } from "vite";
 import type {} from "vitest/config";
+import { builtModules } from "./built-mod.js";
 import { inlinePattern } from "./inline-pattern.js";
 import type { ProvidedOptions } from "./provided.js";
 import { PROVIDED_KEY } from "./provided.js";
@@ -144,6 +145,8 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   const graph = new Set<string>();
   const roots = new Set<string>();
   const edges = new Map<string, Set<string>>();
+  let built: ReadonlyArray<string> = [];
+  let builtCheck: Promise<void> | undefined;
 
   const check = (ctx: HookContext, code: string, path: string): void => {
     if (!SOURCE_FILE.test(path)) {
@@ -167,6 +170,20 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     }
   };
 
+  const checkBuilt = (ctx: HookContext): Promise<void> => {
+    builtCheck ??= (async () => {
+      ctx.warn(
+        `claudeCodeMod: checking the built mod ${built.join(", ")} instead of the source, as Claude Code loads it`,
+      );
+
+      for (const file of built) {
+        check(ctx, await readFile(file, "utf8"), file);
+      }
+    })();
+
+    return builtCheck;
+  };
+
   const joinGraph = async (ctx: HookContext, key: string, seen: Set<string>): Promise<void> => {
     if (seen.has(key)) {
       return;
@@ -178,7 +195,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       ctx.environment.mode === "dev" && SOURCE_FILE.test(key) && isAbsolute(key)
       && ctx.environment.moduleGraph.getModuleById(key) !== undefined
     ) {
-      if (!graph.has(key)) {
+      if (built.length === 0 && !graph.has(key)) {
         check(ctx, await readFile(key, "utf8"), key);
       }
 
@@ -238,6 +255,8 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
           defaults[key] = entry["default"];
         }
       }
+
+      built = await builtModules(root);
 
       const mods = [options.mod].flat().map((m) => {
         const path = resolve(root, m);
@@ -320,7 +339,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     },
     transform: {
       order: "pre",
-      handler(code, id) {
+      async handler(code, id) {
         const path = toKey(id);
 
         if (graph.has(path) && !reaches(path)) {
@@ -328,7 +347,11 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         }
 
         if (graph.has(path)) {
-          check(this, code, path);
+          if (built.length > 0) {
+            await checkBuilt(this);
+          } else {
+            check(this, code, path);
+          }
         }
 
         return null;

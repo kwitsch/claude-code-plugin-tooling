@@ -118,7 +118,9 @@ export default defineConfig({
 
 No setting switches a rule off without a warning.
 
-The `size` rule is the limit of 65536 UTF-16 code units per source file, which the check applies to the unbundled source: a mod with long doc comments can build to a small bundle and still exceed it here. A file above the limit is not parsed, so no other rule checks it. `strictSandbox: { size: false }` reports it as a warning and lets the tests run; the other rules keep their setting.
+When a build of the mod exists, the plugin checks what Claude Code loads instead of the source: the modules listed in `plugin/hooks/hooks.json` under the project root, and the sibling `.js` files they import by relative path (the part chunks of a mod built with `modSplit`). It warns once, naming the files it checked, and checks no source file then. Without a build, or when a listed module is missing, the source is checked per module. A stale build is checked as it is, so rebuild before a run that should see your latest change.
+
+The `size` rule is the limit of 65536 UTF-16 code units per checked file: with a build, the built file, so a mod with long doc comments that builds to a small bundle passes; without one, the unbundled source, where such a mod can exceed it. A file above the limit is not parsed, so no other rule checks it. `strictSandbox: { size: false }` reports it as a warning and lets the tests run; the other rules keep their setting.
 
 The `imports` rule follows the build. The tsdown preset inlines every import of a mod except `claude-code`, so bare npm imports pass. `node:*` modules and bare Node builtins such as `fs` fail, because the built mod would still import them. `strictSandbox: { imports: false }` reports only these remaining cases as warnings.
 
