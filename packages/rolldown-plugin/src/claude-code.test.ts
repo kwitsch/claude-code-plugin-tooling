@@ -1,6 +1,7 @@
+import { checkMod } from "@kwitsch/claude-code-plugin-core";
 import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import type { InputOptions, OutputOptions, RolldownWatcherEvent } from "rolldown";
 import { rolldown, watch } from "rolldown";
 import { describe, expect, it } from "vitest";
@@ -814,5 +815,150 @@ describe("files", () => {
     );
 
     expect(await files(out)).toEqual(["index.js"]);
+  });
+});
+
+const part = (name: string, first: string, second: string) =>
+  `export const ${name}: ReadonlyArray<string> = [\n  "${first.repeat(12_500)}",\n  "${second.repeat(12_500)}",\n];\n`;
+
+const isPart = (name: string) => /^hooks\/register-part-[\w-]+\.js$/.test(name);
+
+describe("mod split", () => {
+  const MARKER = "part chunk evaluated";
+
+  const MARKER_SOURCE = `export function partMarker(): string {\n  return "${MARKER}";\n}\n`;
+
+  const REGISTER = [
+    "import { PART_1, partMarker } from \"./part-1.js\";",
+    "import { PART_2 } from \"./part-2.js\";",
+    "import { PART_3 } from \"./part-3.js\";",
+    "export function register(): string {",
+    "  return partMarker() + String(PART_1.length + PART_2.length + PART_3.length);",
+    "}",
+    "",
+  ].join("\n");
+
+  const SPLIT_FILES = {
+    ...MOD_FILES,
+    "src/part-1.ts": `${part("PART_1", "a", "b")}${MARKER_SOURCE}`,
+    "src/part-2.ts": part("PART_2", "c", "d"),
+    "src/part-3.ts": part("PART_3", "e", "f"),
+    "src/register.ts": REGISTER,
+  };
+
+  const SPLIT: ClaudeCodeOptions = { ...TEMPLATE, modSplit: true };
+
+  it("rejects the oversized mod without modSplit", async () => {
+    const root = await project(SPLIT_FILES);
+
+    await expect(build(root, TEMPLATE)).rejects.toThrow(/source is longer than 65536 UTF-16 code units/);
+  });
+
+  it("splits the oversized mod into checked part chunks of its folder", async () => {
+    const root = await project(SPLIT_FILES);
+
+    const { out } = await build(root, SPLIT);
+
+    const names = await files(out);
+    const parts = names.filter(isPart);
+
+    expect(names).toContain("hooks/register.js");
+    expect(parts.length).toBeGreaterThanOrEqual(1);
+
+    const read = async (name: string) => readFile(join(out, name), "utf8");
+    const main = await read("hooks/register.js");
+    const codes = await Promise.all(parts.map(async (name) => ({ name, code: await read(name) })));
+    const emitted = await Promise.all(names.filter((name) => name.endsWith(".js")).map(read));
+
+    for (const code of emitted) {
+      expect(code.length).toBeLessThanOrEqual(65_536);
+    }
+
+    expect(checkMod(main, "hooks/register.js", { rules: { globals: true } })).toEqual({ issues: [] });
+
+    for (const { name, code } of codes) {
+      expect(checkMod(code, name, { rules: { globals: true, register: false } })).toEqual({ issues: [] });
+    }
+
+    expect(main).not.toContain(MARKER);
+
+    const marked = codes.filter(({ code }) => code.includes(MARKER));
+
+    expect(marked).toHaveLength(1);
+    expect(main).toContain(`"./${basename(marked[0]?.name ?? "missing")}"`);
+  });
+
+  it("still rejects a single module above the limit", async () => {
+    const root = await project({
+      ...MOD_FILES,
+      "src/big.ts": `export function big(): string {\n  return "${"a".repeat(70_000)}";\n}\n`,
+      "src/register.ts": "import { big } from \"./big.js\";\nexport function register(): string { return big(); }\n",
+    });
+
+    await expect(build(root, SPLIT)).rejects.toThrow(/longer than 65536 UTF-16 code units/);
+  });
+
+  it("builds a mod with a dynamic import", async () => {
+    const root = await project({
+      ...MOD_FILES,
+      "src/register.ts": "export async function register(): Promise<unknown> { return import(\"./lazy.ts\"); }\n",
+      "src/lazy.ts": "export const lazy = 1;\n",
+    });
+
+    const { out } = await build(root, SPLIT);
+
+    const scripts = (await files(out)).filter((name) => name.endsWith(".js"));
+
+    expect(scripts).toContain("hooks/register.js");
+    expect(scripts.length).toBeGreaterThanOrEqual(2);
+    expect(scripts.every((name) => name.startsWith("hooks/"))).toBe(true);
+  });
+
+  it("keeps exactly one chunk for a script entry", async () => {
+    const root = await project({
+      "package.json": JSON.stringify({ name: "demo", version: "1.0.0" }),
+      "hooks.template.json": JSON.stringify({
+        hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "./src/pre.ts" }] }] },
+      }),
+      "src/pre.ts": "const lazy = await import(\"./lazy.ts\");\nconsole.log(lazy);\n",
+      "src/lazy.ts": "export const lazy = 1;\n",
+    });
+
+    await expect(build(root, SPLIT, { "hooks/pre": "src/pre.ts" }, MCP_OUTPUT)).rejects.toThrow(
+      /bundle has 2 chunks; expected exactly one/,
+    );
+  });
+
+  it("rejects a part chunk outside the mod folder", async () => {
+    const root = await project(SPLIT_FILES);
+
+    const output: OutputOptions = {
+      plugins: [{
+        name: "rename",
+        outputOptions: (outputOptions) => ({ ...outputOptions, chunkFileNames: "[name]-[hash].js" }),
+      }],
+    };
+
+    await expect(build(root, SPLIT, undefined, output)).rejects.toThrow(
+      /chunk must lie in "hooks\/" and end in "\.js"/,
+    );
+  });
+
+  it("keeps the register rule on the main file of a split mod", async () => {
+    const root = await project({
+      ...SPLIT_FILES,
+      "src/register.ts":
+        "import { PART_1, partMarker } from \"./part-1.js\";\nexport function other(): string { return partMarker() + String(PART_1.length); }\n",
+    });
+
+    const error: unknown = await build(root, SPLIT).then(
+      () => undefined,
+      (error_: unknown) => error_,
+    );
+
+    const message = error instanceof Error ? error.message : "";
+
+    expect(message).toMatch(/hooks\/register\.js(:\d+)?: no export named register/);
+    expect(message).not.toMatch(/register-part-[\w-]+\.js(:\d+)?: no export named register/);
   });
 });

@@ -14,7 +14,11 @@ export interface ClaudeCodeOptions extends ProjectOptions {
   readonly strict?: boolean;
   /** Output path of the entry this build produces (the preset sets it); without it the entry is derived from the input. */
   readonly output?: string;
+  /** Split a mod into chunks of its own folder that each stay below the mod size limit (default false). */
+  readonly modSplit?: boolean;
 }
+
+const MOD_CHUNK_MAX_SIZE = 60_000;
 
 export function formatProblems(lines: ReadonlyArray<string>): string {
   const count = `${lines.length} ${lines.length === 1 ? "problem" : "problems"}`;
@@ -101,10 +105,36 @@ function checkBundle(
   return problems;
 }
 
+function checkSplitMod(chunks: ReadonlyArray<OutputChunk>, entry: ResolvedEntry) {
+  const problems: Array<string> = [];
+
+  const line = (fileName: string, text: string) => {
+    problems.push(`error  ${fileName}: ${text}`);
+  };
+
+  const dir = posix.dirname(entry.output);
+  const own = new Set(chunks.map((chunk) => chunk.fileName));
+
+  for (const chunk of chunks) {
+    if (!chunk.fileName.startsWith(`${dir}/`) || !chunk.fileName.endsWith(".js")) {
+      line(chunk.fileName, `chunk must lie in "${dir}/" and end in ".js"`);
+    }
+
+    for (const id of [...chunk.imports, ...chunk.dynamicImports]) {
+      if (!own.has(id) && isRelativeSpecifier(id)) {
+        line(chunk.fileName, `import "${id}" is not allowed; a mod must not import a bundle or another file`);
+      }
+    }
+  }
+
+  return problems;
+}
+
 function checkChunk(
   chunks: ReadonlyArray<OutputChunk>,
   entries: ReadonlyArray<ResolvedEntry>,
   format: string,
+  modSplit: boolean,
 ) {
   const problems: Array<string> = [];
   const chunk = chunks.find((candidate) => candidate.isEntry) ?? chunks[0];
@@ -125,7 +155,7 @@ function checkChunk(
     return { problems: checkBundle(chunks, chunk, entry, format), entry };
   }
 
-  if (chunks.length !== 1) {
+  if (chunks.length !== 1 && !(modSplit && entry?.kind === "mod")) {
     line(`bundle has ${chunks.length} chunks; expected exactly one`);
   }
 
@@ -141,6 +171,12 @@ function checkChunk(
 
   if (format !== "es") {
     line(`output.format must be "es", got "${format}"`);
+  }
+
+  if (modSplit && entry.kind === "mod") {
+    problems.push(...checkSplitMod(chunks, entry));
+
+    return { problems, entry };
   }
 
   const bundleImports = entry.kind === "script"
@@ -207,8 +243,46 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
   let own: ResolvedEntry | undefined;
   let bundles: ReadonlyArray<ResolvedEntry> = [];
 
+  const mod = () => (own?.kind === "mod" ? own : undefined);
+
   return {
     name: "claude-code",
+
+    outputOptions(outputOptions) {
+      if (!options.modSplit) {
+        return null;
+      }
+
+      const fallback = outputOptions.chunkFileNames;
+
+      return {
+        ...outputOptions,
+        codeSplitting: {
+          groups: [{
+            name: () => {
+              const from = mod();
+
+              return from === undefined ? null : `${posix.basename(from.output, ".js")}-part`;
+            },
+            test: (id) => {
+              const from = mod();
+
+              return from !== undefined && resolve(id) !== from.sourcePath;
+            },
+            maxSize: MOD_CHUNK_MAX_SIZE,
+          }],
+        },
+        chunkFileNames: (chunk) => {
+          const from = mod();
+
+          if (from !== undefined) {
+            return `${posix.dirname(from.output)}/[name]-[hash].js`;
+          }
+
+          return typeof fallback === "function" ? fallback(chunk) : fallback ?? "[name]-[hash].js";
+        },
+      };
+    },
 
     async buildStart(inputOptions) {
       const loaded = await loadProject(options);
@@ -295,11 +369,16 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
 
       if (loaded.entries.length > 0) {
         const chunks = Object.values(bundle).filter((output): output is OutputChunk => output.type === "chunk");
-        const result = checkChunk(chunks, loaded.entries, outputOptions.format);
+        const split = options.modSplit ?? false;
+        const result = checkChunk(chunks, loaded.entries, outputOptions.format, split);
         const problems = [...result.problems];
 
         if (result.entry?.kind === "mod") {
-          const issues = chunks.flatMap((chunk) => checkModSandbox(chunk.code, chunk.fileName));
+          const issues = chunks.flatMap((chunk) =>
+            checkModSandbox(chunk.code, chunk.fileName).filter(
+              (issue) => !(split && !chunk.isEntry && issue.rule === "register"),
+            )
+          );
 
           const width = Math.max(0, ...issues.map((issue) => issue.code.length));
 

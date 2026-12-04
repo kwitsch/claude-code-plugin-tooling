@@ -6,11 +6,12 @@ it("exports claudeCode and loadProject", () => {
   expect(typeof loadProject).toBe("function");
 });
 
-it("claudeCode uses only buildStart, resolveId, generateBundle and writeBundle", () => {
+it("claudeCode uses only buildStart, outputOptions, resolveId, generateBundle and writeBundle", () => {
   expect(Object.keys(claudeCode()).sort()).toEqual([
     "buildStart",
     "generateBundle",
     "name",
+    "outputOptions",
     "resolveId",
     "writeBundle",
   ]);
