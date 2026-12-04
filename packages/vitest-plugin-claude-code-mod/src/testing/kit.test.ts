@@ -1644,6 +1644,31 @@ test(
   },
 );
 
+test(
+  "mock.clock registers clock.now, clock.sleep, clock.after and clock.every through the on it is given",
+  async ($, on) => {
+    const seen: Array<string> = [];
+    const calls: Array<string> = [];
+
+    const recording: On = (event: string, ...rest: [HookFn] | [Data, HookFn]) => {
+      seen.push(event);
+
+      const fn = rest.length === 1 ? rest[0] : rest[1];
+      const counted: HookFn = ($, e, next) => (calls.push(event), fn($, e, next));
+
+      return rest.length === 1 ? on(event, counted) : on(event, rest[0], counted);
+    };
+
+    mock.clock(recording);
+
+    expect(seen.toSorted()).toEqual(["clock.after", "clock.every", "clock.now", "clock.sleep"]);
+
+    expect(await text($.command.run({ command: "now" }))).toBe("0");
+
+    expect(calls).toEqual(["clock.now"]);
+  },
+);
+
 test("mock.clock accepts a function that wraps the test's on, as the engine does", async (_$, on) => {
   const clock = mock.clock(wrap(on));
 
