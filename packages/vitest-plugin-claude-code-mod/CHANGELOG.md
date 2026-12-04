@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.24.0
+
+### Minor Changes
+
+- dc2cb1b: BREAKING: `$.turn.complete`, `$.session.start` and `$.session.end` are no longer functions on a mod's `$`, as under `claude plugin test`, where a mod cannot call them (`$.turn.complete is not a function`); only a test dispatches these events.
+
 ## 0.23.1
 
 ### Patch Changes
