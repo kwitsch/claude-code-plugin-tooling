@@ -6,11 +6,13 @@ import { userConfigProblem } from "./user-config.js";
 
 const engines = new WeakMap<On, Engine>();
 
+let running: Engine | undefined;
+
 const engineOf = (on: On) => {
-  const e = engines.get(on);
+  const e = engines.get(on) ?? (typeof on === "function" ? running : undefined);
 
   if (!e) {
-    throw new Error("mock: pass the test's own on");
+    throw new Error("mock: pass the test's own on, or a function that wraps it, from inside a test");
   }
 
   return e;
@@ -156,6 +158,10 @@ export const createKit: (cfg: EngineConfig) => Kit = (cfg) => {
 
       engines.set(engine.stubOn, engine);
 
+      const outer = running;
+
+      running = engine;
+
       try {
         if (!body) {
           throw new TypeError("body is not a function");
@@ -174,6 +180,8 @@ export const createKit: (cfg: EngineConfig) => Kit = (cfg) => {
         }
 
         throw error;
+      } finally {
+        running = outer;
       }
     });
   }

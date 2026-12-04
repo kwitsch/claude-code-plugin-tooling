@@ -1,9 +1,10 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
 import type { Body, Mounted, Plugin } from "./api-types.js";
-import type { On } from "./hooks.js";
+import type { HookFn, On } from "./hooks.js";
 import { tier } from "./index.js";
 import { createKit, mock } from "./kit.js";
+import type { Data } from "./payload.js";
 import { isData } from "./payload.js";
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
@@ -1602,6 +1603,27 @@ test("the re-entry refusal names the calling plugin, not the plugin of the re-en
 
   expect(message).toContain("throw: b: command.run: called from a command.run hook");
   expect(message).not.toContain("a: command.run:");
+});
+
+test("the mocks accept a function that wraps the test's on, as the engine does", async ($, on) => {
+  const wrapped: On = (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
+    rest.length === 1 ? on(event, rest[0]) : on(event, rest[0], rest[1]);
+
+  const variables = { VAR: "wrapped" };
+
+  mock.env(wrapped, variables);
+
+  const clock = mock.clock(wrapped);
+
+  expect(await text($.command.run({ command: "env" }))).toBe("wrapped");
+
+  await clock.advance(1);
+
+  expect(clock.now()).toBe(1);
+});
+
+vitest("a mock called outside a test still throws", () => {
+  expect(() => mock.clock(() => ({ catch: () => undefined }))).toThrow("mock: pass the test's own on");
 });
 
 const twice = [
