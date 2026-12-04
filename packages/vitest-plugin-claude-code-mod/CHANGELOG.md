@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.26.1
+
+### Patch Changes
+
+- 8322400: `mock.clock` registers its `clock.sleep`, `clock.after` and `clock.every` stubs through the `on` it is given, like `clock.now`, so a function that wraps the test's `on` sees all four, as under `claude plugin test`.
+
 ## 0.26.0
 
 ### Minor Changes
