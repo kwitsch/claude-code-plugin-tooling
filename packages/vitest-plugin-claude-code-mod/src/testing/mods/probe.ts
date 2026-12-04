@@ -15,6 +15,8 @@ export const register: (on: On, options?: unknown) => void = (on, options) => {
 
   on("command.run", { command: "env" }, async ($) => ({ text: String(await $.env.get("VAR")) }));
 
+  on("command.run", { command: "now" }, async ($) => ({ text: String(await $.clock.now()) }));
+
   on("command.run", { command: "submit" }, async ($) => ({
     text: JSON.stringify(await $.prompt.submit({ text: "wake" })),
   }));
