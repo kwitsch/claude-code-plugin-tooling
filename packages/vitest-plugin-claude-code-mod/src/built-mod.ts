@@ -35,7 +35,13 @@ export async function builtModules(root: string): Promise<ReadonlyArray<string>>
   const files = new Set<string>(listed);
 
   for (const file of files) {
-    const code = await readFile(file, "utf8");
+    let code: string;
+
+    try {
+      code = await readFile(file, "utf8");
+    } catch {
+      return [];
+    }
 
     for (const [, specifier] of code.matchAll(STATIC_IMPORT)) {
       const target = resolve(dirname(file), specifier ?? "");

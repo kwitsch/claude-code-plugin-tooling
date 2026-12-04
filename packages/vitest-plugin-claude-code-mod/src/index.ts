@@ -180,19 +180,33 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       return;
     }
 
-    const files = built;
-    const signature = (await Promise.all(files.map(async (file) => `${file}:${(await stat(file)).mtimeMs}`))).join("|");
+    let loaded: ReadonlyArray<{ readonly file: string; readonly code: string; readonly stamp: number }>;
+
+    try {
+      loaded = await Promise.all(
+        built.map(async (file) => ({ file, code: await readFile(file, "utf8"), stamp: (await stat(file)).mtimeMs })),
+      );
+    } catch {
+      built = [];
+      builtCheck = undefined;
+
+      return;
+    }
+
+    const signature = loaded.map(({ file, stamp }) => `${file}:${stamp}`).join("|");
 
     if (builtCheck?.signature !== signature) {
       builtCheck = {
         signature,
         done: (async () => {
           ctx.warn(
-            `claudeCodeMod: checking the built mod ${files.join(", ")} instead of the source, as Claude Code loads it`,
+            `claudeCodeMod: checking the built mod ${
+              loaded.map(({ file }) => file).join(", ")
+            } instead of the source, as Claude Code loads it`,
           );
 
-          for (const file of files) {
-            check(ctx, await readFile(file, "utf8"), file);
+          for (const { file, code } of loaded) {
+            check(ctx, code, file);
           }
         })(),
       };

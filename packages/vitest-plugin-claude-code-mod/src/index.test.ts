@@ -595,6 +595,22 @@ describe("claudeCodeMod sandbox hooks", () => {
       await expect(callHook(plugin, "transform", fakeContext(), "", path)).rejects.toThrow("node:fs");
     });
 
+    it("falls back to the source when a listed built module cannot be read", async () => {
+      const path = join(root, "hooks/register.js");
+      const plugin = await sandboxPlugin(oversized);
+
+      await writeBuild({}, ["./register.js"]);
+      await mkdir(join(root, "plugin/hooks/register.js"), { recursive: true });
+      await runConfig(plugin);
+
+      const error: unknown = await callHook(plugin, "transform", fakeContext(), oversized, path).catch(
+        (error_: unknown) => error_,
+      );
+
+      expect(String(error)).toContain("source is longer than 65536 UTF-16 code units");
+      expect(String(error)).not.toContain("EISDIR");
+    });
+
     it("falls back to the source when a listed built module is missing", async () => {
       const path = join(root, "hooks/register.js");
       const plugin = await sandboxPlugin(oversized);
