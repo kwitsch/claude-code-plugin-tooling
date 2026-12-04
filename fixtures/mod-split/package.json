@@ -1,0 +1,19 @@
+{
+  "name": "@fixtures/mod-split",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fixture: a mod split into part chunks with modSplit, built with rolldown directly.",
+  "license": "MIT",
+  "author": "Kwitsch",
+  "type": "module",
+  "scripts": {
+    "build": "rolldown -c rolldown.config.ts",
+    "test": "diff -r expected plugin"
+  },
+  "dependencies": {
+    "@kwitsch/rolldown-plugin-claude-code": "workspace:*"
+  },
+  "devDependencies": {
+    "rolldown": "catalog:"
+  }
+}
