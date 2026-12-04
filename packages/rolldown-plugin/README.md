@@ -102,28 +102,30 @@ Here the hooks template has `"mod": "./src/register.ts"` and a command hook `"co
 
 ### Split mods
 
-The build checks every mod chunk with the mod rules, and that check refuses a source longer than 65536 UTF-16 code units or nested deeper than 128 brackets, so a mod that bundles to more than that fails the build. With `modSplit: true`, the plugin sets `output.codeSplitting` and `output.chunkFileNames` itself: every module except the mod entry goes into part chunks of about 60000 bytes each, named `<mod folder>/<mod name>-part-[hash].js`, for example `hooks/register-part-a1b2c3.js`. The main file `hooks/register.js` imports them by relative path.
+The build checks every mod chunk with the mod rules, and that check refuses a source longer than 65536 UTF-16 code units or nested deeper than 128 brackets, so a mod that bundles to more than that fails the build. With `modSplit: true`, the plugin sets `output.codeSplitting` and `output.chunkFileNames` itself: every module except the mod entry goes into part chunks with a target of 60000 bytes of module source each, named `<mod folder>/<mod name>-part-[hash].js`, for example `hooks/register-part-a1b2c3.js`. The main file `hooks/register.js` imports them by relative path.
 
 ```ts
 claudeCode({ hooksTemplate: "hooks.template.json", modSplit: true });
 ```
 
-- Every chunk lies in the mod's folder, ends in `.js` and imports only sibling chunks, `claude-code` and its subpaths.
+- Every chunk lies under the mod's folder, ends in `.js` and imports only sibling chunks, `claude-code` and its subpaths. Besides the part chunks, rolldown emits a small `rolldown-runtime-[hash].js` chunk, and `strictExecutionOrder` defaults to `true` for a split mod so that modules run in source order.
+- The 60000 target counts module source before rendering. A part chunk that renders above 65536 code units still fails the build; the preset minifies mods, so with plain Rolldown set `output.minify` too.
+- A module that the mod loads only through `import()` is part of the same part chunks, so its top-level code runs when the mod loads, not when `import()` is called.
 - The main mod file is checked with every mod rule. Part chunks are checked with every rule except `register`, because they do not export `register`.
 - The limits of 65536 code units and 128 bracket levels apply per chunk and per module. A single module above them stays an error; splitting helps only when the size or nesting is spread over several modules.
-- Script entries are never split and keep the one-chunk rule; bundles are unaffected.
+- Script entries keep the one-chunk rule. The preset forwards `modSplit` to mod builds only; passed directly to `claudeCode` it replaces `output.codeSplitting` and `output.chunkFileNames` of that build, so set it only on mod builds.
 - The option overrides `output.chunkFileNames` for a mod build. `claude-code-check-mod` from [`@kwitsch/claude-code-plugin-cli`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/cli#mod-check) passes only on the main mod file; the build checks the part chunks.
 
 ## Options
 
 `claudeCode(options)` accepts every project option of the preset: `root`, `hooksTemplate`, `mcpTemplate`, `manifest`, `assets`, `scripts`, `bundles` and `files`. They are documented in the [preset README](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#options). In addition:
 
-| Option         | Default | Meaning                                                                                                                 |
-| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `emitMetadata` | `true`  | Write `plugin.json`, `hooks.json` and `.mcp.json`, copy assets and files and check the layout of this build.            |
-| `strict`       | `false` | Treat warnings as errors. Without it, warnings are logged through Rolldown.                                             |
-| `output`       | —       | Output path of the entry this build produces. Without it, the entry is derived from the input name.                     |
-| `modSplit`     | `false` | Split a mod into `.js` chunks of its own folder that each stay below the mod size limit. See [Split mods](#split-mods). |
+| Option         | Default | Meaning                                                                                                                  |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `emitMetadata` | `true`  | Write `plugin.json`, `hooks.json` and `.mcp.json`, copy assets and files and check the layout of this build.             |
+| `strict`       | `false` | Treat warnings as errors. Without it, warnings are logged through Rolldown.                                              |
+| `output`       | —       | Output path of the entry this build produces. Without it, the entry is derived from the input name.                      |
+| `modSplit`     | `false` | Split a mod into `.js` chunks under its own folder, each targeting 60000 bytes of source. See [Split mods](#split-mods). |
 
 Errors fail the build with a `[claude-code]` message listing every problem; the codes are documented in [`@kwitsch/claude-code-plugin-core`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/core#issues).
 
