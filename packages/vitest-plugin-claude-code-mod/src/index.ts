@@ -20,6 +20,8 @@ export interface ClaudeCodeModOptions {
   readonly mod: string | ReadonlyArray<string>;
   /** The `options` every `register(on, options)` gets, merged over the package.json `userConfig` defaults. */
   readonly userConfig?: Readonly<Record<string, unknown>>;
+  /** The `userConfig` entries (`type`, `default`, `min`, `max`, `required`, ...) of a project that does not declare them in package.json, for example through the `manifest` option of the Rolldown plugin or the tsdown preset; merged over the package.json entries per key. A test's `options` are checked against them, and their `default` values start the `options`. */
+  readonly declared?: Readonly<Record<string, unknown>>;
   /** Maps the `claude-code/testing` import to this package's kit (default true). */
   readonly alias?: boolean;
   /** Checks the mod's modules against the Claude Code mod sandbox (default true); `false`, or `false` for a single rule, reports violations as warnings instead of failing the run. */
@@ -91,6 +93,14 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
 
   if (list.length === 0 || !list.every((m) => typeof m === "string" && m !== "")) {
     throw new Error("claudeCodeMod: mod must be a non-empty string or array of strings");
+  }
+
+  const givenDeclared: unknown = options.declared;
+
+  if (givenDeclared !== undefined && !(isPlainObject(givenDeclared) && isSerializable(givenDeclared))) {
+    throw new Error(
+      "claudeCodeMod: declared must be JSON-serializable (no functions, undefined, symbols, bigints or class instances)",
+    );
   }
 
   const userConfig: unknown = options.userConfig;
@@ -220,13 +230,12 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       }
 
       const defaults: Record<string, unknown> = {};
-      const declared = pkg["userConfig"];
+      const fromPackage = pkg["userConfig"];
+      const declared = Object.assign({}, isRecord(fromPackage) ? fromPackage : undefined, options.declared);
 
-      if (isRecord(declared)) {
-        for (const [key, entry] of Object.entries(declared)) {
-          if (isRecord(entry) && Object.hasOwn(entry, "default")) {
-            defaults[key] = entry["default"];
-          }
+      for (const [key, entry] of Object.entries(declared)) {
+        if (isRecord(entry) && Object.hasOwn(entry, "default")) {
+          defaults[key] = entry["default"];
         }
       }
 
@@ -252,7 +261,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         plugin,
         mods,
         userConfig: { ...defaults, ...options.userConfig },
-        declared: isRecord(declared) ? declared : {},
+        declared,
         portable: options.portable ?? false,
       };
 
