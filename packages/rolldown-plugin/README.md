@@ -94,21 +94,36 @@ Here the hooks template has `"mod": "./src/register.ts"` and a command hook `"co
 
 - **Input name:** the output path without its extension, for example `hooks/register` for a mod, `hooks/pre-tool` for a command hook, `mcp/server` for an MCP server, `bin/doctor` or `skills/<skill>/<name>` for scripts and `<folder>/index` for a bundle.
 - **Output:** `output.dir` is required (`output.file` is not supported) and `output.format` must be `"es"`. A mod ends in `.js`, everything else in `.mjs`.
-- **One chunk:** a mod or script build must produce exactly one chunk; only a bundle may load chunks with `import()`, named `<folder>/[name]-[hash].mjs`.
+- **One chunk:** a mod or script build must produce exactly one chunk; only a bundle may load chunks with `import()`, named `<folder>/[name]-[hash].mjs`. With `modSplit`, a mod build may produce several `.js` chunks in the mod's folder; see [Split mods](#split-mods).
 - **Imports:** a mod may import only relative paths, `claude-code` and its subpaths; the build fails on `node:*` and on an import of a bundle. A script keeps only `node:*` and bundle entries external, a bundle only `node:*` and its own chunks.
 - **Globals:** the build fails when a mod chunk uses `process`, `Buffer`, `fetch` or `require`, because a mod runs without them; a local declaration of the same name is fine, and a `typeof` guard on the name itself (`typeof process !== "undefined"`) is not reported either, while `typeof process.env` and other reads are. Limits: a name is exempt only where a binding of it is in an enclosing scope; `globalThis` is followed through destructuring (also in a `for ... of` head over an array literal holding it) and through a name declared once from it, but not, for example, through an alias of an alias, a loop variable or a reassignment, and `global`, `self` or `window` are not detected.
 - **Shebang:** scripts must start with `#!/usr/bin/env node`, mods and bundles must not.
 - **File modes:** the plugin sets no file mode on built entries. Hooks and MCP servers start via `node` and need none; run `chmod 755` on built `bin` scripts yourself (the preset does this for every script).
 
+### Split mods
+
+The build checks every mod chunk with the mod rules, and that check refuses a source longer than 65536 UTF-16 code units or nested deeper than 128 brackets, so a mod that bundles to more than that fails the build. With `modSplit: true`, the plugin sets `output.codeSplitting` and `output.chunkFileNames` itself: every module except the mod entry goes into part chunks of about 60000 bytes each, named `<mod folder>/<mod name>-part-[hash].js`, for example `hooks/register-part-a1b2c3.js`. The main file `hooks/register.js` imports them by relative path.
+
+```ts
+claudeCode({ hooksTemplate: "hooks.template.json", modSplit: true });
+```
+
+- Every chunk lies in the mod's folder, ends in `.js` and imports only sibling chunks, `claude-code` and its subpaths.
+- The main mod file is checked with every mod rule. Part chunks are checked with every rule except `register`, because they do not export `register`.
+- The limits of 65536 code units and 128 bracket levels apply per chunk and per module. A single module above them stays an error; splitting helps only when the size or nesting is spread over several modules.
+- Script entries are never split and keep the one-chunk rule; bundles are unaffected.
+- The option overrides `output.chunkFileNames` for a mod build. `claude-code-check-mod` from [`@kwitsch/claude-code-plugin-cli`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/cli#mod-check) passes only on the main mod file; the build checks the part chunks.
+
 ## Options
 
 `claudeCode(options)` accepts every project option of the preset: `root`, `hooksTemplate`, `mcpTemplate`, `manifest`, `assets`, `scripts`, `bundles` and `files`. They are documented in the [preset README](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/tsdown-preset#options). In addition:
 
-| Option         | Default | Meaning                                                                                                      |
-| -------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `emitMetadata` | `true`  | Write `plugin.json`, `hooks.json` and `.mcp.json`, copy assets and files and check the layout of this build. |
-| `strict`       | `false` | Treat warnings as errors. Without it, warnings are logged through Rolldown.                                  |
-| `output`       | —       | Output path of the entry this build produces. Without it, the entry is derived from the input name.          |
+| Option         | Default | Meaning                                                                                                                 |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `emitMetadata` | `true`  | Write `plugin.json`, `hooks.json` and `.mcp.json`, copy assets and files and check the layout of this build.            |
+| `strict`       | `false` | Treat warnings as errors. Without it, warnings are logged through Rolldown.                                             |
+| `output`       | —       | Output path of the entry this build produces. Without it, the entry is derived from the input name.                     |
+| `modSplit`     | `false` | Split a mod into `.js` chunks of its own folder that each stay below the mod size limit. See [Split mods](#split-mods). |
 
 Errors fail the build with a `[claude-code]` message listing every problem; the codes are documented in [`@kwitsch/claude-code-plugin-core`](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/core#issues).
 

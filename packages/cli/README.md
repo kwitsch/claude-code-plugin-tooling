@@ -138,6 +138,7 @@ claude-code-check-mod <path>
 - A path ending in `.json` is a `hooks.json`: every `modules` entry is resolved against its folder and checked. Each entry must be a string and stay inside that folder; a missing or empty `modules` is an error.
 - Any other path is checked as a mod file.
 - On success it prints `"<file>" meets the Claude Code mod rules` per file and exits with code 0. Otherwise it prints one line per violated rule to stderr and exits with code 1.
+- Each file is checked on its own; relative imports are not followed. For a mod built with `modSplit` (see [Split mods](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#split-mods)), only the main mod file listed in `modules` passes: its part chunks do not export `register` and fail rule 6. The build checks the part chunks with every other rule.
 
 Rules, each reported as a `mod-invalid` error:
 
