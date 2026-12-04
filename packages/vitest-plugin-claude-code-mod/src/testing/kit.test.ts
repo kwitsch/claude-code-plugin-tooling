@@ -1631,6 +1631,19 @@ test(
   },
 );
 
+test(
+  "a mod's $.clock.now() follows mock.clock and advance, which is how a mod's time windows are tested",
+  async ($, on) => {
+    const clock = mock.clock(on, { now: 1_000_000 });
+
+    expect(await text($.command.run({ command: "now" }))).toBe("1000000");
+
+    await clock.advance(16_000);
+
+    expect(await text($.command.run({ command: "now" }))).toBe("1016000");
+  },
+);
+
 test("mock.clock accepts a function that wraps the test's on, as the engine does", async (_$, on) => {
   const clock = mock.clock(wrap(on));
 
