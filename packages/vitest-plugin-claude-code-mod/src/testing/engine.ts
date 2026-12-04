@@ -6,7 +6,7 @@ import type { Hook, HookApi, UiElement } from "./hooks.js";
 import type { Meter } from "./meter.js";
 import type { Data } from "./payload.js";
 import { answers, message } from "./payload.js";
-import { ENGINE, OPS, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
+import { ENGINE, NOT_CALLABLE, OPS, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
 import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "./ui-tree.js";
 
 export class Engine extends EngineCore {
@@ -155,6 +155,10 @@ export class Engine extends EngineCore {
                 }
 
                 const event = `${String(ns)}.${String(v)}`;
+
+                if (NOT_CALLABLE.has(event)) {
+                  return undefined;
+                }
 
                 if (event === "ui.resolve") {
                   return () => elements;
