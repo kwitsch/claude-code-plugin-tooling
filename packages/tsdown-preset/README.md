@@ -121,20 +121,21 @@ Test the result with `claude --plugin-dir plugin`.
 
 `pluginConfig(options)` returns a promise of tsdown configs; export it with `export default await`. A project that defines no mod, command script, MCP server, bin or skill script and no bundle fails with "nothing to build".
 
-| Option          | Default         | Meaning                                                                                                                  |
-| --------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `root`          | `process.cwd()` | Project root that holds `package.json`.                                                                                  |
-| `outDir`        | `"plugin"`      | Plugin output directory, relative to `root`. It is removed before every build and must not contain the root or a source. |
-| `strict`        | `true`          | Treat warnings as errors.                                                                                                |
-| `validate`      | `"auto"`        | Run `claude plugin validate --strict` after the build: `true`, `false`, or `"auto"` (only when `claude` is on `PATH`).   |
-| `overrides`     | `{}`            | Extra tsdown options applied to every generated config before the generated fields.                                      |
-| `hooksTemplate` | —               | Path of the hooks template, relative to `root`. See [Hooks template](#hooks-template).                                   |
-| `mcpTemplate`   | —               | Path of the `.mcp.json` template, relative to `root`. See [MCP servers](#mcp-servers).                                   |
-| `manifest`      | —               | Fields that override or extend the generated `plugin.json`. See [Manifest](#manifest).                                   |
-| `assets`        | `"assets"`      | Folder copied unchanged into the plugin. A missing default folder is fine; a missing explicit folder is `path-missing`.  |
-| `scripts`       | —               | `bin` and `skills` scripts. See [Bin and skill scripts](#bin-and-skill-scripts).                                         |
-| `bundles`       | —               | Shared bundles. See [Bundles and files](#bundles-and-files).                                                             |
-| `files`         | —               | Single files to copy. See [Bundles and files](#bundles-and-files).                                                       |
+| Option          | Default         | Meaning                                                                                                                                                                                                            |
+| --------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `root`          | `process.cwd()` | Project root that holds `package.json`.                                                                                                                                                                            |
+| `outDir`        | `"plugin"`      | Plugin output directory, relative to `root`. It is removed before every build and must not contain the root or a source.                                                                                           |
+| `strict`        | `true`          | Treat warnings as errors.                                                                                                                                                                                          |
+| `validate`      | `"auto"`        | Run `claude plugin validate --strict` after the build: `true`, `false`, or `"auto"` (only when `claude` is on `PATH`).                                                                                             |
+| `overrides`     | `{}`            | Extra tsdown options applied to every generated config before the generated fields.                                                                                                                                |
+| `modSplit`      | `false`         | Split each mod into `.js` chunks of its own folder that each stay below the mod size limit. See [Split mods](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/rolldown-plugin#split-mods). |
+| `hooksTemplate` | —               | Path of the hooks template, relative to `root`. See [Hooks template](#hooks-template).                                                                                                                             |
+| `mcpTemplate`   | —               | Path of the `.mcp.json` template, relative to `root`. See [MCP servers](#mcp-servers).                                                                                                                             |
+| `manifest`      | —               | Fields that override or extend the generated `plugin.json`. See [Manifest](#manifest).                                                                                                                             |
+| `assets`        | `"assets"`      | Folder copied unchanged into the plugin. A missing default folder is fine; a missing explicit folder is `path-missing`.                                                                                            |
+| `scripts`       | —               | `bin` and `skills` scripts. See [Bin and skill scripts](#bin-and-skill-scripts).                                                                                                                                   |
+| `bundles`       | —               | Shared bundles. See [Bundles and files](#bundles-and-files).                                                                                                                                                       |
+| `files`         | —               | Single files to copy. See [Bundles and files](#bundles-and-files).                                                                                                                                                 |
 
 With `validate` enabled, the check has a 30 second timeout; a failure aborts the build with a hint to set `validate: false`.
 

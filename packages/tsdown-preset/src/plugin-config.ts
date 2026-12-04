@@ -17,12 +17,15 @@ export interface PresetOptions extends PluginConfig {
   readonly validate?: boolean | "auto";
   /** Extra tsdown options applied to every config before the generated fields. */
   readonly overrides?: Partial<UserConfig>;
+  /** Split each mod into chunks of its own folder that each stay below the mod size limit (default false). */
+  readonly modSplit?: boolean;
 }
 
 const SHEBANG = "#!/usr/bin/env node";
 
 export async function pluginConfig(options: PresetOptions = {}): Promise<Array<UserConfig>> {
-  const { outDir = "plugin", strict = true, validate = "auto", overrides = {}, ...projectOptions } = options;
+  const { outDir = "plugin", strict = true, validate = "auto", overrides = {}, modSplit = false, ...projectOptions } =
+    options;
 
   const project = await loadProject(projectOptions);
 
@@ -91,7 +94,14 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
         alwaysBundle: [/./],
       },
       plugins: [
-        claudeCode({ ...projectOptions, root: project.root, emitMetadata: i === 0, strict, output: entry.output }),
+        claudeCode({
+          ...projectOptions,
+          root: project.root,
+          emitMetadata: i === 0,
+          strict,
+          output: entry.output,
+          modSplit: mod && modSplit,
+        }),
       ],
       format: "esm",
       platform: "node",
