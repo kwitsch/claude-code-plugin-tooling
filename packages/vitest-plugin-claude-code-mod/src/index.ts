@@ -2,12 +2,13 @@
 import type { ModRule, PackageJson } from "@kwitsch/claude-code-plugin-core";
 import { bundlesModImport, checkMod, isRelativeSpecifier, pluginManifest } from "@kwitsch/claude-code-plugin-core";
 import { existsSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Environment, Plugin, UserConfig } from "vite";
 import type {} from "vitest/config";
+import { builtModules } from "./built-mod.js";
 import { inlinePattern } from "./inline-pattern.js";
 import type { ProvidedOptions } from "./provided.js";
 import { PROVIDED_KEY } from "./provided.js";
@@ -144,6 +145,9 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   const graph = new Set<string>();
   const roots = new Set<string>();
   const edges = new Map<string, Set<string>>();
+  let buildRoot = "";
+  let built: ReadonlyArray<string> = [];
+  let builtCheck: { readonly signature: string; readonly done: Promise<void> } | undefined;
 
   const check = (ctx: HookContext, code: string, path: string): void => {
     if (!SOURCE_FILE.test(path)) {
@@ -167,6 +171,50 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     }
   };
 
+  const checkBuilt = async (ctx: HookContext): Promise<void> => {
+    built = await builtModules(buildRoot);
+
+    if (built.length === 0) {
+      builtCheck = undefined;
+
+      return;
+    }
+
+    let loaded: ReadonlyArray<{ readonly file: string; readonly code: string; readonly stamp: number }>;
+
+    try {
+      loaded = await Promise.all(
+        built.map(async (file) => ({ file, code: await readFile(file, "utf8"), stamp: (await stat(file)).mtimeMs })),
+      );
+    } catch {
+      built = [];
+      builtCheck = undefined;
+
+      return;
+    }
+
+    const signature = loaded.map(({ file, stamp }) => `${file}:${stamp}`).join("|");
+
+    if (builtCheck?.signature !== signature) {
+      builtCheck = {
+        signature,
+        done: (async () => {
+          ctx.warn(
+            `claudeCodeMod: checking the built mod ${
+              loaded.map(({ file }) => file).join(", ")
+            } instead of the source, as Claude Code loads it`,
+          );
+
+          for (const { file, code } of loaded) {
+            check(ctx, code, file);
+          }
+        })(),
+      };
+    }
+
+    return builtCheck.done;
+  };
+
   const joinGraph = async (ctx: HookContext, key: string, seen: Set<string>): Promise<void> => {
     if (seen.has(key)) {
       return;
@@ -178,7 +226,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       ctx.environment.mode === "dev" && SOURCE_FILE.test(key) && isAbsolute(key)
       && ctx.environment.moduleGraph.getModuleById(key) !== undefined
     ) {
-      if (!graph.has(key)) {
+      if (built.length === 0 && !graph.has(key)) {
         check(ctx, await readFile(key, "utf8"), key);
       }
 
@@ -238,6 +286,9 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
           defaults[key] = entry["default"];
         }
       }
+
+      buildRoot = root;
+      built = await builtModules(root);
 
       const mods = [options.mod].flat().map((m) => {
         const path = resolve(root, m);
@@ -320,7 +371,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     },
     transform: {
       order: "pre",
-      handler(code, id) {
+      async handler(code, id) {
         const path = toKey(id);
 
         if (graph.has(path) && !reaches(path)) {
@@ -328,7 +379,11 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         }
 
         if (graph.has(path)) {
-          check(this, code, path);
+          await checkBuilt(this);
+
+          if (built.length === 0) {
+            check(this, code, path);
+          }
         }
 
         return null;
