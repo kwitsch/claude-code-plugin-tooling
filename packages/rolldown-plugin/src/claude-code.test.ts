@@ -931,6 +931,28 @@ describe("mod split", () => {
     );
   });
 
+  it("names the codeSplitting group of a split mod, so rolldown reports no unnamed function group", async () => {
+    const root = await project(SPLIT_FILES);
+    let group: unknown;
+
+    const output: OutputOptions = {
+      plugins: [{
+        name: "capture",
+        outputOptions: (outputOptions) => {
+          const { codeSplitting } = outputOptions;
+
+          group = typeof codeSplitting === "object" ? codeSplitting.groups?.[0] : undefined;
+
+          return null;
+        },
+      }],
+    };
+
+    await build(root, SPLIT, undefined, output);
+
+    expect(group).toMatchObject({ debugName: expect.any(String) });
+  });
+
   it("rejects a part chunk outside the mod folder", async () => {
     const root = await project(SPLIT_FILES);
 
