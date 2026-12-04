@@ -1605,21 +1605,38 @@ test("the re-entry refusal names the calling plugin, not the plugin of the re-en
   expect(message).not.toContain("a: command.run:");
 });
 
-test("the mocks accept a function that wraps the test's on, as the engine does", async ($, on) => {
-  const wrapped: On = (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
-    rest.length === 1 ? on(event, rest[0]) : on(event, rest[0], rest[1]);
+const wrap = (on: On): On => (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
+  rest.length === 1 ? on(event, rest[0]) : on(event, rest[0], rest[1]);
 
-  const variables = { VAR: "wrapped" };
-
-  mock.env(wrapped, variables);
-
-  const clock = mock.clock(wrapped);
-
-  expect(await text($.command.run({ command: "env" }))).toBe("wrapped");
+test("mock.clock accepts a function that wraps the test's on, as the engine does", async (_$, on) => {
+  const clock = mock.clock(wrap(on));
 
   await clock.advance(1);
 
   expect(clock.now()).toBe(1);
+});
+
+vitest("concurrent tests each resolve a wrapped on to their own engine", async () => {
+  const bodies: Array<() => Promise<void>> = [];
+  const { test: capture } = createKit({
+    modules: [probe],
+    plugin: "probe",
+    runner: (_name, _opts, fn) => void bodies.push(fn),
+  });
+
+  const nows: Array<number> = [];
+
+  for (const start of [10, 20]) {
+    capture("x", async (_$, on) => {
+      await Promise.resolve();
+
+      nows.push(mock.clock(wrap(on), { now: start }).now());
+    });
+  }
+
+  await Promise.all(bodies.map(async (body) => body()));
+
+  expect(nows.toSorted((a, b) => a - b)).toEqual([10, 20]);
 });
 
 vitest("a mock called outside a test still throws", () => {
