@@ -25,7 +25,7 @@ export interface ClaudeCodeModOptions {
   /** Checks the mod's modules against the Claude Code mod sandbox (default true); `false`, or `false` for a single rule, reports violations as warnings instead of failing the run. */
   readonly strictSandbox?:
     | boolean
-    | Readonly<Partial<Record<"imports" | "computedImport" | "globals" | "timers", boolean>>>;
+    | Readonly<Partial<Record<"imports" | "computedImport" | "globals" | "timers" | "size", boolean>>>;
   /** Reports, with file and line, every `expect` matcher of `claude-code/testing` that is not among the eight the official kit documents, and every inline plugin `register` that uses a variable of the test file (default false); `true` warns, `"error"` fails the test. See the README section "Portable mode". */
   readonly portable?: boolean | "error";
 }
@@ -39,7 +39,9 @@ const TESTING_ENTRY = fileURLToPath(
   new URL(import.meta.url.endsWith(".ts") ? "./testing/index.ts" : "./testing.mjs", import.meta.url),
 );
 
-const SANDBOX_RULES = ["imports", "computedImport", "globals", "timers"] as const;
+const SANDBOX_RULES = ["imports", "computedImport", "globals", "timers", "size"] as const;
+
+const OVERSIZED = "source is longer than ";
 
 const SANDBOX_CHECK = {
   rules: { fileName: false, register: false, globals: true, timers: true },
@@ -120,13 +122,13 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       && Object.entries(givenSandbox).every(([key, value]) => isSandboxRule(key) && typeof value === "boolean"))
   ) {
     throw new Error(
-      "claudeCodeMod: strictSandbox must be a boolean or an object of boolean switches for imports, computedImport, globals and timers",
+      "claudeCodeMod: strictSandbox must be a boolean or an object of boolean switches for imports, computedImport, globals, timers and size",
     );
   }
 
   const sandbox = options.strictSandbox;
 
-  const isStrict = (rule: ModRule): boolean =>
+  const isStrict = (rule: ModRule | "size"): boolean =>
     typeof sandbox === "object" ? !isSandboxRule(rule) || sandbox[rule] !== false : sandbox !== false;
 
   const graph = new Set<string>();
@@ -143,7 +145,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     for (const issue of checkMod(code, path, SANDBOX_CHECK).issues) {
       const line = `${path}${issue.line === undefined ? "" : `:${issue.line}`}: ${issue.message}`;
 
-      if (isStrict(issue.rule)) {
+      if (isStrict(issue.message.startsWith(OVERSIZED) ? "size" : issue.rule)) {
         failures.push(line);
       } else {
         ctx.warn(line);
