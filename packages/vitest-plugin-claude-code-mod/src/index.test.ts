@@ -83,6 +83,54 @@ describe("claudeCodeMod", () => {
     );
   });
 
+  it("takes the declared option over the package.json entries per key and starts the options from its defaults", async () => {
+    await writeProject({
+      name: "my-mod",
+      userConfig: { limit: { type: "number", title: "Limit", default: 5 }, flag: { type: "boolean", default: true } },
+    });
+
+    const result = await runConfig(
+      claudeCodeMod({
+        mod: "hooks/register.js",
+        declared: {
+          limit: { type: "number", title: "Limit", min: 1, default: 7 },
+          name: { type: "string", default: "x" },
+        },
+      }),
+    );
+
+    expect(result).toMatchObject({
+      test: {
+        provide: {
+          claudeCodeMod: {
+            userConfig: { limit: 7, flag: true, name: "x" },
+            declared: {
+              limit: { type: "number", title: "Limit", min: 1, default: 7 },
+              flag: { type: "boolean", default: true },
+              name: { type: "string", default: "x" },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it("provides the declared option for a project whose package.json declares no userConfig", async () => {
+    await writeProject({ name: "my-mod" });
+
+    expect(
+      await runConfig(
+        claudeCodeMod({ mod: "hooks/register.js", declared: { limit: { type: "number", title: "Limit" } } }),
+      ),
+    ).toHaveProperty("test.provide.claudeCodeMod.declared", { limit: { type: "number", title: "Limit" } });
+  });
+
+  it("rejects a declared option that is not JSON-serializable", () => {
+    expect(() => claudeCodeMod({ mod: "m.js", declared: { limit: { check: () => true } } })).toThrow(
+      "claudeCodeMod: declared must be JSON-serializable",
+    );
+  });
+
   it("merges the userConfig option over the defaults, shallowly", async () => {
     await writeProject({ name: "my-mod", userConfig: { greeting: { default: "hi" }, keep: { default: { a: 1 } } } });
 
