@@ -857,7 +857,9 @@ describe("mod split", () => {
   it("splits the oversized mod into checked part chunks of its folder", async () => {
     const root = await project(SPLIT_FILES);
 
-    const { out } = await build(root, SPLIT);
+    const { out, warnings } = await build(root, SPLIT);
+
+    expect(warnings).toEqual([]);
 
     const names = await files(out);
     const parts = names.filter(isPart);

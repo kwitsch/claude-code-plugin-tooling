@@ -114,8 +114,17 @@ function checkSplitMod(chunks: ReadonlyArray<OutputChunk>, entry: ResolvedEntry)
 
   const dir = posix.dirname(entry.output);
   const own = new Set(chunks.map((chunk) => chunk.fileName));
+  const entryCount = chunks.filter((chunk) => chunk.isEntry).length;
+
+  if (entryCount !== 1) {
+    line(entry.output, `split mod has ${entryCount} entry chunks; expected exactly one`);
+  }
 
   for (const chunk of chunks) {
+    if (chunk.isEntry && (chunk.facadeModuleId === null || resolve(chunk.facadeModuleId) !== entry.sourcePath)) {
+      line(chunk.fileName, "an extra entry chunk is not allowed; a split mod has exactly one entry");
+    }
+
     if (!chunk.fileName.startsWith(`${dir}/`) || !chunk.fileName.endsWith(".js")) {
       line(chunk.fileName, `chunk must lie in "${dir}/" and end in ".js"`);
     }
@@ -257,8 +266,10 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
 
       return {
         ...outputOptions,
+        strictExecutionOrder: mod() !== undefined,
         codeSplitting: {
           groups: [{
+            debugName: "mod-part",
             name: () => {
               const from = mod();
 
