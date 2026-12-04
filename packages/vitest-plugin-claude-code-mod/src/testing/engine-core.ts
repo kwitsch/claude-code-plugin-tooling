@@ -43,8 +43,27 @@ export abstract class EngineCore extends EngineBottom {
     this.cfg = cfg;
   }
 
-  stubOn: (event: string, a: HookFn | Data, b?: HookFn) => { catch: (handler: HookFn) => void } = (event, a, b) =>
-    this.addStub(event, a, b, false);
+  private unmeteredFor: string | undefined;
+
+  stubOn: (event: string, a: HookFn | Data, b?: HookFn) => { catch: (handler: HookFn) => void } = (event, a, b) => {
+    const unmetered = this.unmeteredFor === event;
+
+    if (unmetered) {
+      this.unmeteredFor = undefined;
+    }
+
+    return this.addStub(event, a, b, unmetered);
+  };
+
+  registerUnmetered<T>(event: string, register: () => T): T {
+    this.unmeteredFor = event;
+
+    try {
+      return register();
+    } finally {
+      this.unmeteredFor = undefined;
+    }
+  }
 
   addStub(
     event: string,

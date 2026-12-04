@@ -50,11 +50,9 @@ export const mock: Mock = {
     on("clock.now", () => ({ value: now }));
 
     for (const ev of ["clock.sleep", "clock.after", "clock.every"]) {
-      engine.addStub(
+      engine.registerUnmetered(
         ev,
-        async (_$, e, next) => (await wait(Number(e.ms), next.signal), { value: undefined }),
-        undefined,
-        true,
+        () => on(ev, async (_$, e, next) => (await wait(Number(e.ms), next.signal), { value: undefined })),
       );
     }
 
