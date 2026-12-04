@@ -82,6 +82,36 @@ export function register(on, _options) {
     }
   });
 
+  on("command.run", { command: "call-turn-complete" }, async ($) => {
+    try {
+      await $.turn.complete({ turnId: "t", reason: "answer", answer: "a", durationMs: 1, isAborted: false });
+
+      return { text: "called" };
+    } catch (error) {
+      return { text: error.message };
+    }
+  });
+
+  on("command.run", { command: "call-session-start" }, async ($) => {
+    try {
+      await $.session.start({ source: "startup", cwd: "/p", surface: "terminal", isInteractive: true });
+
+      return { text: "called" };
+    } catch (error) {
+      return { text: error.message };
+    }
+  });
+
+  on("command.run", { command: "call-session-end" }, async ($) => {
+    try {
+      await $.session.end({ reason: "other" });
+
+      return { text: "called" };
+    } catch (error) {
+      return { text: error.message };
+    }
+  });
+
   on("command.run", { command: "save" }, async ($, e) => {
     try {
       await $.store.set("k", e.args);

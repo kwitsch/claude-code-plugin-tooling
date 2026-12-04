@@ -11,6 +11,7 @@ export const SKIPS: Record<string, ReadonlyArray<string> | undefined> = {
 };
 
 export const SURFACES: ReadonlyArray<string> = ["terminal", "desktop", "vscode", "mobile"];
+export const NOT_CALLABLE: ReadonlySet<string> = new Set(["turn.complete", "session.start", "session.end"]);
 export const STREAMING: ReadonlySet<string> = new Set(["turn.step", "process.spawn"]);
 
 export const POSITIONAL: Record<string, Array<string> | undefined> = {

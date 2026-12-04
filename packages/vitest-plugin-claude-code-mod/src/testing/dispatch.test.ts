@@ -24,6 +24,18 @@ test("the test's own $ fires events as the engine", async ($) => {
   expect(JSON.parse(await text($.command.run({ command: "origin" })))).toEqual({ plugin: "engine", tier: "core" });
 });
 
+for (
+  const [command, call] of [
+    ["call-turn-complete", "$.turn.complete"],
+    ["call-session-start", "$.session.start"],
+    ["call-session-end", "$.session.end"],
+  ] as const
+) {
+  test(`a mod cannot call ${call}, only a test fires the event`, async ($) => {
+    expect(await text($.command.run({ command }))).toContain("is not a function");
+  });
+}
+
 test("a stub registered after the first call on $ throws", async ($, on) => {
   await $.command.run({ command: "origin" });
 
