@@ -1,6 +1,6 @@
 // oxlint-disable-next-line import/no-namespace -- vi.spyOn needs the module namespace object to observe claudeCode calls
 import * as rolldownPlugin from "@kwitsch/rolldown-plugin-claude-code";
-import { access, chmod, readFile, stat, writeFile } from "node:fs/promises";
+import { access, chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { OutExtensionContext, TsdownHooks, UserConfig } from "tsdown";
 import { build } from "tsdown";
@@ -506,5 +506,49 @@ describe("mod imports", () => {
     await build({ ...config, config: false, logLevel: "silent" });
 
     await expect(readFile(join(root, "plugin/hooks/register.js"), "utf8")).resolves.toContain("claude-code/testing");
+  });
+});
+
+const part = (name: string, first: string, second: string) =>
+  `export const ${name}: ReadonlyArray<string> = [\n  "${first.repeat(12_500)}",\n  "${second.repeat(12_500)}",\n];\n`;
+
+describe("mod split", () => {
+  const SPLIT_ONLY = {
+    ...MOD_ONLY,
+    "src/part-1.ts": part("PART_1", "a", "b"),
+    "src/part-2.ts": part("PART_2", "c", "d"),
+    "src/part-3.ts": part("PART_3", "e", "f"),
+    "src/register.ts": [
+      "import { PART_1 } from \"./part-1.js\";",
+      "import { PART_2 } from \"./part-2.js\";",
+      "import { PART_3 } from \"./part-3.js\";",
+      "export function register(): number {",
+      "  return PART_1.length + PART_2.length + PART_3.length;",
+      "}",
+      "",
+    ].join("\n"),
+  };
+
+  it("forwards modSplit only to the mod build", async () => {
+    const root = await project(THREE);
+
+    await pluginConfig({ root, ...TEMPLATE, modSplit: true });
+
+    const calls = claudeCodeSpy.mock.calls.map(([options]) => options);
+
+    expect(calls.map((options) => options?.modSplit)).toEqual([true, false, false]);
+  });
+
+  it("builds a split mod with tsdown", async () => {
+    const root = await project(SPLIT_ONLY);
+
+    const [config] = await pluginConfig({ root, ...TEMPLATE, validate: false, modSplit: true });
+
+    await build({ ...config, config: false, logLevel: "silent" });
+
+    const names = await readdir(join(root, "plugin/hooks"));
+
+    expect(names).toContain("register.js");
+    expect(names.filter((name) => /^register-part-[\w-]+\.js$/.test(name)).length).toBeGreaterThanOrEqual(1);
   });
 });

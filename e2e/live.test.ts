@@ -38,4 +38,15 @@ describe.skipIf(!process.env.ANTHROPIC_API_KEY)("live run", () => {
     // oxlint-disable-next-line landmines/no-flake-masking -- a real claude run is bounded by its 170s spawn timeout; the 5s default cannot cover it
     180_000,
   );
+
+  it(
+    "mod-split loads its part chunks",
+    () => {
+      const { stdout, stderr } = runClaude([...args(fixturePlugin("mod-split")), "--debug"], undefined, 170_000);
+
+      expect(stdout + stderr).toMatch(/hooks module did not load:[^\n]*part chunk evaluated/);
+    },
+    // oxlint-disable-next-line landmines/no-flake-masking -- a real claude run is bounded by its 170s spawn timeout; the 5s default cannot cover it
+    180_000,
+  );
 });

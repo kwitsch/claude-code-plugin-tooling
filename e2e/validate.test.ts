@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { fixturePlugin, validatePlugin } from "./claude.js";
 
-it.each(["mod-only", "script-only", "mcp-server", "mcp-hook"])("%s passes validate --strict", (name) => {
+it.each(["mod-only", "mod-split", "script-only", "mcp-server", "mcp-hook"])("%s passes validate --strict", (name) => {
   const { status, report } = validatePlugin(fixturePlugin(name));
 
   expect({ status, manifest: report.manifest }).toMatchObject({ status: 0 });

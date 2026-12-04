@@ -1,0 +1,9 @@
+{
+  "name": "mod-split",
+  "version": "0.0.0",
+  "description": "Fixture: a mod split into part chunks with modSplit, built with rolldown directly.",
+  "author": {
+    "name": "Kwitsch"
+  },
+  "license": "MIT"
+}
