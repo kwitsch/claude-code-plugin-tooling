@@ -1634,6 +1634,18 @@ for (const [i, arrange] of twice.entries()) {
   });
 }
 
+test("mock.env answers from a copy of its variables, as the engine does", async ($, on) => {
+  const variables = { VAR: "first" };
+
+  mock.env(on, variables);
+
+  expect(await text($.command.run({ command: "env" }))).toBe("first");
+
+  variables.VAR = "second";
+
+  expect(await text($.command.run({ command: "env" }))).toBe("first");
+});
+
 test("two stubs for one event with different matchers are allowed", async ($, on) => {
   on("command.run", { command: "a" }, () => ({ text: "a" }));
   on("command.run", { command: "b" }, () => ({ text: "b" }));
