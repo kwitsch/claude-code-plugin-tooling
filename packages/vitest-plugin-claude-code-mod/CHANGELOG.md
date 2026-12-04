@@ -1,5 +1,15 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.23.0
+
+### Minor Changes
+
+- ef7d285: BREAKING: `mock.clock(on).set(ms)` throws `set(ms): a time in milliseconds at or past now (<now>); the clock does not run backwards` for a time before now (or one that is not a number), as `claude plugin test` does, instead of moving the clock backwards.
+
+### Patch Changes
+
+- 2a23f53: `mock.clock` accepts a function that wraps the test's `on`, as `claude plugin test` does, instead of throwing `mock: pass the test's own on`.
+
 ## 0.22.0
 
 ### Minor Changes
