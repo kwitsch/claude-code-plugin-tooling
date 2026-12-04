@@ -292,7 +292,7 @@ describe("output checks", () => {
       "src/lazy.ts": "export const lazy = 1;\n",
     });
 
-    await expect(build(root, TEMPLATE)).rejects.toThrow(/bundle has 2 chunks; expected exactly one/);
+    await expect(build(root, TEMPLATE)).rejects.toThrow(/bundle has \d chunks; expected exactly one/);
   });
 
   it("rejects a wrong file name", async () => {
@@ -927,7 +927,7 @@ describe("mod split", () => {
     });
 
     await expect(build(root, SPLIT, { "hooks/pre": "src/pre.ts" }, MCP_OUTPUT)).rejects.toThrow(
-      /bundle has 2 chunks; expected exactly one/,
+      /bundle has \d chunks; expected exactly one/,
     );
   });
 

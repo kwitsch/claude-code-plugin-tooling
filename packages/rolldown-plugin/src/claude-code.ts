@@ -266,7 +266,7 @@ export function claudeCode(options: ClaudeCodeOptions = {}): Plugin {
 
       return {
         ...outputOptions,
-        strictExecutionOrder: mod() !== undefined,
+        strictExecutionOrder: outputOptions.strictExecutionOrder ?? true,
         codeSplitting: {
           groups: [{
             debugName: "mod-part",
