@@ -1608,6 +1608,29 @@ test("the re-entry refusal names the calling plugin, not the plugin of the re-en
 const wrap = (on: On): On => (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
   rest.length === 1 ? on(event, rest[0]) : on(event, rest[0], rest[1]);
 
+test(
+  "mock.clock's set moves forward, and refuses a time before now or not a number as the engine does",
+  async (_$, on) => {
+    const clock = mock.clock(on);
+
+    await clock.advance(1000);
+
+    await clock.set(1000);
+
+    await clock.set(1500.5);
+
+    expect(clock.now()).toBe(1500.5);
+
+    const backwards = "set(ms): a time in milliseconds at or past now (1500.5); the clock does not run backwards";
+
+    expect(() => clock.set(500)).toThrow(new TypeError(backwards));
+
+    expect(() => clock.set(Number.NaN)).toThrow(new TypeError(backwards));
+
+    expect(clock.now()).toBe(1500.5);
+  },
+);
+
 test("mock.clock accepts a function that wraps the test's on, as the engine does", async (_$, on) => {
   const clock = mock.clock(wrap(on));
 

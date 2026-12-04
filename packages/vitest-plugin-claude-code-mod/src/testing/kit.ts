@@ -89,7 +89,15 @@ export const mock: Mock = {
     return {
       now: () => now,
       advance,
-      set: (ms: number) => advance(ms - now),
+      set: (ms: number) => {
+        if (typeof ms !== "number" || !(ms >= now)) {
+          throw new TypeError(
+            `set(ms): a time in milliseconds at or past now (${now}); the clock does not run backwards`,
+          );
+        }
+
+        return advance(ms - now);
+      },
       settle: () => advance(0),
       sleep: (ms: number) => wait(ms),
     };
