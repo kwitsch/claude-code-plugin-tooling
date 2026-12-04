@@ -2,7 +2,7 @@
 import type { ModRule, PackageJson } from "@kwitsch/claude-code-plugin-core";
 import { bundlesModImport, checkMod, isRelativeSpecifier, pluginManifest } from "@kwitsch/claude-code-plugin-core";
 import { existsSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -145,8 +145,9 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
   const graph = new Set<string>();
   const roots = new Set<string>();
   const edges = new Map<string, Set<string>>();
+  let buildRoot = "";
   let built: ReadonlyArray<string> = [];
-  let builtCheck: Promise<void> | undefined;
+  let builtCheck: { readonly signature: string; readonly done: Promise<void> } | undefined;
 
   const check = (ctx: HookContext, code: string, path: string): void => {
     if (!SOURCE_FILE.test(path)) {
@@ -170,18 +171,34 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
     }
   };
 
-  const checkBuilt = (ctx: HookContext): Promise<void> => {
-    builtCheck ??= (async () => {
-      ctx.warn(
-        `claudeCodeMod: checking the built mod ${built.join(", ")} instead of the source, as Claude Code loads it`,
-      );
+  const checkBuilt = async (ctx: HookContext): Promise<void> => {
+    built = await builtModules(buildRoot);
 
-      for (const file of built) {
-        check(ctx, await readFile(file, "utf8"), file);
-      }
-    })();
+    if (built.length === 0) {
+      builtCheck = undefined;
 
-    return builtCheck;
+      return;
+    }
+
+    const files = built;
+    const signature = (await Promise.all(files.map(async (file) => `${file}:${(await stat(file)).mtimeMs}`))).join("|");
+
+    if (builtCheck?.signature !== signature) {
+      builtCheck = {
+        signature,
+        done: (async () => {
+          ctx.warn(
+            `claudeCodeMod: checking the built mod ${files.join(", ")} instead of the source, as Claude Code loads it`,
+          );
+
+          for (const file of files) {
+            check(ctx, await readFile(file, "utf8"), file);
+          }
+        })(),
+      };
+    }
+
+    return builtCheck.done;
   };
 
   const joinGraph = async (ctx: HookContext, key: string, seen: Set<string>): Promise<void> => {
@@ -256,6 +273,7 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         }
       }
 
+      buildRoot = root;
       built = await builtModules(root);
 
       const mods = [options.mod].flat().map((m) => {
@@ -347,9 +365,9 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
         }
 
         if (graph.has(path)) {
-          if (built.length > 0) {
-            await checkBuilt(this);
-          } else {
+          await checkBuilt(this);
+
+          if (built.length === 0) {
             check(this, code, path);
           }
         }

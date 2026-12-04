@@ -1,6 +1,6 @@
 import type { PackageJson } from "@kwitsch/claude-code-plugin-core";
 import { checkMod } from "@kwitsch/claude-code-plugin-core";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Writable } from "node:stream";
@@ -572,6 +572,27 @@ describe("claudeCodeMod sandbox hooks", () => {
 
       expect(String(error)).toContain(join(root, "plugin/hooks/part.js"));
       expect(String(error)).toContain("source is longer than 65536 UTF-16 code units");
+    });
+
+    it("checks a rebuilt module again instead of keeping the first result", async () => {
+      const path = join(root, "hooks/register.js");
+      const plugin = await sandboxPlugin("export function register() {}\n");
+      const bad = "import { readFileSync } from \"node:fs\";\nexport function register() { readFileSync; }\n";
+
+      await writeBuild({ "register.js": bad });
+      await runConfig(plugin);
+
+      await expect(callHook(plugin, "transform", fakeContext(), "", path)).rejects.toThrow("node:fs");
+
+      await writeBuild({ "register.js": "export function register() {}\n" });
+      await utimes(join(root, "plugin/hooks/register.js"), new Date(), new Date(Date.now() + 5000));
+
+      await expect(callHook(plugin, "transform", fakeContext(), "", path)).resolves.toBeNull();
+
+      await writeBuild({ "register.js": bad });
+      await utimes(join(root, "plugin/hooks/register.js"), new Date(), new Date(Date.now() + 10_000));
+
+      await expect(callHook(plugin, "transform", fakeContext(), "", path)).rejects.toThrow("node:fs");
     });
 
     it("falls back to the source when a listed built module is missing", async () => {
