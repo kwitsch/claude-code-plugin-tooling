@@ -25,7 +25,7 @@
     "@interfere/landmines": "^0.4.0",
     "dprint": "0.66.1",
     "oxlint": "1.96.0",
-    "tsrs": "7.1.0-beta.tsrs6"
+    "tsrs": "7.1.0-beta.tsrs8"
   },
   "packageManager": "pnpm@12.25.1",
   "devEngines": {
