@@ -1,6 +1,6 @@
 {
   "name": "@kwitsch/vitest-plugin-claude-code-mod",
-  "version": "0.26.1",
+  "version": "0.27.0",
   "description": "Vitest plugin that tests Claude Code mods with the claude-code/testing API.",
   "keywords": ["claude-code", "claude-code-plugin", "claude-code-mod", "vitest", "vitest-plugin"],
   "repository": {
