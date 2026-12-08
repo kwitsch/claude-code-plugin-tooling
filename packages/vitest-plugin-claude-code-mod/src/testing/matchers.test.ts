@@ -50,6 +50,8 @@ test("every matcher of the official kit negates with not", () => {
   expect([1]).not.toHaveLength(2);
   expect("abc").not.toStartWith("b");
   expect("abc").not.toEndWith("b");
+  expect(123).not.toStartWith("1");
+  expect(undefined).not.toEndWith("x");
   expect(1).not.toBeNull();
   expect(() => {}).not.toThrow();
 });

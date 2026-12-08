@@ -50,7 +50,7 @@ Projects that declare `userConfig` through the `manifest` option of the Rolldown
 
 The options a mod would get are checked against the `userConfig` entries that `package.json` and the `declared` option declare (`type`, `min`, `max`, `required`), and a mismatch fails the test with Claude Code's text, for example `options do not fit plugin.json userConfig: Limit must be a number`.
 
-For type checking, the kit's `claude-code/testing` entry is typed by Claude Code's own declaration: `test`, `mock`, `TestBody`, `Engine` and every other type of the official module come from it. The package ships that declaration as `dist/claude-code.d.ts`. A test file that imports `claude-code/testing` needs it in the TypeScript program, so include it in your `tsconfig.json`; the copy that Claude Code writes beside a mod (`.claude-plugin/types/claude-code/index.d.ts`) does the same job and may sit next to it, as both declare the same modules:
+For type checking, the kit's `claude-code/testing` entry is typed by Claude Code's own declaration: `test`, `mock`, `TestBody`, `Engine` and every other type of the official module come from it. The package ships that declaration as `dist/claude-code.d.ts`. A test file that imports `claude-code/testing` needs it in the TypeScript program, so include it in your `tsconfig.json`. Include only one declaration: the copy that Claude Code writes beside a mod (`.claude-plugin/types/claude-code/index.d.ts`) can replace it, but two copies of different Claude Code versions redeclare the same modules with different shapes:
 
 ```json
 {

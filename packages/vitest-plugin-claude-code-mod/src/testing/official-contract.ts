@@ -10,7 +10,8 @@ import type {
   tier as officialTier,
 } from "claude-code/testing";
 import type { TestOptions as KitOptions } from "./api-types.js";
-import type { describe as kitDescribe, expect as kitExpect, tier as kitTier } from "./index.js";
+import type { describe as kitDescribe, tier as kitTier } from "./index.js";
+import { expect as kitExpect } from "./index.js";
 import type { mock as kitMock } from "./kit.js";
 
 type Keys<A, B> = [keyof A] extends [keyof B] ? [keyof B] extends [keyof A] ? true : never : never;
@@ -48,4 +49,15 @@ export const contract: KitMatchesOfficial = {
   mockStoreArguments: true,
   mockEnvArguments: true,
   mockSession: true,
+};
+
+declare const readonlyPath: ReadonlyArray<string>;
+
+declare const readonlyItems: ReadonlyArray<number>;
+
+export const readonlyArguments = async (): Promise<void> => {
+  kitExpect({ a: 1 }).toHaveProperty(readonlyPath);
+  kitExpect({ a: 1 }).not.toHaveProperty(readonlyPath);
+  kitExpect([1]).toEqual(kitExpect.arrayContaining(readonlyItems));
+  await kitExpect(Promise.resolve({ a: 1 })).resolves.toHaveProperty(readonlyPath);
 };

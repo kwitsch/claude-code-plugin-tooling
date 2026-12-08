@@ -44,10 +44,10 @@ interface PathMatcher<R> {
 type WithPath<R> = PathMatcher<R> & { not: PathMatcher<R> };
 
 /** Vitest's `expect` with the signatures the official kit declares and Vitest's types refuse: a read-only array as a `toHaveProperty` path or as the items of `arrayContaining`. */
-export type KitExpect = ExpectStatic & {
+export type KitExpect = {
   (actual: unknown, message?: string): Assertion & WithPath<void> & {
     resolves: WithPath<Promise<void>>;
     rejects: WithPath<Promise<void>>;
   };
   arrayContaining: (items: ReadonlyArray<unknown>) => ReturnType<ExpectStatic["arrayContaining"]>;
-};
+} & ExpectStatic;
