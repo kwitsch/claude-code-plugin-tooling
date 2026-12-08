@@ -21,5 +21,6 @@ export default defineConfig({
     "fixtures/*/plugin",
     "fixtures/*/src/hook-types.d.ts",
     ".claude/worktrees",
+    "types/claude-code.d.ts",
   ],
 });

@@ -2,14 +2,14 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { test as vitestTest } from "vitest";
 import type { Body, EngineConfig, Mock, TestFn, TestOptions } from "./api-types.js";
 import { Engine } from "./engine.js";
-import type { On } from "./hooks.js";
+import type { RuntimeOn } from "./hooks.js";
 import { userConfigProblem } from "./user-config.js";
 
-const engines = new WeakMap<On, Engine>();
+const engines = new WeakMap<RuntimeOn, Engine>();
 
 const running = new AsyncLocalStorage<Engine>();
 
-const engineOf = (on: On) => {
+const engineOf = (on: RuntimeOn) => {
   const e = engines.get(on) ?? (typeof on === "function" ? running.getStore() : undefined);
 
   if (!e) {

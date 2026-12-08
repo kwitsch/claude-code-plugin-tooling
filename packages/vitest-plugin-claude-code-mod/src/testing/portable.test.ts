@@ -11,9 +11,33 @@ import { claudeCodeMod } from "../index.js";
 import type { Plugin } from "./api-types.js";
 import { locate, OFFICIAL_MATCHERS, portableExpect, portablePlugins } from "./portable.js";
 
-const EIGHT = ["toBe", "toEqual", "toMatch", "toMatchObject", "toContain", "toBeDefined", "toBeUndefined", "toThrow"];
+const OFFICIAL = [
+  "toBe",
+  "toEqual",
+  "toStrictEqual",
+  "toMatchObject",
+  "toContain",
+  "toContainEqual",
+  "toHaveLength",
+  "toHaveProperty",
+  "toBeUndefined",
+  "toBeDefined",
+  "toBeNull",
+  "toBeTruthy",
+  "toBeFalsy",
+  "toBeNaN",
+  "toBeGreaterThan",
+  "toBeGreaterThanOrEqual",
+  "toBeLessThan",
+  "toBeLessThanOrEqual",
+  "toMatch",
+  "toStartWith",
+  "toEndWith",
+  "toBeInstanceOf",
+  "toThrow",
+];
 
-const WORDING = "not among the eight matchers the official kit documents";
+const WORDING = "not among the matchers the official kit documents";
 
 const OFFICIAL_CALLS: ReadonlyArray<readonly [string, (e: ExpectStatic) => void]> = [
   ["toBe", (e) => {
@@ -51,8 +75,8 @@ const setup = (mode: true | "error" = true) => {
 };
 
 describe("OFFICIAL_MATCHERS", () => {
-  it("is exactly the eight matchers the official kit documents", () => {
-    expect([...OFFICIAL_MATCHERS]).toEqual(EIGHT);
+  it("is exactly the matchers the official kit documents", () => {
+    expect([...OFFICIAL_MATCHERS]).toEqual(OFFICIAL);
   });
 });
 
@@ -65,13 +89,13 @@ describe("portableExpect", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each(["toHaveLength", "toBeGreaterThan"])("warns once with matcher, file and line for %s", (name) => {
+  it.each(["toBeOneOf", "toBeTypeOf"])("warns once with matcher, file and line for %s", (name) => {
     const { warn, check } = setup();
 
-    if (name === "toHaveLength") {
-      check([1, 2]).toHaveLength(2);
+    if (name === "toBeOneOf") {
+      check(2).toBeOneOf([2]);
     } else {
-      check(2).toBeGreaterThan(1);
+      check(2).toBeTypeOf("number");
     }
 
     expect(warn).toHaveBeenCalledTimes(1);
@@ -82,13 +106,13 @@ describe("portableExpect", () => {
     expect(message).toMatch(/portable\.test\.ts:\d+: /);
     expect(message).toContain("portable");
     expect(message).toContain(WORDING);
-    expect(message).toContain(EIGHT.join(", "));
+    expect(message).toContain(OFFICIAL.join(", "));
   });
 
   it("still runs the matcher, so a real failure is not hidden", () => {
     const { warn, check } = setup();
 
-    expect(() => check([1]).toHaveLength(2)).toThrow("to have a length of 2");
+    expect(() => check(1).toBeOneOf([2])).toThrow("to be one of");
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -112,20 +136,20 @@ describe("portableExpect", () => {
   it("does not let a modifier hide an unofficial matcher", () => {
     const { warn, check } = setup();
 
-    check([1]).not.toHaveLength(2);
+    check(1).not.toBeOneOf([2]);
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain("toHaveLength()");
+    expect(String(warn.mock.calls[0]?.[0])).toContain("toBeOneOf()");
   });
 
-  it("throws under error mode with matcher and location, and stays silent for the eight", () => {
+  it("throws under error mode with matcher and location, and stays silent for the official matchers", () => {
     const { warn, check } = setup("error");
 
     for (const [, call] of OFFICIAL_CALLS) {
       call(check);
     }
 
-    expect(() => check([1]).toHaveLength(1)).toThrow(/portable\.test\.ts:\d+: portable: toHaveLength\(\)/);
+    expect(() => check(1).toBeOneOf([1])).toThrow(/portable\.test\.ts:\d+: portable: toBeOneOf\(\)/);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -133,12 +157,12 @@ describe("portableExpect", () => {
     const { warn, check } = setup();
 
     for (let index = 0; index < 3; index += 1) {
-      check([1]).toHaveLength(1);
+      check(1).toBeOneOf([1]);
     }
 
     expect(warn).toHaveBeenCalledTimes(1);
 
-    check([1]).toHaveLength(1);
+    check(1).toBeOneOf([1]);
 
     expect(warn).toHaveBeenCalledTimes(2);
   });
@@ -177,7 +201,7 @@ interface PortableRun {
   readonly snapshotFile: string | undefined;
 }
 
-const CALL = "  expect([1]).toHaveLength(1);";
+const CALL = "  expect(1).toBeOneOf([1]);";
 
 const SOURCE: ReadonlyArray<string> = [
   "import { expect, test } from \"claude-code/testing\";",
@@ -269,10 +293,10 @@ describe("portable mode in a real Vitest run", () => {
     const run = runs.get("warn");
 
     expect(run?.state).toBe("passed");
-    expect(run?.output).toContain("toHaveLength()");
+    expect(run?.output).toContain("toBeOneOf()");
     expect(run?.output).toMatch(new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: `));
     expect(run?.states).toEqual(["passed"]);
-    expect(run?.file).toContain("expect([1]).toHaveLength(1);");
+    expect(run?.file).toContain("expect(1).toBeOneOf([1]);");
     expect(run?.snapshotFile).toBeUndefined();
   });
 
@@ -282,7 +306,7 @@ describe("portable mode in a real Vitest run", () => {
     expect(run?.state).toBe("failed");
 
     expect(run?.messages.join("\n")).toMatch(
-      new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: toHaveLength\(\)`),
+      new RegExp(String.raw`mod\.test\.js:${run?.line}: portable: toBeOneOf\(\)`),
     );
   });
 
@@ -471,7 +495,7 @@ describe("portable chai chains", () => {
     const { check } = setup("error");
 
     for (let index = 0; index < 2; index += 1) {
-      expect(() => check([1]).toHaveLength(1)).toThrow(/portable: toHaveLength\(\)/);
+      expect(() => check(1).toBeOneOf([1])).toThrow(/portable: toBeOneOf\(\)/);
     }
   });
 
@@ -482,7 +506,7 @@ describe("portable chai chains", () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/portable\.test\.ts:\d+: portable: true is not among/);
-    expect(String(warn.mock.calls[0]?.[0])).toContain(EIGHT.join(", "));
+    expect(String(warn.mock.calls[0]?.[0])).toContain(OFFICIAL.join(", "));
   });
 
   it.each(PROPERTY_READS)("names the property %s in its report", (name, call) => {

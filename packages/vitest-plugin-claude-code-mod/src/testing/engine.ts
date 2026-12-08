@@ -2,7 +2,7 @@
 import { runAct } from "./acts.js";
 import type { Caller, Mounted, Site, TestApi } from "./api-types.js";
 import { EngineCore } from "./engine-core.js";
-import type { Hook, HookApi, UiElement } from "./hooks.js";
+import type { Hook, RuntimeHookApi, UiElement } from "./hooks.js";
 import type { Meter } from "./meter.js";
 import type { Data } from "./payload.js";
 import { answers, message } from "./payload.js";
@@ -63,7 +63,7 @@ export class Engine extends EngineCore {
     path: ReadonlyArray<Hook>,
     meter: () => Meter,
     site?: Site,
-  ): { $: HookApi; end: () => boolean } {
+  ): { $: RuntimeHookApi; end: () => boolean } {
     let running = true;
     const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running, site };
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
@@ -203,7 +203,7 @@ export class Engine extends EngineCore {
             },
           ),
       },
-    ) as HookApi;
+    ) as RuntimeHookApi;
 
     return { $, end: (): boolean => (running = false) };
   }

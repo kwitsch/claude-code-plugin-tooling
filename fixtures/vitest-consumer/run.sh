@@ -40,5 +40,14 @@ overrides:
 EOF
 
 cd "$C"
-pnpm add -D "$plugin_tgz" "vitest@$vt" "vite@$vi"
+ts=$(catalog typescript)
+[ -n "$ts" ] || { echo 'catalog lookup failed' >&2; exit 1; }
+printf '%s\n' '{"compilerOptions":{"module":"nodenext","strict":true,"noEmit":true,"skipLibCheck":true,"types":[]},"include":["src/typed.ts"]}' > tsconfig.json
+printf '%s\n' '{"extends":"./tsconfig.json","include":["src/typed.ts",".claude-plugin/types/claude-code/index.d.ts"]}' > tsconfig.engine.json
+mkdir -p .claude-plugin/types/claude-code
+cp "$root/types/claude-code.d.ts" .claude-plugin/types/claude-code/index.d.ts
+pnpm add -D "$plugin_tgz" "vitest@$vt" "vite@$vi" "typescript@$ts"
 pnpm exec vitest run
+# the packed kit ships the official declaration: it types the entry alone and beside the copy Claude Code writes
+pnpm exec tsc -p .
+pnpm exec tsc -p tsconfig.engine.json

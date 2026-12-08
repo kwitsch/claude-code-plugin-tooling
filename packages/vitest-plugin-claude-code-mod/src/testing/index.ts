@@ -1,9 +1,12 @@
 /* oxlint-disable landmines/max-exports-per-module -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
+import type { mock as officialMock, test as officialTest } from "claude-code/testing";
 import { pathToFileURL } from "node:url";
 import { expect as vitestExpect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
+import type { KitExpect } from "./matchers.js";
+import "./matchers.js";
 import type { Body, TestFn, TestOptions } from "./api-types.js";
-import { createKit } from "./kit.js";
+import { createKit, mock as kitMock } from "./kit.js";
 import type { Tier } from "./next.js";
 import { portableExpect, portablePlugins } from "./portable.js";
 
@@ -11,23 +14,33 @@ export { describe } from "vitest";
 
 const portable = inject(PROVIDED_KEY)?.portable ?? false;
 
-/** Vitest's own `expect`; with the plugin's `portable` option it also reports matchers not among the eight the official kit documents. */
-export const expect: typeof vitestExpect = portable === false
+/** Vitest's own `expect`; with the plugin's `portable` option it also reports matchers not among the ones the official kit documents. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Vitest's runtime accepts the read-only path that its types refuse
+export const expect: KitExpect = (portable === false
   ? vitestExpect
   : portableExpect(vitestExpect, portable, (message) => {
     // oxlint-disable-next-line no-console -- portable mode reports through the test's console by design
     console.warn(message);
-  });
+  })) as never;
 
 export type { ProvidedOptions } from "../provided.js";
 
-export { mock } from "./kit.js";
+/** The mock kit, typed as the official `claude-code/testing` declares it. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the kit's looser mock is published under the official type
+export const mock: typeof officialMock = kitMock as never;
 
-export type { HookApi, On } from "./hooks.js";
+export type * from "claude-code/testing";
 
-export type { Body, Clock, FoundElement, Mock, Mounted, TestApi, TestFn, TestOptions } from "./api-types.js";
-
-export type { HookError, Next, NextBudget, Tier } from "./next.js";
+export type {
+  EngineInterface as HookApi,
+  Hook,
+  HookFailure as HookError,
+  Next,
+  NextBudget,
+  On,
+  TargetTier,
+  Tier,
+} from "claude-code";
 
 const TIERS: ReadonlySet<Tier> = new Set<Tier>(["prepend", "user", "append", "builtin"]);
 let current: { readonly tier: Tier; readonly file: string | undefined } | undefined;
@@ -56,14 +69,7 @@ export const tier: (name: Tier) => void = (name) => {
   current = { tier: name, file: vitestExpect.getState().testPath };
 };
 
-/**
- * One test: `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`.
- *
- * @param name - The test's name.
- * @param a - The body, or the test's options.
- * @param b - The body, after the options.
- */
-export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
+const kitTest: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
   const provided = inject(PROVIDED_KEY);
 
   if (provided === undefined) {
@@ -108,3 +114,7 @@ export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
     });
   }
 };
+
+/** One test: `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`, typed as the official `claude-code/testing` declares it. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the kit's looser test is published under the official type
+export const test: typeof officialTest = kitTest as never;

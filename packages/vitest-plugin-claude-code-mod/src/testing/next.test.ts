@@ -1,4 +1,8 @@
-import { expect, test } from "claude-code/testing";
+/* oxlint-disable typescript/no-unsafe-type-assertion -- the kit's looser type stands in for the official one, which types the engine calls more strictly than this file makes them */
+import { expect, test as official } from "claude-code/testing";
+import type { TestFn } from "./api-types.js";
+
+const test: TestFn = official as never;
 
 const text = async (p: Promise<unknown>) => {
   const answer = await p;
@@ -35,11 +39,15 @@ test("a hook past its budget is skipped and the chain goes on beneath it", async
   expect(await $.prompt.edit(edit("hang"))).toEqual({ text: "stub", cursor: 0 });
 });
 
-test("a catch handler past 1 s is abandoned and the chain goes on beneath it", async ($, on) => {
-  on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
+test(
+  "a catch handler past its 15 s grace is abandoned and the chain goes on beneath it",
+  { timeoutMs: 30_000 },
+  async ($, on) => {
+    on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
-  expect(await $.prompt.edit(edit("catch-hang"))).toEqual({ text: "stub", cursor: 0 });
-});
+    expect(await $.prompt.edit(edit("catch-hang"))).toEqual({ text: "stub", cursor: 0 });
+  },
+);
 
 test("a $.state value is shared by the plugin's hooks within a test", async ($) => {
   expect(await text($.command.run({ command: "count" }))).toBe("1");
@@ -131,4 +139,26 @@ test("a test's own prompt.edit stub reports its budget", async ($, on) => {
 
   expect(budget.ms).toBe(50);
   expect(budget.remainingMs > 0 && budget.remainingMs <= 50).toBe(true);
+});
+
+test("next.budget holds 40 s in a hook and a .catch handler's grace is 15 s", {
+  plugins: [{
+    name: "budgets",
+    register(on) {
+      on("command.run", { command: "budget" }, (_$, _e, next) => ({ text: JSON.stringify(next.budget) }));
+
+      on("command.run", { command: "budget-caught" }, () => {
+        throw new Error("budget probe");
+      }).catch((_, _e, next) => ({
+        text: JSON.stringify({ budget: next.budget, budgetOfError: next.error?.budget }),
+      }));
+    },
+  }],
+}, async ($) => {
+  expect(JSON.parse(await text($.command.run({ command: "budget" }))).ms).toBe(40_000);
+
+  const caught = JSON.parse(await text($.command.run({ command: "budget-caught" })));
+
+  expect(caught.budget.ms).toBe(15_000);
+  expect(caught.budgetOfError).toBe(15_000);
 });

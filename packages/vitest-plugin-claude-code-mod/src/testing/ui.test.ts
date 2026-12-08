@@ -1,4 +1,8 @@
-import { expect, test } from "claude-code/testing";
+/* oxlint-disable typescript/no-unsafe-type-assertion -- the kit's looser type stands in for the official one, which types the engine calls more strictly than this file makes them */
+import { expect, test as official } from "claude-code/testing";
+import type { TestFn } from "./api-types.js";
+
+const test: TestFn = official as never;
 
 const failure = async (p: Promise<unknown>) => {
   try {

@@ -1,6 +1,6 @@
-import type { On } from "../hooks.js";
+import type { RuntimeOn } from "../hooks.js";
 
-export const register: (on: On) => void = (on) => {
+export const register: (on: RuntimeOn) => void = (on) => {
   on("command.run", { command: "grade" }, async ($, e) => {
     const reply = await $.model.complete({
       model: "haiku",

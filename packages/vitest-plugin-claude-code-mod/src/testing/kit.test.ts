@@ -1,7 +1,7 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
 import type { Body, Mounted, Plugin } from "./api-types.js";
-import type { HookFn, On } from "./hooks.js";
+import type { HookFn, RuntimeOn } from "./hooks.js";
 import { tier } from "./index.js";
 import { createKit, mock } from "./kit.js";
 import type { Data } from "./payload.js";
@@ -382,7 +382,7 @@ test("a prompt.edit hook past its 50 ms budget is abandoned and its .catch sees 
     },
   }],
 }, async ($) => {
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "timeout undefined 1000 1000" });
+  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "timeout undefined 15000 15000" });
 });
 
 vitest("a hook past its budget is skipped and listed under the engine reported", async () => {
@@ -544,27 +544,49 @@ test("a streaming hook's next.budget reports the budget without counting down", 
     seen.push(x);
   }
 
-  expect(seen).toEqual([10_000]);
+  expect(seen).toEqual([40_000]);
 });
 
-test("a .catch handler past its 1 s budget is skipped with its hook", {
+let caught = false;
+
+test("a .catch handler past its 15 s budget is skipped with its hook", {
   plugins: [{
     name: "broken",
     register(on) {
       on("prompt.edit", () => {
         throw new Error("broke");
-      }).catch(() => new Promise(() => {}));
+      }).catch(() => ((caught = true), new Promise(() => {})));
     },
   }],
 }, async ($, on) => {
   on("prompt.edit", () => ({ text: "stub" }));
 
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub" });
+  await $.command.run({ command: "origin" });
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  try {
+    const answer = $.prompt.edit({ text: "x" });
+
+    for (let i = 0; !caught && i < 100; i++) {
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+    }
+
+    expect(caught).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(await answer).toEqual({ text: "stub" });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 let entered = false;
 
-test("a hook past its 10 s budget is skipped and the chain goes on beneath it", {
+test("a hook past its 40 s budget is skipped and the chain goes on beneath it", {
   plugins: [{
     name: "slow",
     register(on) {
@@ -587,7 +609,7 @@ test("a hook past its 10 s budget is skipped and the chain goes on beneath it", 
 
     expect(entered).toBe(true);
 
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(40_000);
 
     expect(await answer).toEqual({ result: "stub" });
   } finally {
@@ -636,7 +658,7 @@ const isWritten = (v: unknown): v is { isSet: boolean; version: number } =>
 
 const statePlugin = {
   name: "counter",
-  register(on: On) {
+  register(on: RuntimeOn) {
     const COUNT = { plugin: "counter", key: "count" };
 
     on("command.run", { command: "count" }, async ($) => {
@@ -683,7 +705,7 @@ test("$.state starts empty in every test", { plugins: [statePlugin] }, async ($)
 
 const writer = {
   name: "writer",
-  register(on: On) {
+  register(on: RuntimeOn) {
     on("command.run", { command: "save" }, async ($, e) => {
       try {
         await $.store.set("k", e.args);
@@ -757,7 +779,7 @@ vitest("a timed-out ui.render hook is reported as a skipped hook that fails the 
 
       await entered;
 
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(40_000);
 
       await mounted;
     } finally {
@@ -769,7 +791,7 @@ vitest("a timed-out ui.render hook is reported as a skipped hook that fails the 
     throw new Error("runner not called");
   }
 
-  await expect(body()).rejects.toThrow(/slow's ui\.render hook was skipped: slow: .*exceeded 10000ms budget/);
+  await expect(body()).rejects.toThrow(/slow's ui\.render hook was skipped: slow: .*exceeded 40000ms budget/);
 });
 
 test("a mounted input and select dispatch the engine's payload and act on the value a hook forwards", {
@@ -1605,7 +1627,7 @@ test("the re-entry refusal names the calling plugin, not the plugin of the re-en
   expect(message).not.toContain("a: command.run:");
 });
 
-const wrap = (on: On): On => (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
+const wrap = (on: RuntimeOn): RuntimeOn => (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
   rest.length === 1 ? on(event, rest[0]) : on(event, rest[0], rest[1]);
 
 test(
@@ -1650,7 +1672,7 @@ test(
     const seen: Array<string> = [];
     const calls: Array<string> = [];
 
-    const recording: On = (event: string, ...rest: [HookFn] | [Data, HookFn]) => {
+    const recording: RuntimeOn = (event: string, ...rest: [HookFn] | [Data, HookFn]) => {
       seen.push(event);
 
       const fn = rest.length === 1 ? rest[0] : rest[1];
@@ -1705,11 +1727,11 @@ vitest("a mock called outside a test still throws", () => {
 });
 
 const twice = [
-  (on: On) => {
+  (on: RuntimeOn) => {
     on("env.get", () => ({ value: "a" }));
     on("env.get", () => ({ value: "b" }));
   },
-  (on: On) => {
+  (on: RuntimeOn) => {
     mock.clock(on);
     on("clock.after", () => ({ value: undefined }));
   },

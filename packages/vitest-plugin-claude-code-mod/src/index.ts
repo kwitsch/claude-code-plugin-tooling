@@ -29,7 +29,7 @@ export interface ClaudeCodeModOptions {
   readonly strictSandbox?:
     | boolean
     | Readonly<Partial<Record<"imports" | "computedImport" | "globals" | "timers" | "size", boolean>>>;
-  /** Reports, with file and line, every `expect` matcher of `claude-code/testing` that is not among the eight the official kit documents, and every inline plugin `register` that uses a variable of the test file (default false); `true` warns, `"error"` fails the test. See the README section "Portable mode". */
+  /** Reports, with file and line, every `expect` matcher of `claude-code/testing` that is not among the ones the official kit documents, and every inline plugin `register` that uses a variable of the test file (default false); `true` warns, `"error"` fails the test. See the README section "Portable mode". */
   readonly portable?: boolean | "error";
 }
 

@@ -1,4 +1,4 @@
-import type { HookError } from "./next.js";
+import type { HookFailure as HookError } from "claude-code";
 import { isData, message } from "./payload.js";
 
 const timeouts = new WeakSet<object>();

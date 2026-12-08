@@ -4,15 +4,30 @@ import { fileURLToPath } from "node:url";
 import type { ExpectStatic } from "vitest";
 import type { Plugin } from "./api-types.js";
 
-/** The eight matchers the official kit documents; the only list of them in the package source. */
+/** The matchers the official kit documents; the only list of them in the package source. */
 export const OFFICIAL_MATCHERS: ReadonlyArray<string> = [
   "toBe",
   "toEqual",
-  "toMatch",
+  "toStrictEqual",
   "toMatchObject",
   "toContain",
-  "toBeDefined",
+  "toContainEqual",
+  "toHaveLength",
+  "toHaveProperty",
   "toBeUndefined",
+  "toBeDefined",
+  "toBeNull",
+  "toBeTruthy",
+  "toBeFalsy",
+  "toBeNaN",
+  "toBeGreaterThan",
+  "toBeGreaterThanOrEqual",
+  "toBeLessThan",
+  "toBeLessThanOrEqual",
+  "toMatch",
+  "toStartWith",
+  "toEndWith",
+  "toBeInstanceOf",
   "toThrow",
 ];
 
@@ -118,7 +133,7 @@ export const locate: (frame: string | undefined) => string = (frame) => {
 };
 
 /**
- * Wraps `expect` so that a matcher outside the eight the official kit documents, or a chai property assertion such as `.to.be.true`, is reported with the call site.
+ * Wraps `expect` so that a matcher outside the ones the official kit documents, or a chai property assertion such as `.to.be.true`, is reported with the call site.
  *
  * @param base - The `expect` to wrap.
  * @param mode - `true` reports through `warn` and still runs the assertion; `"error"` throws instead. A chai property assertion runs before it is reported, so a failing one throws chai's own error first and the portable error appears only once it passes.
@@ -135,7 +150,7 @@ export const portableExpect: (
   const report = (label: string, stack: string | undefined, frame = 2): void => {
     const message = `${
       locate(stack?.split("\n")[frame])
-    }: portable: ${label} is not among the eight matchers the official kit documents (${OFFICIAL_MATCHERS.join(", ")})`;
+    }: portable: ${label} is not among the matchers the official kit documents (${OFFICIAL_MATCHERS.join(", ")})`;
 
     if (mode === "error") {
       throw new Error(message);

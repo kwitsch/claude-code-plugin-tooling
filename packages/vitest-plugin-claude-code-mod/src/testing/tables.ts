@@ -1,5 +1,5 @@
 /* oxlint-disable landmines/max-exports-per-module, quality/no-known-value-widening -- constant tables of the engine; the open dictionaries are indexed by event name */
-import type { Origin } from "./next.js";
+import type { NextOrigin as Origin } from "claude-code";
 
 export const ENGINE: Origin = Object.freeze({ plugin: "engine", tier: "core" });
 export const TIERS: ReadonlyArray<string> = ["prepend", "user", "append", "builtin"];
@@ -58,8 +58,8 @@ export const OPS: ReadonlySet<string> = new Set([
   "model.fork",
 ]);
 
-export const BUDGET = 10_000;
+export const BUDGET = 40_000;
 export const EDIT_BUDGET = 50;
-export const CATCH_BUDGET = 1000;
+export const CATCH_BUDGET = 15_000;
 
 export const STORE_LIMIT: number = 4 * 1024 * 1024;
