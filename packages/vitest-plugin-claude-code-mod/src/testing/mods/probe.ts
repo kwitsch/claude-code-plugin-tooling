@@ -1,6 +1,6 @@
-import type { On } from "../hooks.js";
+import type { RuntimeOn } from "../hooks.js";
 
-export const register: (on: On, options?: unknown) => void = (on, options) => {
+export const register: (on: RuntimeOn, options?: unknown) => void = (on, options) => {
   on("command.run", { command: "origin" }, (_$, _e, next) => ({ text: JSON.stringify(next.origin) }));
 
   on("command.run", { command: "options" }, () => ({ text: JSON.stringify(options) }));

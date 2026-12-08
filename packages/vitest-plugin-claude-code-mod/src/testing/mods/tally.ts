@@ -1,8 +1,8 @@
-import type { On } from "../hooks.js";
+import type { RuntimeOn } from "../hooks.js";
 
 let count = 0;
 
-export const register: (on: On) => void = (on) => {
+export const register: (on: RuntimeOn) => void = (on) => {
   on("tool.call", (_$, e, next) => {
     count++;
 

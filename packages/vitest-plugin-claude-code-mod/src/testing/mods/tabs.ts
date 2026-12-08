@@ -1,6 +1,6 @@
-import type { On } from "../hooks.js";
+import type { RuntimeOn } from "../hooks.js";
 
-export const register: (on: On) => void = (on) => {
+export const register: (on: RuntimeOn) => void = (on) => {
   let tab = "one";
 
   on("ui.render", { component: "Pane", requestId: "hello-tabs" }, async ($, e) => {

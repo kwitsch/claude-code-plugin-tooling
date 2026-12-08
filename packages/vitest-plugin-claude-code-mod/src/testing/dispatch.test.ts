@@ -1,4 +1,4 @@
-import { expect, test } from "claude-code/testing";
+import { expect, test } from "./index.js";
 
 const text = async (p: Promise<unknown>) => {
   const answer = await p;

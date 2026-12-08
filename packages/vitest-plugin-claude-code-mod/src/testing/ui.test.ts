@@ -1,4 +1,4 @@
-import { expect, test } from "claude-code/testing";
+import { expect, test } from "./index.js";
 
 const failure = async (p: Promise<unknown>) => {
   try {

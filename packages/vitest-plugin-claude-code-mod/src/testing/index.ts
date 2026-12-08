@@ -1,10 +1,10 @@
 /* oxlint-disable landmines/max-exports-per-module -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
+import type { Tier } from "claude-code";
 import { pathToFileURL } from "node:url";
 import { expect as vitestExpect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
 import type { Body, TestFn, TestOptions } from "./api-types.js";
 import { createKit } from "./kit.js";
-import type { Tier } from "./next.js";
 import { portableExpect, portablePlugins } from "./portable.js";
 
 export { describe } from "vitest";
@@ -23,11 +23,15 @@ export type { ProvidedOptions } from "../provided.js";
 
 export { mock } from "./kit.js";
 
-export type { HookApi, On } from "./hooks.js";
+export type { EngineInterface as HookApi, Hook, HookFailure, Next, NextBudget, TargetTier, Tier } from "claude-code";
+
+export type { On } from "./hooks.js";
 
 export type { Body, Clock, FoundElement, Mock, Mounted, TestApi, TestFn, TestOptions } from "./api-types.js";
 
-export type { HookError, Next, NextBudget, Tier } from "./next.js";
+export type * as ClaudeCodeTesting from "claude-code/testing";
+
+export type { HookError } from "./next.js";
 
 const TIERS: ReadonlySet<Tier> = new Set<Tier>(["prepend", "user", "append", "builtin"]);
 let current: { readonly tier: Tier; readonly file: string | undefined } | undefined;

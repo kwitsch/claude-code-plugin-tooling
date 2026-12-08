@@ -2,10 +2,10 @@
 import { vi } from "vitest";
 import type { Caller, Ctx, EngineConfig, Plugin, Site } from "./api-types.js";
 import { EngineBottom } from "./engine-bottom.js";
-import type { Hook, HookApi, HookFn } from "./hooks.js";
+import type { Hook, HookFn, RuntimeHookApi } from "./hooks.js";
 import { fits, frozen, parseOn, selects } from "./match.js";
 import { hookError, Meter, Timeout, withBudget, within } from "./meter.js";
-import type { Next, TargetTier } from "./next.js";
+import type { RuntimeNext, TargetTier, Tier } from "./next.js";
 import type { Data } from "./payload.js";
 import { isAssertion, isCallable, isData, message } from "./payload.js";
 import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
@@ -35,7 +35,7 @@ export abstract class EngineCore extends EngineBottom {
     path: ReadonlyArray<Hook>,
     meter: () => Meter,
     site?: Site,
-  ): { $: HookApi; end: () => boolean };
+  ): { $: RuntimeHookApi; end: () => boolean };
 
   constructor(cfg: EngineConfig) {
     super();
@@ -113,7 +113,7 @@ export abstract class EngineCore extends EngineBottom {
 
       const tier = this.cfg.tier ?? "user";
 
-      const list: Array<{ name: string; tier: string; register: Plugin["register"]; options: unknown }> = [
+      const list: Array<{ name: string; tier: Tier; register: Plugin["register"]; options: unknown }> = [
         {
           name: this.cfg.plugin,
           tier,
@@ -259,7 +259,7 @@ export abstract class EngineCore extends EngineBottom {
       const called = { value: false };
       const shown = new Meter(BUDGET);
 
-      const nextOf = (extra: Pick<Next, "error" | "called"> = {}, meter = shown) =>
+      const nextOf = (extra: Pick<RuntimeNext, "error" | "called"> = {}, meter = shown) =>
         withBudget(
           Object.assign((e2: Data) => (called.value = true, step(i + 1, e2)), {
             origin: ctx.origin,
@@ -274,7 +274,7 @@ export abstract class EngineCore extends EngineBottom {
             },
           }, extra),
           meter,
-        ) as Next;
+        ) as RuntimeNext;
 
       const { $, end } = this.api(h, [...path, h], () => shown, ctx.site ?? ctx.caller?.site);
 
@@ -356,7 +356,7 @@ export abstract class EngineCore extends EngineBottom {
             return held;
           };
 
-          const nextOf = (ph: ReturnType<typeof phase>, extra: Pick<Next, "error" | "called"> = {}) => {
+          const nextOf = (ph: ReturnType<typeof phase>, extra: Pick<RuntimeNext, "error" | "called"> = {}) => {
             const live = () => {
               if (ph.out) {
                 throw new Error("next called after the hook timed out");
@@ -379,7 +379,7 @@ export abstract class EngineCore extends EngineBottom {
                 },
               }, extra),
               ph.m,
-            ) as Next;
+            ) as RuntimeNext;
           };
 
           const attempt = async (ph: ReturnType<typeof phase>, fn: () => unknown) => {

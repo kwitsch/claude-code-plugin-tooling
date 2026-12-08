@@ -1,5 +1,5 @@
 /* oxlint-disable landmines/max-exports-per-module, quality/no-unknown-returns, quality/no-unsafe-dictionary-type -- the kit's public and internal types live together; they are declarations of the untyped hook payloads a mod and a test exchange */
-import type { Hook, On } from "./hooks.js";
+import type { Hook, RuntimeOn } from "./hooks.js";
 import type { Origin, Tier } from "./next.js";
 import type { Data } from "./payload.js";
 
@@ -109,7 +109,7 @@ export interface TestOptions {
 }
 
 /** A test body: the test's `$` and `on`. */
-export type Body = ($: TestApi, on: On) => unknown;
+export type Body = ($: TestApi, on: RuntimeOn) => unknown;
 
 /** The kit's `test`: `test(name, [options], body)`. */
 export interface TestFn {
@@ -134,13 +134,13 @@ export interface Clock {
 /** The kit's mocks; each takes the test's own `on` first. */
 export interface Mock {
   /** Answers `$.clock` from a clock the test moves. */
-  clock(on: On, options?: { now?: number }): Clock;
+  clock(on: RuntimeOn, options?: { now?: number }): Clock;
   /** Answers `$.store` from a store in memory, at most 4 MiB. */
-  store(on: On, entries?: Readonly<Record<string, unknown>>): void;
+  store(on: RuntimeOn, entries?: Readonly<Record<string, unknown>>): void;
   /** Answers `$.env.get` from a set of variables; one not listed is unset. */
-  env(on: On, variables: Readonly<Record<string, string>>): void;
+  env(on: RuntimeOn, variables: Readonly<Record<string, string>>): void;
   /** Records the rows the mods append with `$.session.append`. */
-  session(on: On): { appended(): ReadonlyArray<unknown> };
+  session(on: RuntimeOn): { appended(): ReadonlyArray<unknown> };
 }
 
 export interface Caller {
@@ -167,7 +167,7 @@ export interface Plugin {
   /** Its tier (`user` when not given). */
   tier?: Tier;
   /** Registers its hooks. */
-  register: (on: On, options: unknown) => unknown;
+  register: (on: RuntimeOn, options: unknown) => unknown;
 }
 
 export interface Site {

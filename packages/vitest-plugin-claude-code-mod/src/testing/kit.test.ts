@@ -1,7 +1,7 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect, test as vitest, vi } from "vitest";
 import type { Body, Mounted, Plugin } from "./api-types.js";
-import type { HookFn, On } from "./hooks.js";
+import type { HookFn, RuntimeOn } from "./hooks.js";
 import { tier } from "./index.js";
 import { createKit, mock } from "./kit.js";
 import type { Data } from "./payload.js";
@@ -636,7 +636,7 @@ const isWritten = (v: unknown): v is { isSet: boolean; version: number } =>
 
 const statePlugin = {
   name: "counter",
-  register(on: On) {
+  register(on: RuntimeOn) {
     const COUNT = { plugin: "counter", key: "count" };
 
     on("command.run", { command: "count" }, async ($) => {
@@ -683,7 +683,7 @@ test("$.state starts empty in every test", { plugins: [statePlugin] }, async ($)
 
 const writer = {
   name: "writer",
-  register(on: On) {
+  register(on: RuntimeOn) {
     on("command.run", { command: "save" }, async ($, e) => {
       try {
         await $.store.set("k", e.args);
@@ -1605,7 +1605,7 @@ test("the re-entry refusal names the calling plugin, not the plugin of the re-en
   expect(message).not.toContain("a: command.run:");
 });
 
-const wrap = (on: On): On => (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
+const wrap = (on: RuntimeOn): RuntimeOn => (event: string, ...rest: [HookFn] | [Data, HookFn]) =>
   rest.length === 1 ? on(event, rest[0]) : on(event, rest[0], rest[1]);
 
 test(
@@ -1650,7 +1650,7 @@ test(
     const seen: Array<string> = [];
     const calls: Array<string> = [];
 
-    const recording: On = (event: string, ...rest: [HookFn] | [Data, HookFn]) => {
+    const recording: RuntimeOn = (event: string, ...rest: [HookFn] | [Data, HookFn]) => {
       seen.push(event);
 
       const fn = rest.length === 1 ? rest[0] : rest[1];
@@ -1705,11 +1705,11 @@ vitest("a mock called outside a test still throws", () => {
 });
 
 const twice = [
-  (on: On) => {
+  (on: RuntimeOn) => {
     on("env.get", () => ({ value: "a" }));
     on("env.get", () => ({ value: "b" }));
   },
-  (on: On) => {
+  (on: RuntimeOn) => {
     mock.clock(on);
     on("clock.after", () => ({ value: undefined }));
   },

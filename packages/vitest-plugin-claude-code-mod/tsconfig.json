@@ -1,5 +1,4 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "paths": { "claude-code/testing": ["./src/testing/index.ts"] } },
   "include": ["src", "tsdown.config.ts", "vitest.config.ts"]
 }

@@ -1,4 +1,4 @@
-import { expect, test, tier } from "claude-code/testing";
+import { expect, test, tier } from "./index.js";
 
 tier("prepend");
 
