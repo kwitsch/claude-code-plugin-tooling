@@ -1,5 +1,16 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.27.0
+
+### Minor Changes
+
+- 873fd22: BREAKING: the kit follows `claude plugin test` of Claude Code 2.1.339: a hook's budget is 40 s and a `.catch` handler's grace 15 s (2.1.337 and earlier gave 10 s and 1 s), `expect` gains the official `toStartWith` and `toEndWith`, `portable` mode treats all 23 official matchers as documented instead of eight, and the package ships the official `claude-code/testing` declaration as `dist/claude-code.d.ts`, referenced by the types of the `testing` entry.
+- c11e82c: BREAKING: the types of the `testing` entry now come from Claude Code's own `claude-code` and `claude-code/testing` declarations (include the `.claude-plugin/types/claude-code/index.d.ts` that Claude Code writes in your `tsconfig.json`, see the README): `test` and `mock` take the official types, `Mock`, `Mounted`, `FoundElement`, `TestOptions`, `On`, `Hook`, `Next`, `NextBudget` and `Tier` are the official ones, and the kit's own `Body`, `Clock`, `TestApi` and `TestFn` types are removed. `HookApi` is now the official `EngineInterface`, `TargetTier` no longer includes `prepend`, and `tier` rejects `core`. A `paths` entry that maps `claude-code/testing` to `dist/testing.d.mts` must be deleted.
+
+### Patch Changes
+
+- 51c2749: The kit's `expect` accepts a read-only array as a `toHaveProperty` path or as the items of `arrayContaining`, as the official `claude-code/testing` types do, and the typecheck now fails when `test`, `mock` or `expect` drift from the official declaration.
+
 ## 0.26.1
 
 ### Patch Changes
