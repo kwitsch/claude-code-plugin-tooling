@@ -1,14 +1,51 @@
-import type { describe as officialDescribe, mock as officialMock, tier as officialTier } from "claude-code/testing";
-import type { describe as kitDescribe, tier as kitTier } from "./index.js";
+/* oxlint-disable quality/no-unknown-returns -- the helper types match any function whatever it returns */
+import type {
+  describe as officialDescribe,
+  expect as officialExpect,
+  mock as officialMock,
+  MockClock as OfficialClock,
+  MockSession as OfficialSession,
+  test as officialTest,
+  TestOptions as OfficialOptions,
+  tier as officialTier,
+} from "claude-code/testing";
+import type { TestOptions as KitOptions } from "./api-types.js";
+import type { describe as kitDescribe, expect as kitExpect, tier as kitTier } from "./index.js";
 import type { mock as kitMock } from "./kit.js";
 
-/** Fails the typecheck when a runtime export of the kit drifts from the official `claude-code/testing` declaration; `test` and `mock` are cast to it, so only the members of `mock` are compared. */
+type Keys<A, B> = [keyof A] extends [keyof B] ? [keyof B] extends [keyof A] ? true : never : never;
+
+type Tail<F> = F extends (first: never, ...rest: infer R) => unknown ? R : never;
+
+type Same<A, B> = [A] extends [B] ? [B] extends [A] ? true : never : never;
+
+type Name<F> = F extends (name: infer N, ...rest: never) => unknown ? N : never;
+
+/** Fails the typecheck when a runtime export of the kit drifts from the official `claude-code/testing` declaration. `test` and `mock` are cast to the official types, so what the kit hands a test body is compared member by member: a `test`'s name and option names, each `mock`'s arguments after `on` and the members of what it returns. */
 export interface KitMatchesOfficial {
   readonly describe: typeof kitDescribe extends typeof officialDescribe ? true : never;
   readonly tier: typeof kitTier extends typeof officialTier ? true : never;
-  readonly mock: keyof typeof kitMock extends keyof typeof officialMock
-    ? keyof typeof officialMock extends keyof typeof kitMock ? true : never
-    : never;
+  readonly expect: typeof kitExpect extends typeof officialExpect ? true : never;
+  readonly testName: Same<Name<typeof officialTest>, string>;
+  readonly testOptions: Keys<OfficialOptions, KitOptions>;
+  readonly mockMembers: Keys<typeof kitMock, typeof officialMock>;
+  readonly mockClockArguments: Same<Tail<typeof kitMock.clock>, Tail<typeof officialMock.clock>>;
+  readonly mockClock: Keys<ReturnType<typeof kitMock.clock>, OfficialClock>;
+  readonly mockStoreArguments: Same<Tail<typeof kitMock.store>, Tail<typeof officialMock.store>>;
+  readonly mockEnvArguments: Same<Tail<typeof kitMock.env>, Tail<typeof officialMock.env>>;
+  readonly mockSession: Keys<ReturnType<typeof kitMock.session>, OfficialSession>;
 }
 
-export const contract: KitMatchesOfficial = { describe: true, tier: true, mock: true };
+export const contract: KitMatchesOfficial = {
+  describe: true,
+  tier: true,
+  expect: true,
+  testName: true,
+  testOptions: true,
+  mockMembers: true,
+  mockClockArguments: true,
+  mockClock: true,
+  mockStoreArguments: true,
+  mockEnvArguments: true,
+  mockSession: true,
+};

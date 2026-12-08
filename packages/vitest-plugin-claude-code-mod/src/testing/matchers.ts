@@ -1,3 +1,4 @@
+import type { Assertion, ExpectStatic } from "vitest";
 import { expect } from "vitest";
 
 declare module "vitest" {
@@ -34,3 +35,19 @@ expect.extend({
   toStartWith: stringMatcher("toStartWith", "starting with", (received, affix) => received.startsWith(affix)),
   toEndWith: stringMatcher("toEndWith", "ending with", (received, affix) => received.endsWith(affix)),
 });
+
+interface PathMatcher<R> {
+  /** Takes the path as a read-only array too, as the official kit does. */
+  toHaveProperty: (path: string | ReadonlyArray<string>, value?: unknown) => R;
+}
+
+type WithPath<R> = PathMatcher<R> & { not: PathMatcher<R> };
+
+/** Vitest's `expect` with the signatures the official kit declares and Vitest's types refuse: a read-only array as a `toHaveProperty` path or as the items of `arrayContaining`. */
+export type KitExpect = ExpectStatic & {
+  (actual: unknown, message?: string): Assertion & WithPath<void> & {
+    resolves: WithPath<Promise<void>>;
+    rejects: WithPath<Promise<void>>;
+  };
+  arrayContaining: (items: ReadonlyArray<unknown>) => ReturnType<ExpectStatic["arrayContaining"]>;
+};

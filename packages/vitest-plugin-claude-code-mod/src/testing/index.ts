@@ -3,6 +3,7 @@ import type { mock as officialMock, test as officialTest } from "claude-code/tes
 import { pathToFileURL } from "node:url";
 import { expect as vitestExpect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
+import type { KitExpect } from "./matchers.js";
 import "./matchers.js";
 import type { Body, TestFn, TestOptions } from "./api-types.js";
 import { createKit, mock as kitMock } from "./kit.js";
@@ -14,12 +15,13 @@ export { describe } from "vitest";
 const portable = inject(PROVIDED_KEY)?.portable ?? false;
 
 /** Vitest's own `expect`; with the plugin's `portable` option it also reports matchers not among the ones the official kit documents. */
-export const expect: typeof vitestExpect = portable === false
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Vitest's runtime accepts the read-only path that its types refuse
+export const expect: KitExpect = (portable === false
   ? vitestExpect
   : portableExpect(vitestExpect, portable, (message) => {
     // oxlint-disable-next-line no-console -- portable mode reports through the test's console by design
     console.warn(message);
-  });
+  })) as never;
 
 export type { ProvidedOptions } from "../provided.js";
 
