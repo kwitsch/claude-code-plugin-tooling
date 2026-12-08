@@ -2,8 +2,6 @@
 import type { RuntimeNext, Tier } from "./next.js";
 import type { Data } from "./payload.js";
 
-export type { On } from "claude-code";
-
 type Call = (...args: Array<unknown>) => Promise<unknown>;
 
 /** A hook function as the local simulator registers it. */
@@ -35,7 +33,7 @@ export interface UiElement {
 
 export interface Hook {
   plugin: string;
-  tier: Tier;
+  tier: Tier | "core";
   idx: number;
   event: string;
   matcher?: Data;

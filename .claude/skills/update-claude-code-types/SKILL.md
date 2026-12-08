@@ -13,8 +13,8 @@ Refresh `types/claude-code.d.ts`, the vendored declaration of the `claude-code` 
 node .claude/skills/update-claude-code-types/scripts/update-types.ts
 ```
 
-The script loads `/plugin-authoring` headlessly, which makes Claude Code write its declaration under `$TMPDIR/claude-<uid>/bundled-skills/<installed version>/`. It takes only a file written by that run, owned by the current user and under the directory of the installed version, checks that the file names that version on its first line and declares both modules, and copies it whole into `types/claude-code.d.ts`. Pass `--src FILE` to use a declaration you already have (a copy of `.claude-plugin/types/claude-code/index.d.ts` that Claude Code wrote beside a mod); it gets the same checks.
+The script loads `/plugin-authoring` headlessly, which makes Claude Code write its declaration under `$TMPDIR/claude-<uid>/bundled-skills/<installed version>/`. It takes only the newest file under the directory of the installed version that the current user owns, checks that the file names that version on its first line and declares both modules, and copies it whole into `types/claude-code.d.ts`. Pass `--src FILE` to use a declaration you already have (a copy of `.claude-plugin/types/claude-code/index.d.ts` that Claude Code wrote beside a mod); it gets the same checks.
 
-The declaration is not split: `claude-code` and every `claude-code/*` subpath resolve to this one file through the `paths` of `tsconfig.base.json`. Do not edit it by hand.
+The declaration is not split: `claude-code` and `claude-code/testing` resolve to this one file through the `paths` of `packages/vitest-plugin-claude-code-mod/tsconfig.json`. Do not edit it by hand.
 
 After a refresh run `pnpm typecheck`, `pnpm lint` and `pnpm test`. The Vitest kit's `claude-code/testing` entry is typed from the declaration, so a changed `test`, `mock`, `tier` or `describe` shows up there (`official-contract.ts`). Run `pnpm exec tsc --noEmit -p .claude/skills/update-claude-code-types/tsconfig.json` to check the script itself.

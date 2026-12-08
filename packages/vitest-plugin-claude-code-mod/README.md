@@ -59,7 +59,7 @@ For type checking, the kit's `claude-code/testing` entry is typed by Claude Code
 }
 ```
 
-Without that file the types of `claude-code` and `claude-code/testing` do not resolve and every kit export is `any`. The declaration is not part of this package's tarball.
+Without that file the types of `claude-code` and `claude-code/testing` do not resolve and every kit export is `any`. The declaration is not part of this package's tarball. If you mapped `claude-code/testing` to `dist/testing.d.mts` in `paths` before, delete that entry: the file now imports the official module itself.
 
 ## Options
 

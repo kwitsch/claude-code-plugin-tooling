@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // oxlint-disable landmines/no-scripts-directory -- this is the executable entrypoint for the type extraction skill
 import { execFileSync, spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -36,6 +36,16 @@ function validated(path: string, expectedVersion?: string): string {
   return text;
 }
 
+function owned(path: string): number | undefined {
+  try {
+    const stat = lstatSync(path);
+
+    return stat.isFile() && stat.uid === process.getuid?.() ? stat.mtimeMs : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function generated(): string {
   const version = /^(\d+\.\d+\.\d+)/.exec(execFileSync("claude", ["--version"], { encoding: "utf8" }))?.[1];
 
@@ -44,32 +54,36 @@ function generated(): string {
   }
 
   const folder = join(tmpdir(), `claude-${process.getuid?.() ?? 0}`, "bundled-skills", version);
-  const startedAt = Date.now();
-  const run = spawnSync("claude", ["-p", "--max-turns", "1", "/plugin-authoring"], { cwd: tmpdir(), encoding: "utf8" });
+  const run = spawnSync("claude", ["-p", "--max-turns", "1", "/plugin-authoring"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+    timeout: 300_000,
+  });
 
   if (run.error !== undefined) {
     throw run.error;
   }
 
-  const candidates = readdirSync(folder).map((entry) => join(folder, entry, "plugin-authoring/types/claude-code.d.ts"));
+  if (run.status !== 0 && !`${run.stdout}${run.stderr}`.includes("Reached max turns")) {
+    throw new Error(`claude -p /plugin-authoring failed:\n${run.stdout}${run.stderr}`);
+  }
 
-  const fresh = candidates.filter((path) => {
-    try {
-      const stat = lstatSync(path);
+  const found = (existsSync(folder) ? readdirSync(folder) : [])
+    .map((entry) => join(folder, entry, "plugin-authoring/types/claude-code.d.ts"))
+    .flatMap((path) => {
+      const mtime = owned(path);
 
-      return stat.isFile() && stat.uid === process.getuid?.() && stat.mtimeMs >= startedAt - 5000;
-    } catch {
-      return false;
-    }
-  });
+      return mtime === undefined ? [] : [{ path, mtime }];
+    })
+    .sort((x, y) => y.mtime - x.mtime);
 
-  if (fresh.length !== 1) {
+  if (found.length === 0) {
     throw new Error(
-      `Expected one declaration written by this run of /plugin-authoring under ${folder}, found ${fresh.length}; claude said:\n${run.stdout}${run.stderr}`,
+      `No declaration under ${folder} after /plugin-authoring; claude said:\n${run.stdout}${run.stderr}`,
     );
   }
 
-  return validated(fresh[0], version);
+  return validated(found[0].path, version);
 }
 
 const text = sourceIndex < 0 ? generated() : validated(resolve(args[sourceIndex + 1]));

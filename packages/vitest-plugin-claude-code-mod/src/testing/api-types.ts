@@ -1,6 +1,7 @@
 /* oxlint-disable landmines/max-exports-per-module, quality/no-unknown-returns, quality/no-unsafe-dictionary-type -- the kit's public and internal types live together; they are declarations of the untyped hook payloads a mod and a test exchange */
+import type { NextOrigin as Origin } from "claude-code";
 import type { Hook, RuntimeOn } from "./hooks.js";
-import type { Origin, Tier } from "./next.js";
+import type { Tier } from "./next.js";
 import type { Data } from "./payload.js";
 
 /** A test's `$` call: fires its event as Claude Code and resolves to the chain's result. */

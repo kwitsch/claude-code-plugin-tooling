@@ -10,10 +10,6 @@
     "isolatedDeclarations": true,
     "declaration": true,
     "verbatimModuleSyntax": true,
-    "skipLibCheck": true,
-    "paths": {
-      "claude-code": ["./types/claude-code.d.ts"],
-      "claude-code/*": ["./types/claude-code.d.ts"]
-    }
+    "skipLibCheck": true
   }
 }

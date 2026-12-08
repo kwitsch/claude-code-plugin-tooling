@@ -1,5 +1,5 @@
 /* oxlint-disable landmines/max-exports-per-module, quality/no-known-value-widening -- constant tables of the engine; the open dictionaries are indexed by event name */
-import type { Origin } from "./next.js";
+import type { NextOrigin as Origin } from "claude-code";
 
 export const ENGINE: Origin = Object.freeze({ plugin: "engine", tier: "core" });
 export const TIERS: ReadonlyArray<string> = ["prepend", "user", "append", "builtin"];
