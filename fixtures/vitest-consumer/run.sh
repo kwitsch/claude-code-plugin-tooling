@@ -40,5 +40,11 @@ overrides:
 EOF
 
 cd "$C"
-pnpm add -D "$plugin_tgz" "vitest@$vt" "vite@$vi"
+ts=$(catalog typescript)
+[ -n "$ts" ] || { echo 'catalog lookup failed' >&2; exit 1; }
+mkdir -p .claude-plugin/types/claude-code
+cp "$root/types/claude-code.d.ts" .claude-plugin/types/claude-code/index.d.ts
+printf '%s\n' '{"compilerOptions":{"module":"nodenext","strict":true,"noEmit":true,"skipLibCheck":true,"types":[]},"include":["src/typed.ts",".claude-plugin/types/claude-code/index.d.ts"]}' > tsconfig.json
+pnpm add -D "$plugin_tgz" "vitest@$vt" "vite@$vi" "typescript@$ts"
 pnpm exec vitest run
+pnpm exec tsc -p .
