@@ -382,7 +382,7 @@ test("a prompt.edit hook past its 50 ms budget is abandoned and its .catch sees 
     },
   }],
 }, async ($) => {
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "timeout undefined 1000 1000" });
+  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "timeout undefined 15000 15000" });
 });
 
 vitest("a hook past its budget is skipped and listed under the engine reported", async () => {
@@ -544,27 +544,49 @@ test("a streaming hook's next.budget reports the budget without counting down", 
     seen.push(x);
   }
 
-  expect(seen).toEqual([10_000]);
+  expect(seen).toEqual([40_000]);
 });
 
-test("a .catch handler past its 1 s budget is skipped with its hook", {
+let caught = false;
+
+test("a .catch handler past its 15 s budget is skipped with its hook", {
   plugins: [{
     name: "broken",
     register(on) {
       on("prompt.edit", () => {
         throw new Error("broke");
-      }).catch(() => new Promise(() => {}));
+      }).catch(() => ((caught = true), new Promise(() => {})));
     },
   }],
 }, async ($, on) => {
   on("prompt.edit", () => ({ text: "stub" }));
 
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub" });
+  await $.command.run({ command: "origin" });
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  try {
+    const answer = $.prompt.edit({ text: "x" });
+
+    for (let i = 0; !caught && i < 100; i++) {
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+    }
+
+    expect(caught).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(await answer).toEqual({ text: "stub" });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 let entered = false;
 
-test("a hook past its 10 s budget is skipped and the chain goes on beneath it", {
+test("a hook past its 40 s budget is skipped and the chain goes on beneath it", {
   plugins: [{
     name: "slow",
     register(on) {
@@ -587,7 +609,7 @@ test("a hook past its 10 s budget is skipped and the chain goes on beneath it", 
 
     expect(entered).toBe(true);
 
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(40_000);
 
     expect(await answer).toEqual({ result: "stub" });
   } finally {
@@ -757,7 +779,7 @@ vitest("a timed-out ui.render hook is reported as a skipped hook that fails the 
 
       await entered;
 
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(40_000);
 
       await mounted;
     } finally {
@@ -769,7 +791,7 @@ vitest("a timed-out ui.render hook is reported as a skipped hook that fails the 
     throw new Error("runner not called");
   }
 
-  await expect(body()).rejects.toThrow(/slow's ui\.render hook was skipped: slow: .*exceeded 10000ms budget/);
+  await expect(body()).rejects.toThrow(/slow's ui\.render hook was skipped: slow: .*exceeded 40000ms budget/);
 });
 
 test("a mounted input and select dispatch the engine's payload and act on the value a hook forwards", {

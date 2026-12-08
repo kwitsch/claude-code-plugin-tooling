@@ -58,8 +58,8 @@ export const OPS: ReadonlySet<string> = new Set([
   "model.fork",
 ]);
 
-export const BUDGET = 10_000;
+export const BUDGET = 40_000;
 export const EDIT_BUDGET = 50;
-export const CATCH_BUDGET = 1000;
+export const CATCH_BUDGET = 15_000;
 
 export const STORE_LIMIT: number = 4 * 1024 * 1024;

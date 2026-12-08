@@ -3,6 +3,7 @@ import type { mock as officialMock, test as officialTest } from "claude-code/tes
 import { pathToFileURL } from "node:url";
 import { expect as vitestExpect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
+import "./matchers.js";
 import type { Body, TestFn, TestOptions } from "./api-types.js";
 import { createKit, mock as kitMock } from "./kit.js";
 import type { Tier } from "./next.js";
@@ -12,7 +13,7 @@ export { describe } from "vitest";
 
 const portable = inject(PROVIDED_KEY)?.portable ?? false;
 
-/** Vitest's own `expect`; with the plugin's `portable` option it also reports matchers not among the eight the official kit documents. */
+/** Vitest's own `expect`; with the plugin's `portable` option it also reports matchers not among the ones the official kit documents. */
 export const expect: typeof vitestExpect = portable === false
   ? vitestExpect
   : portableExpect(vitestExpect, portable, (message) => {

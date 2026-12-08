@@ -12,7 +12,7 @@ export interface ProvidedOptions {
   readonly userConfig: Readonly<Record<string, unknown>>;
   /** The `userConfig` entries `package.json` declares; a test's options are checked against them. */
   readonly declared: Readonly<Record<string, unknown>>;
-  /** Whether the kit's expect reports matchers not among the eight the official kit documents (true) or fails on them ("error"). */
+  /** Whether the kit's expect reports matchers not among the ones the official kit documents (true) or fails on them ("error"). */
   readonly portable: boolean | "error";
 }
 
