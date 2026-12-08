@@ -102,6 +102,10 @@ export class Engine extends EngineCore {
       }
 
       if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) {
+        if (event === "command.run") {
+          return undefined;
+        }
+
         throw refuse(r.deny);
       }
 

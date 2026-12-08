@@ -179,3 +179,19 @@ test("a hook's $.tool.call resolves to a { deny } reply", {
 
   expect(await text($.command.run({ command: "relay" }))).toBe("OK:{\"deny\":\"no\"}");
 });
+
+test("a refused $.command.run resolves in a hook, as in the real engine", {
+  plugins: [{
+    name: "asker",
+    register(on) {
+      on("prompt.submit", async ($, e) => ({
+        text: await $.command.run({ command: "compact", args: "" }).then(() => "resolved", () => "rejected")
+          + String(e.text),
+      }));
+    },
+  }],
+}, async ($, on) => {
+  on("command.run", { command: "compact" }, () => ({ deny: "no command named /compact" }));
+
+  expect(await text($.prompt.submit({ text: "!" }))).toBe("resolved!");
+});
