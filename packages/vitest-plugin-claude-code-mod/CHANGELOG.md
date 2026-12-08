@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.27.1
+
+### Patch Changes
+
+- 3fc1837: A `$.command.run` that a stub or hook refuses with `{ deny }` resolves with `{}` in the kit, as in `claude plugin test`, instead of rejecting.
+
 ## 0.27.0
 
 ### Minor Changes
