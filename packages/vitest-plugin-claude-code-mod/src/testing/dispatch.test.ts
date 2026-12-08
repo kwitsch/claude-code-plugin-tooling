@@ -184,14 +184,16 @@ test("a refused $.command.run resolves in a hook, as in the real engine", {
   plugins: [{
     name: "asker",
     register(on) {
-      on("prompt.submit", async ($, e) => ({
-        text: await $.command.run({ command: "compact", args: "" }).then(() => "resolved", () => "rejected")
-          + String(e.text),
+      on("turn.complete", async ($) => ({
+        text: await $.command.run({ command: "compact", args: "" }).then(
+          (v) => `resolved:${JSON.stringify(v)}`,
+          () => "rejected",
+        ),
       }));
     },
   }],
 }, async ($, on) => {
   on("command.run", { command: "compact" }, () => ({ deny: "no command named /compact" }));
 
-  expect(await text($.prompt.submit({ text: "!" }))).toBe("resolved!");
+  expect(await text($.turn.complete({}))).toBe("resolved:{}");
 });
