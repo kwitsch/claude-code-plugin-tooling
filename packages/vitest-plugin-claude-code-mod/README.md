@@ -214,7 +214,7 @@ export default defineConfig({
 
 ## Deviations from the official kit
 
-- Assertions come from Vitest's `expect`, so every Vitest matcher works here; `claude plugin test` documents `toBe`, `toEqual`, `toMatch`, `toMatchObject`, `toContain`, `toBeDefined`, `toBeUndefined` and `toThrow`. Stick to those for tests that must pass under both, and set `portable` to find the others (see [Portable mode](#portable-mode)).
+- Assertions come from Vitest's `expect`, so every Vitest matcher works here; `claude plugin test` documents the 23 matchers listed under [Portable mode](#portable-mode). Stick to those for tests that must pass under both, and set `portable` to find the others (see [Portable mode](#portable-mode)).
 - An inline plugin's `register` is an ordinary closure here, so it can use variables of the test file. `claude plugin test` (Claude Code 2.1.339) serializes `register`: such a variable is not defined there, and the hook is skipped with `<plugin>'s <event> hook was skipped: <plugin>: <name> is not defined`. Set `portable` to find these (see [Portable mode](#portable-mode)); the default reports nothing.
 - Not implemented: `$.classic.*` beyond plain event dispatch, `plugin.register` refusals, `engine.create`, `on("!x")` patterns, minting `tool_use_id` and `/clear` (so `$.state` lives exactly as long as a test).
 - `$.store` is a mods API call answered by stubs or `mock.store`; it is not machine-wide.

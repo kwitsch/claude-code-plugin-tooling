@@ -1,4 +1,4 @@
-/* oxlint-disable landmines/max-exports-per-module, typescript/no-unsafe-type-assertion -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
+/* oxlint-disable landmines/max-exports-per-module -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
 import type { mock as officialMock, test as officialTest } from "claude-code/testing";
 import { pathToFileURL } from "node:url";
 import { expect as vitestExpect, inject } from "vitest";
@@ -24,6 +24,7 @@ export const expect: typeof vitestExpect = portable === false
 export type { ProvidedOptions } from "../provided.js";
 
 /** The mock kit, typed as the official `claude-code/testing` declares it. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the kit's looser mock is published under the official type
 export const mock: typeof officialMock = kitMock as never;
 
 export type * from "claude-code/testing";
@@ -113,4 +114,5 @@ const kitTest: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
 };
 
 /** One test: `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`, typed as the official `claude-code/testing` declares it. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the kit's looser test is published under the official type
 export const test: typeof officialTest = kitTest as never;
