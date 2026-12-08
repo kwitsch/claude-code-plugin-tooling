@@ -1,7 +1,5 @@
 {
   "extends": "../../../tsconfig.base.json",
-  "compilerOptions": {
-    "typeRoots": ["../../../e2e/node_modules/@types"]
-  },
-  "include": ["scripts/update-types.ts", "type-contract.ts"]
+  "compilerOptions": { "typeRoots": ["../../../e2e/node_modules/@types"] },
+  "include": ["scripts/update-types.ts"]
 }

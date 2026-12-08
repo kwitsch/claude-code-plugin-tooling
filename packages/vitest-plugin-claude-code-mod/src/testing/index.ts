@@ -1,10 +1,11 @@
-/* oxlint-disable landmines/max-exports-per-module -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
+/* oxlint-disable landmines/max-exports-per-module, typescript/no-unsafe-type-assertion -- the public `claude-code/testing` entry; its exports are the package API and cannot be split */
 import type { Tier } from "claude-code";
+import type { mock as officialMock, test as officialTest } from "claude-code/testing";
 import { pathToFileURL } from "node:url";
 import { expect as vitestExpect, inject } from "vitest";
 import { PROVIDED_KEY } from "../provided.js";
 import type { Body, TestFn, TestOptions } from "./api-types.js";
-import { createKit } from "./kit.js";
+import { createKit, mock as kitMock } from "./kit.js";
 import { portableExpect, portablePlugins } from "./portable.js";
 
 export { describe } from "vitest";
@@ -21,17 +22,21 @@ export const expect: typeof vitestExpect = portable === false
 
 export type { ProvidedOptions } from "../provided.js";
 
-export { mock } from "./kit.js";
+/** The mock kit, typed as the official `claude-code/testing` declares it. */
+export const mock: typeof officialMock = kitMock as never;
 
-export type { EngineInterface as HookApi, Hook, HookFailure, Next, NextBudget, TargetTier, Tier } from "claude-code";
+export type * from "claude-code/testing";
 
-export type { On } from "./hooks.js";
-
-export type { Body, Clock, FoundElement, Mock, Mounted, TestApi, TestFn, TestOptions } from "./api-types.js";
-
-export type * as ClaudeCodeTesting from "claude-code/testing";
-
-export type { HookError } from "./next.js";
+export type {
+  EngineInterface as HookApi,
+  Hook,
+  HookFailure as HookError,
+  Next,
+  NextBudget,
+  On,
+  TargetTier,
+  Tier,
+} from "claude-code";
 
 const TIERS: ReadonlySet<Tier> = new Set<Tier>(["prepend", "user", "append", "builtin"]);
 let current: { readonly tier: Tier; readonly file: string | undefined } | undefined;
@@ -60,14 +65,7 @@ export const tier: (name: Tier) => void = (name) => {
   current = { tier: name, file: vitestExpect.getState().testPath };
 };
 
-/**
- * One test: `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`.
- *
- * @param name - The test's name.
- * @param a - The body, or the test's options.
- * @param b - The body, after the options.
- */
-export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
+const kitTest: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
   const provided = inject(PROVIDED_KEY);
 
   if (provided === undefined) {
@@ -112,3 +110,6 @@ export const test: TestFn = (name: string, a: TestOptions | Body, b?: Body) => {
     });
   }
 };
+
+/** One test: `test(name, [{ options, plugins, timeoutMs }], async ($, on) => ...)`, typed as the official `claude-code/testing` declares it. */
+export const test: typeof officialTest = kitTest as never;

@@ -50,19 +50,16 @@ Projects that declare `userConfig` through the `manifest` option of the Rolldown
 
 The options a mod would get are checked against the `userConfig` entries that `package.json` and the `declared` option declare (`type`, `min`, `max`, `required`), and a mismatch fails the test with Claude Code's text, for example `options do not fit plugin.json userConfig: Limit must be a number`.
 
-For type checking, map `claude-code/testing` to the kit's types when no generated `/plugin-types` declaration covers it:
+For type checking, the kit's `claude-code/testing` entry is typed by Claude Code's own declaration: `test`, `mock`, `TestBody`, `Engine` and every other type of the official module come from it, and this package adds no copies. Claude Code writes that declaration to `.claude-plugin/types/claude-code/index.d.ts` beside a mod it loads from a folder you own. Include it in your `tsconfig.json` (with `"skipLibCheck": true`, which the declaration needs next to the DOM library):
 
 ```json
 {
-  "compilerOptions": {
-    "paths": {
-      "claude-code/testing": [
-        "./node_modules/@kwitsch/vitest-plugin-claude-code-mod/dist/testing.d.mts"
-      ]
-    }
-  }
+  "compilerOptions": { "skipLibCheck": true },
+  "include": ["src", ".claude-plugin/types/claude-code/index.d.ts"]
 }
 ```
+
+Without that file the types of `claude-code` and `claude-code/testing` do not resolve and every kit export is `any`. The declaration is not part of this package's tarball.
 
 ## Options
 

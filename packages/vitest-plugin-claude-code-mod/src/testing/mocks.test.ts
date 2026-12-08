@@ -1,4 +1,9 @@
-import { expect, mock, test } from "./index.js";
+/* oxlint-disable typescript/no-unsafe-type-assertion -- the kit's looser type stands in for the official one, which types the engine calls more strictly than this file makes them */
+import { expect, mock as officialMock, test as official } from "claude-code/testing";
+import type { Mock, TestFn } from "./api-types.js";
+
+const mock: Mock = officialMock as never;
+const test: TestFn = official as never;
 
 const text = async (p: Promise<unknown>) => {
   const answer = await p;
