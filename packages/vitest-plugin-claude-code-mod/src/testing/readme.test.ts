@@ -114,3 +114,53 @@ describe("README client acts", () => {
     expect(text).not.toContain("Not implemented: the client acts");
   });
 });
+
+describe("README checked results", () => {
+  it("lists every checked event with its rule under a Checked results heading", async () => {
+    const text = await readme();
+
+    expect(text).toContain("### Checked results");
+
+    expect(text).toContain("[Checked results](#checked-results)");
+
+    for (
+      const event of [
+        "`tool.call`",
+        "`tool.run`",
+        "`tool.check`",
+        "`tool.judge`",
+        "`tool.describe`",
+        "`tool.offer`",
+        "`ui.render`",
+        "`ui.tip`",
+        "`ui.offer`",
+        "`ui.scroll`",
+        "`ui.focus`",
+      ]
+    ) {
+      expect(text).toContain(event);
+    }
+
+    expect(text).toContain("`something that is not a tree element`");
+
+    expect(text).toContain("`no { isShown } (a boolean)`");
+
+    expect(text).toContain("`something that is not a result object`");
+
+    expect(text).toContain("`a result the site cannot read`");
+
+    expect(text).toContain("claude plugin test` 2.1.345");
+  });
+
+  it("words a malformed ui.render answer without an Error prefix and drops the old catch-all sentence", async () => {
+    const text = await readme();
+
+    expect(text).toContain(
+      "`<plugin>'s ui.render hook was skipped: <plugin>: returned something that is not a tree element`",
+    );
+
+    expect(text).toContain("event inputs and the results of other events pass through unchecked");
+
+    expect(text).not.toContain("No shape checks on event inputs and results, except that a `tool.call` hook's answer");
+  });
+});
