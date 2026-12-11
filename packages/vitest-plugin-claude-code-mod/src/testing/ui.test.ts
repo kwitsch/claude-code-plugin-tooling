@@ -472,3 +472,11 @@ test(
     expect(JSON.parse(await text($.command.run({ command: "spawn" })))).toMatchObject({ agentId: "res" });
   },
 );
+
+test("a command.run stub answering a plain CommandRunResult resolves $.command.run with it", async ($, on) => {
+  on("command.run", { command: "plain" }, () => ({ text: "done" }));
+  on("command.run", { command: "empty" }, () => ({}));
+
+  expect(await $.command.run({ command: "plain" })).toEqual({ text: "done" });
+  expect(await $.command.run({ command: "empty" })).toEqual({});
+});

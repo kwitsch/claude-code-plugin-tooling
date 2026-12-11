@@ -113,6 +113,10 @@ export class Engine extends EngineCore {
         return r.value;
       }
 
+      if (event === "command.run" && r && typeof r === "object") {
+        return r;
+      }
+
       if (event === "agent.spawn" && r && typeof r === "object" && "result" in r && isData(r.result)) {
         const model = "model" in r && typeof r.model === "string" ? r.model : "inherit";
 
