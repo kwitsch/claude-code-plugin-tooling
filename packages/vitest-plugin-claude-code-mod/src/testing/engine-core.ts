@@ -40,7 +40,7 @@ const shape =
   ): (r: unknown) => string | undefined =>
   (r) => isData(r) ? (ok(r) ? undefined : reason) : absent(r);
 
-const listOf = (value: unknown, keys: ReadonlyArray<string>): value is Data[] =>
+const listOf = (value: unknown, keys: ReadonlyArray<string>): value is Array<Data> =>
   Array.isArray(value) && value.every((x) => isData(x) && keys.every((k) => typeof x[k] === "string"));
 
 const NO_SUGGESTIONS = "no { suggestions } (a list)";
