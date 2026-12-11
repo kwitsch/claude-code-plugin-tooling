@@ -40,7 +40,7 @@ const shape =
   ): (r: unknown) => string | undefined =>
   (r) => isData(r) ? (ok(r) ? undefined : reason) : absent(r);
 
-const listOf = (value: unknown, keys: ReadonlyArray<string>): boolean =>
+const listOf = (value: unknown, keys: ReadonlyArray<string>): value is Array<Data> =>
   Array.isArray(value) && value.every((x) => isData(x) && keys.every((k) => typeof x[k] === "string"));
 
 const NO_SUGGESTIONS = "no { suggestions } (a list)";
@@ -63,6 +63,22 @@ const describes = (r: unknown): string | undefined =>
 const valueOrDeny = shape((r) => "value" in r || r.deny !== undefined, "neither { value } nor { deny }");
 
 const textOf = shape((r) => typeof r.text === "string", "no { text } (a string)");
+
+const VCS_SLUG = /^[a-z][a-z0-9._-]{0,31}$/;
+const CHANGE_STATES: ReadonlySet<unknown> = new Set(["modified", "added", "deleted", "untracked", "conflict"]);
+
+const NO_VCS = "no { vcs } (a short lowercase slug)";
+const NO_COPIES = "something that is not a list of { path, vcs }";
+const NO_CHANGES = "changes that are not a list of { path, state } (modified, added, deleted, untracked, conflict)";
+const NO_DIFF = "no { base, files } (a label, and each file once, as VcsDiffFile)";
+const NO_COPY = "neither { path, vcs } nor { deny }";
+const NO_RELEASE = "neither { isReleased: true } nor { kept }";
+
+const isChange = (x: unknown): boolean => isData(x) && typeof x.path === "string" && CHANGE_STATES.has(x.state);
+
+const isDiffFiles = (v: unknown): boolean => listOf(v, ["path"]) && new Set(v.map((f) => f.path)).size === v.length;
+
+const detected = shape((r) => typeof r.vcs === "string" && VCS_SLUG.test(r.vcs), NO_VCS);
 
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
@@ -115,6 +131,21 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "telemetry.mark": valueOrDeny,
   "skill.prompt": textOf,
   "attribution.text": textOf,
+  "vcs.detect": (r) => r === null ? undefined : detected(r),
+  "vcs.diff": shape(
+    (r) => typeof r.unknown === "string" || r.unknown === null || (typeof r.base === "string" && isDiffFiles(r.files)),
+    NO_DIFF,
+  ),
+  "vcs.isolate": shape(
+    (r) => r.deny !== undefined || (typeof r.path === "string" && typeof r.vcs === "string"),
+    NO_COPY,
+  ),
+  "vcs.list": (r) => listOf(r, ["path", "vcs"]) ? undefined : NO_COPIES,
+  "vcs.status": shape(
+    (r) => typeof r.unknown === "string" || (Array.isArray(r.changes) && r.changes.every(isChange)),
+    NO_CHANGES,
+  ),
+  "vcs.release": shape((r) => r.isReleased === true || r.kept !== undefined, NO_RELEASE),
 };
 
 const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);
