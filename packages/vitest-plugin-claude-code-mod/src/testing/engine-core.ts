@@ -43,6 +43,10 @@ const shape =
 const listOf = (value: unknown, keys: ReadonlyArray<string>): boolean =>
   Array.isArray(value) && value.every((x) => isData(x) && keys.every((k) => typeof x[k] === "string"));
 
+const NO_SUGGESTIONS = "no { suggestions } (a list)";
+const NO_BLOCKS = "no { blocks } (a list of { name, text })";
+const NO_SECTIONS = "no { sections } (a list of { id, text, scope })";
+
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
   "tool.run": needsAnswer,
@@ -69,22 +73,18 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "prompt.change": shape((r) => typeof r.text === "string", "no { text }"),
   "prompt.autocomplete": shape(
     (r) => Array.isArray(r.suggestions),
-    "no { suggestions } (a list)",
-    (r) => (r === null ? UNREADABLE : "no { suggestions } (a list)"),
+    NO_SUGGESTIONS,
+    (r) => (r === null ? UNREADABLE : NO_SUGGESTIONS),
   ),
   "prompt.section": shape(
     (r) => r.text === null || typeof r.text === "string",
     "no { text } (a string, or null to leave the section out)",
   ),
-  "prompt.context": shape(
-    (r) => listOf(r.blocks, ["name", "text"]),
-    "no { blocks } (a list of { name, text })",
-    () => "no { blocks } (a list of { name, text })",
-  ),
+  "prompt.context": shape((r) => listOf(r.blocks, ["name", "text"]), NO_BLOCKS, () => NO_BLOCKS),
   "prompt.compose": shape(
     (r) => listOf(r.sections, ["id", "text", "scope"]),
-    "no { sections } (a list of { id, text, scope })",
-    (r) => (r === null ? UNREADABLE : "no { sections } (a list of { id, text, scope })"),
+    NO_SECTIONS,
+    (r) => (r === null ? UNREADABLE : NO_SECTIONS),
   ),
   "prompt.attachment": shape(
     (r) => r.text === null || typeof r.text === "string",
