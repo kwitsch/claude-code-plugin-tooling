@@ -150,6 +150,14 @@ describe("README checked results", () => {
         "`prompt.attachment`",
         "`prompt.mention`",
         "`prompt.submit`",
+        "`command.describe`",
+        "`command.run`",
+        "`config.set`",
+        "`config.describe`",
+        "`telemetry.log`",
+        "`telemetry.mark`",
+        "`skill.prompt`",
+        "`attribution.text`",
       ]
     ) {
       expect(text).toContain(event);
@@ -182,6 +190,16 @@ describe("README checked results", () => {
     expect(text).toContain("`neither { type } nor { deny }`");
 
     expect(text).toContain("`neither { text } nor { drop }`");
+
+    expect(text).toContain("`no { description } (a string)`, also for `null` and a string");
+
+    expect(text).toContain("`a value that is not a boolean, a string, a number or a list of strings`");
+
+    expect(text).toContain("`no { label } (a non-empty string)`");
+
+    expect(text).toContain("`neither { value } nor { deny }`");
+
+    expect(text).toContain("`no { text } (a string)`");
 
     expect(text).not.toContain("with `model` set to `\"inherit\"`");
 
