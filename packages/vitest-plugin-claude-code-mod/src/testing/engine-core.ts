@@ -14,6 +14,31 @@ class Skipped extends Error {}
 
 const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny !== undefined);
 
+const NEITHER = "neither { result } nor { deny }";
+const UNREADABLE = "a result the site cannot read";
+const DECISIONS: ReadonlySet<unknown> = new Set(["allow", "ask", "deny"]);
+
+const decided = (r: unknown): string | undefined =>
+  !isData(r) ? UNREADABLE : DECISIONS.has(r.decision) ? undefined : "no { decision } (one of allow, ask, deny)";
+
+const needsAnswer = (r: unknown): string | undefined => answered(r) ? undefined : NEITHER;
+
+const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
+  "tool.call": needsAnswer,
+  "tool.run": needsAnswer,
+  "tool.check": decided,
+  "tool.judge": decided,
+  "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",
+  "tool.offer": (r) =>
+    !isData(r)
+      ? "something that is not a result object"
+      : typeof r.isOffered === "boolean"
+      ? undefined
+      : "no { isOffered } (a boolean)",
+};
+
+const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);
+
 const MAX_TIMER = 2 ** 31 - 1;
 
 let loads = 0;
@@ -399,8 +424,10 @@ export abstract class EngineCore extends EngineBottom {
 
             const r = await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
 
-            if (event === "tool.call" && !answered(r)) {
-              throw new Skipped(`${h.plugin}: returned neither { result } nor { deny }`);
+            const reason = invalid(event, r);
+
+            if (reason !== undefined) {
+              throw new Skipped(`${h.plugin}: returned ${reason}`);
             }
 
             by = h.plugin;
@@ -421,7 +448,7 @@ export abstract class EngineCore extends EngineBottom {
                     catcher($, frozen(e), nextOf(ph, { error: hookError(error, CATCH_BUDGET), called: called.value })),
                 );
 
-                if (event !== "tool.call" || answered(r)) {
+                if (invalid(event, r) === undefined) {
                   this.caught(h, error);
 
                   if (isAssertion(error)) {
