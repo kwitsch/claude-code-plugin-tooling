@@ -40,7 +40,7 @@ const shape =
   ): (r: unknown) => string | undefined =>
   (r) => isData(r) ? (ok(r) ? undefined : reason) : absent(r);
 
-const listOf = (value: unknown, keys: ReadonlyArray<string>): boolean =>
+const listOf = (value: unknown, keys: ReadonlyArray<string>): value is Data[] =>
   Array.isArray(value) && value.every((x) => isData(x) && keys.every((k) => typeof x[k] === "string"));
 
 const NO_SUGGESTIONS = "no { suggestions } (a list)";
@@ -76,8 +76,7 @@ const NO_RELEASE = "neither { isReleased: true } nor { kept }";
 
 const isChange = (x: unknown): boolean => isData(x) && typeof x.path === "string" && CHANGE_STATES.has(x.state);
 
-const isDiffFiles = (v: unknown): boolean =>
-  listOf(v, ["path"]) && Array.isArray(v) && new Set(v.map((f: Data) => f.path)).size === v.length;
+const isDiffFiles = (v: unknown): boolean => listOf(v, ["path"]) && new Set(v.map((f) => f.path)).size === v.length;
 
 const detected = shape((r) => typeof r.vcs === "string" && VCS_SLUG.test(r.vcs), NO_VCS);
 
