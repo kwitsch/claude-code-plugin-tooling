@@ -1,4 +1,5 @@
 /* oxlint-disable quality/no-known-value-widening -- the table is indexed by event name */
+import type { Data } from "./payload.js";
 import { isData } from "./payload.js";
 
 type ArgRule = (args: ReadonlyArray<unknown>, plugin: string) => string | undefined;
@@ -62,6 +63,48 @@ const fetch: ArgRule = (args, plugin) => (isString(args[0]) ? undefined : `${plu
 const sleep: ArgRule = (args, plugin) =>
   typeof args[0] === "number" ? undefined : `${plugin}: $.clock.sleep takes a non-negative number of milliseconds`;
 
+const isObject = (v: unknown): v is Data => isData(v) && !Array.isArray(v);
+
+const isArgv = (v: unknown): boolean => Array.isArray(v) && v.every(isString);
+
+const isBlock = (v: unknown): boolean =>
+  isObject(v) && (isString(v.text) || (isString(v.role) && Array.isArray(v.content)));
+
+const prompted = (args: ReadonlyArray<unknown>): boolean => {
+  const [request] = args;
+
+  if (!isObject(request)) {
+    return false;
+  }
+
+  const { prompt } = request;
+
+  return isString(prompt) || (Array.isArray(prompt) && prompt.every(isBlock));
+};
+
+const hostRule =
+  (
+    event: string,
+    reason: string,
+    accepts: (args: ReadonlyArray<unknown>) => boolean,
+  ): ArgRule =>
+  (args, plugin) => accepts(args) ? undefined : host(plugin, event, reason);
+
+const tokenRule = (event: string): ArgRule =>
+  hostRule(
+    event,
+    "takes a token this hooks module holds open",
+    (args) => isObject(args[0]) && isString(args[0].token),
+  );
+
+const registerRule = (text: string, fields: ReadonlyArray<string>): ArgRule => (args, plugin) => {
+  const [spec] = args;
+
+  return isObject(spec) && fields.every((field) => isString(spec[field])) ? undefined : `${plugin}: ${text}`;
+};
+
+const ARGV_REASON = "takes argv, a non-empty list of strings naming the command first";
+
 const ARG_RULES: Record<string, ArgRule | undefined> = {
   "fs.read": pathRule("fs.read"),
   "fs.remove": pathRule("fs.remove"),
@@ -79,6 +122,59 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
   "clock.sleep": sleep,
   "clock.after": timerRule("clock.after"),
   "clock.every": timerRule("clock.every"),
+  "model.complete": hostRule(
+    "model.complete",
+    "takes { model, prompt }, the prompt a string or a list of blocks, each { text } and at most `cache: true`",
+    prompted,
+  ),
+  "model.classify": hostRule(
+    "model.classify",
+    "takes { text, labels }",
+    (args) => isString(args[0]) && Array.isArray(args[1]),
+  ),
+  "model.fork": hostRule(
+    "model.fork",
+    "takes { prompt, effort? } (a non-empty prompt)",
+    (args) => isObject(args[0]) && isString(args[0].prompt),
+  ),
+  "mcp.call": hostRule(
+    "mcp.call",
+    "takes { server, tool, args? }",
+    (args) => isString(args[0]) && isString(args[1]),
+  ),
+  "mcp.connect": hostRule(
+    "mcp.connect",
+    "takes { server } (a non-empty string)",
+    (args) => isString(args[0]),
+  ),
+  "process.run": hostRule("process.run", ARGV_REASON, (args) => isArgv(args[0])),
+  "process.open": hostRule(
+    "process.open",
+    ARGV_REASON,
+    (args) => isObject(args[0]) && isArgv(args[0].argv),
+  ),
+  "process.send": tokenRule("process.send"),
+  "process.end": tokenRule("process.end"),
+  "process.read": tokenRule("process.read"),
+  "process.signal": tokenRule("process.signal"),
+  "process.close": tokenRule("process.close"),
+  "agent.call": hostRule(
+    "agent.call",
+    "takes { tool, input, agentId? } (the tool's name, its arguments, an object, and the id of the agent whose call it is)",
+    (args) => isObject(args[0]) && isString(args[0].tool) && isObject(args[0].input),
+  ),
+  "agent.register": registerRule(
+    "$.agent.register takes { name, description, prompt, ... }; name is letters, digits, _ or - (up to 64)",
+    ["name", "description", "prompt"],
+  ),
+  "tool.register": registerRule(
+    "$.tool.register: takes { name, description, inputSchema?, isDeferred? }; name is letters, digits, _ or - (up to 64)",
+    ["name", "description"],
+  ),
+  "command.register": registerRule(
+    "$.command.register takes { name, description, argumentHint?, immediate?, aliases?, isHidden?, isTerminalOnly?, isWorkspaceFree? }; name is letters, digits, _ or -",
+    ["name", "description"],
+  ),
 };
 
 export const argError = (event: string, args: ReadonlyArray<unknown>, plugin: string): string | undefined =>

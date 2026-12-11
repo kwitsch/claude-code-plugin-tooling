@@ -363,7 +363,7 @@ describe("README checked inputs", () => {
 });
 
 describe("README checked mod-side arguments", () => {
-  it("lists the 16 checked events with their messages under a Checked mod-side arguments heading", async () => {
+  it("lists the 32 checked events with their messages under a Checked mod-side arguments heading", async () => {
     const text = await readme();
 
     expect(text).toContain("### Checked mod-side arguments");
@@ -391,6 +391,22 @@ describe("README checked mod-side arguments", () => {
         "`clock.sleep`",
         "`clock.after`",
         "`clock.every`",
+        "`model.complete`",
+        "`model.classify`",
+        "`model.fork`",
+        "`mcp.call`",
+        "`mcp.connect`",
+        "`process.run`",
+        "`process.open`",
+        "`process.send`",
+        "`process.end`",
+        "`process.read`",
+        "`process.signal`",
+        "`process.close`",
+        "`agent.call`",
+        "`agent.register`",
+        "`tool.register`",
+        "`command.register`",
       ]
     ) {
       expect(section).toContain(event);
@@ -409,6 +425,14 @@ describe("README checked mod-side arguments", () => {
         "`<plugin>: $.clock.sleep takes a non-negative number of milliseconds`",
         "`<plugin>: $.clock.after takes a function`",
         "`<plugin>: $.clock.every takes a function`",
+        "``<plugin>: model.complete: takes { model, prompt }, the prompt a string or a list of blocks, each { text } and at most `cache: true` (host check)``",
+        "`<plugin>: model.classify: takes { text, labels } (host check)`",
+        "`<plugin>: mcp.connect: takes { server } (a non-empty string) (host check)`",
+        "`<plugin>: process.run: takes argv, a non-empty list of strings naming the command first (host check)`",
+        "`<plugin>: process.send: takes a token this hooks module holds open (host check)`",
+        "`<plugin>: $.agent.register takes { name, description, prompt, ... }; name is letters, digits, _ or - (up to 64)`",
+        "`<plugin>: $.tool.register: takes { name, description, inputSchema?, isDeferred? }; name is letters, digits, _ or - (up to 64)`",
+        "`<plugin>: $.command.register takes { name, description, argumentHint?, immediate?, aliases?, isHidden?, isTerminalOnly?, isWorkspaceFree? }; name is letters, digits, _ or -`",
       ]
     ) {
       expect(section).toContain(message);
@@ -423,7 +447,7 @@ describe("README checked mod-side arguments", () => {
     const text = await readme();
 
     expect(text).toContain(
-      "and the arguments of a mod's own calls only for `$.fs.*`, `$.store.get`, `$.store.set`, `$.store.delete`, `$.http.fetch`, `$.clock.sleep`, `$.clock.after` and `$.clock.every` ([Checked mod-side arguments](#checked-mod-side-arguments)); the inputs and results of other events pass through unchecked.",
+      "and the arguments of a mod's own calls only for `$.fs.*`, `$.store.get`, `$.store.set`, `$.store.delete`, `$.http.fetch`, `$.clock.sleep`, `$.clock.after`, `$.clock.every`, `$.model.complete`, `$.model.classify`, `$.model.fork`, `$.mcp.call`, `$.mcp.connect`, `$.process.run`, `$.process.open`, `$.process.send`, `$.process.end`, `$.process.read`, `$.process.signal`, `$.process.close`, `$.agent.call`, `$.agent.register`, `$.tool.register` and `$.command.register` ([Checked mod-side arguments](#checked-mod-side-arguments)); the inputs and results of other events pass through unchecked.",
     );
   });
 });
