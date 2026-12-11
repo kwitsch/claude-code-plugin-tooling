@@ -93,6 +93,8 @@ const CANCEL =
 const BLIT =
   "takes { requestId, key, cells } (strings; the site, the Raster's key, its encoded cells) or { requestId, key, source } (the Image's key, its next ImageSource)";
 
+const THEME_KEYS_TEXT = "backdrop, overrideColorScheme, colors, sound, style";
+
 const hostRow = (
   event: string,
   reason: string,
@@ -272,6 +274,60 @@ const rows: ReadonlyArray<Row> = [
     [{ requestId: "r", key: "k" }, { requestId: 5, key: "k", cells: "c" }],
     ok({}, [{ requestId: "r", key: "k", cells: "c" }], [{ requestId: "r", key: "k", source: { png: "p" } }]),
   ),
+  {
+    event: "theme.set",
+    rejected: [
+      ...reject(
+        host("theme.set", `the argument is an object with any of ${THEME_KEYS_TEXT}`),
+        undefined,
+        5,
+        "s",
+        null,
+      ),
+      ...reject(
+        host("theme.set", `theme.set needs at least one of ${THEME_KEYS_TEXT}; $.theme.clear() clears the theme`),
+        {},
+        { x: 1 },
+      ),
+    ],
+    valid: ok({ isDrawn: true, requestId: "r" }, [{ style: {} }], [{ backdrop: "none" }]),
+  },
+  registerRow(
+    "prompt.paint",
+    "$.prompt.paint takes { decorations } (an array of { start, end } runs)",
+    [{ decorations: "x" }],
+    ok(
+      { isPainted: true, text: "t" },
+      [{ decorations: [] }],
+      [{ text: "t", decorations: [{ start: 0, end: 1 }] }],
+    ),
+  ),
+  registerRow(
+    "turn.abort",
+    "$.turn.abort takes { turnId } (the id turn.start carried)",
+    [{ turnId: 5 }],
+    ok(undefined, [{ turnId: "t1" }]),
+  ),
+  {
+    event: "session.messages",
+    rejected: reject(
+      `${CALLER}: $.session.messages takes { id }, { agentId, as, last, after, name } or nothing`,
+      5,
+      "s",
+      null,
+    ),
+    valid: ok([], [], [undefined], [{}], [{ id: "x" }]),
+  },
+  {
+    event: "session.usage",
+    rejected: reject(`${CALLER}: $.session.usage takes { breakdown, columns } or nothing`, 5, "s", null),
+    valid: ok({}, [], [undefined], [{}], [{ breakdown: "summary" }]),
+  },
+  {
+    event: "session.redact",
+    rejected: reject(host("session.redact", "takes { text } (a string)"), undefined, {}, 5, null, { text: 5 }),
+    valid: ok("redacted", ["secret"], [{ text: "secret" }]),
+  },
 ];
 
 const idle = (): void => undefined;

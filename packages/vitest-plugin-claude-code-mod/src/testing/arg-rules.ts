@@ -90,6 +90,9 @@ const hostRule =
   ): ArgRule =>
   (args, plugin) => accepts(args) ? undefined : host(plugin, event, reason);
 
+const plainRule = (text: string, accepts: (args: ReadonlyArray<unknown>) => boolean): ArgRule => (args, plugin) =>
+  accepts(args) ? undefined : `${plugin}: ${text}`;
+
 const tokenRule = (event: string): ArgRule =>
   hostRule(
     event,
@@ -111,6 +114,30 @@ const hasId = (args: ReadonlyArray<unknown>): boolean => isObject(args[0]) && is
 
 const BLIT =
   "takes { requestId, key, cells } (strings; the site, the Raster's key, its encoded cells) or { requestId, key, source } (the Image's key, its next ImageSource)";
+
+const THEME_KEYS: ReadonlyArray<string> = ["backdrop", "overrideColorScheme", "colors", "sound", "style"];
+
+const optional = (args: ReadonlyArray<unknown>): boolean => args[0] === undefined || isObject(args[0]);
+
+const theme: ArgRule = (args, plugin) => {
+  const [first] = args;
+
+  if (!isObject(first)) {
+    return host(
+      plugin,
+      "theme.set",
+      "the argument is an object with any of backdrop, overrideColorScheme, colors, sound, style",
+    );
+  }
+
+  return THEME_KEYS.every((key) => first[key] === undefined)
+    ? host(
+      plugin,
+      "theme.set",
+      "theme.set needs at least one of backdrop, overrideColorScheme, colors, sound, style; $.theme.clear() clears the theme",
+    )
+    : undefined;
+};
 
 const ARG_RULES: Record<string, ArgRule | undefined> = {
   "fs.read": pathRule("fs.read"),
@@ -209,6 +236,22 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
       && isString(args[0].requestId)
       && isString(args[0].key)
       && (isString(args[0].cells) || isObject(args[0].source)),
+  ),
+  "theme.set": theme,
+  "prompt.paint": plainRule(
+    "$.prompt.paint takes { decorations } (an array of { start, end } runs)",
+    (args) => isObject(args[0]) && Array.isArray(args[0].decorations),
+  ),
+  "turn.abort": registerRule("$.turn.abort takes { turnId } (the id turn.start carried)", ["turnId"]),
+  "session.messages": plainRule(
+    "$.session.messages takes { id }, { agentId, as, last, after, name } or nothing",
+    optional,
+  ),
+  "session.usage": plainRule("$.session.usage takes { breakdown, columns } or nothing", optional),
+  "session.redact": hostRule(
+    "session.redact",
+    "takes { text } (a string)",
+    (args) => isString(args[0]) || (isObject(args[0]) && isString(args[0].text)),
   ),
 };
 
