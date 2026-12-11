@@ -20,6 +20,8 @@ const UNREADABLE = "a result the site cannot read";
 const NEITHER = "neither { result } nor { deny }";
 const DESCRIPTION = "no { description } (a string)";
 const OFFERED = "no { isOffered } (a boolean)";
+const SPAWN = "neither { model } nor { deny }";
+const REPORT = "neither { text } nor { consumed }";
 const NOT_OBJECT = "something that is not a result object";
 const SHOWN = "no { isShown } (a boolean)";
 const RENDER = "something that is not a tree element";
@@ -64,6 +66,45 @@ const rows: ReadonlyArray<Row> = [
     call: ($) => $.tool.offer({ tool: "Bash", provider, for: "list" }),
     valid: [{ isOffered: true }, { isOffered: false }],
     violating: [[{}, OFFERED], [{ isOffered: "yes" }, OFFERED], [null, NOT_OBJECT], ["yes", NOT_OBJECT]],
+  },
+  {
+    event: "agent.offer",
+    call: ($) => $.agent.offer({ agent: "Explore", description: "d", source: "built-in", provider }),
+    valid: [{ isOffered: true }, { isOffered: false }],
+    violating: [[{}, OFFERED], [{ isOffered: "yes" }, OFFERED], [null, NOT_OBJECT], ["yes", NOT_OBJECT]],
+  },
+  {
+    event: "agent.spawn",
+    call: ($) =>
+      $.agent.spawn({
+        tool_use_id: "t",
+        prompt: "p",
+        description: "d",
+        subagentType: "Explore",
+        provider,
+        parentModel: "m",
+      }),
+    valid: [{ model: "m" }, { model: "m", result: { agentId: "a" } }, { deny: "no" }],
+    violating: [
+      [{}, SPAWN],
+      [{ value: "x" }, SPAWN],
+      [{ result: { agentId: "a" } }, SPAWN],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "agent.report",
+    call: ($) => $.agent.report({ agentId: "a", subagentType: "Explore", provider, status: "completed", text: "t" }),
+    valid: [{ text: "x" }, { consumed: "seen" }],
+    violating: [
+      [{}, REPORT],
+      [{ value: "x" }, REPORT],
+      [{ result: "x" }, REPORT],
+      [{ deny: "no" }, REPORT],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
   },
   {
     event: "ui.tip",
