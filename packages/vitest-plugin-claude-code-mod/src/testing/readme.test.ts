@@ -363,7 +363,7 @@ describe("README checked inputs", () => {
 });
 
 describe("README checked mod-side arguments", () => {
-  it("lists the 32 checked events with their messages under a Checked mod-side arguments heading", async () => {
+  it("lists the 46 checked events with their messages under a Checked mod-side arguments heading", async () => {
     const text = await readme();
 
     expect(text).toContain("### Checked mod-side arguments");
@@ -407,6 +407,20 @@ describe("README checked mod-side arguments", () => {
         "`agent.register`",
         "`tool.register`",
         "`command.register`",
+        "`ui.open`",
+        "`ui.close`",
+        "`ui.place`",
+        "`ui.copy`",
+        "`ui.view`",
+        "`ui.notify`",
+        "`ui.cancelNotify`",
+        "`ui.blit`",
+        "`theme.set`",
+        "`prompt.paint`",
+        "`turn.abort`",
+        "`session.messages`",
+        "`session.usage`",
+        "`session.redact`",
       ]
     ) {
       expect(section).toContain(event);
@@ -433,6 +447,21 @@ describe("README checked mod-side arguments", () => {
         "`<plugin>: $.agent.register takes { name, description, prompt, ... }; name is letters, digits, _ or - (up to 64)`",
         "`<plugin>: $.tool.register: takes { name, description, inputSchema?, isDeferred? }; name is letters, digits, _ or - (up to 64)`",
         "`<plugin>: $.command.register takes { name, description, argumentHint?, immediate?, aliases?, isHidden?, isTerminalOnly?, isWorkspaceFree? }; name is letters, digits, _ or -`",
+        "`<plugin>: ui.open: id is 1 to 64 of letters, digits, _ or - (host check)`",
+        "`<plugin>: ui.close: id is 1 to 64 of letters, digits, _ or - (host check)`",
+        "`<plugin>: ui.place: id is 1 to 64 of letters, digits, _ or - (host check)`",
+        "`<plugin>: ui.copy: takes { text, surface? } (a string text) (host check)`",
+        "`<plugin>: ui.view: takes { agentId } (whose transcript the main view shows, by its id in $.agent.list()) or {} for the main conversation (host check)`",
+        "`<plugin>: ui.notify: takes a string text (host check)`",
+        "`<plugin>: ui.cancelNotify: key is a string of 1 to 64 characters, with no hidden characters or stray spaces, and not a name every object has, such as constructor (host check)`",
+        "`<plugin>: ui.blit: takes { requestId, key, cells } (strings; the site, the Raster's key, its encoded cells) or { requestId, key, source } (the Image's key, its next ImageSource) (host check)`",
+        "`<plugin>: theme.set: the argument is an object with any of backdrop, overrideColorScheme, colors, sound, style (host check)`",
+        "`<plugin>: theme.set: theme.set needs at least one of backdrop, overrideColorScheme, colors, sound, style; $.theme.clear() clears the theme (host check)`",
+        "`<plugin>: $.prompt.paint takes { decorations } (an array of { start, end } runs)`",
+        "`<plugin>: $.turn.abort takes { turnId } (the id turn.start carried)`",
+        "`<plugin>: $.session.messages takes { id }, { agentId, as, last, after, name } or nothing`",
+        "`<plugin>: $.session.usage takes { breakdown, columns } or nothing`",
+        "`<plugin>: session.redact: takes { text } (a string) (host check)`",
       ]
     ) {
       expect(section).toContain(message);
@@ -447,7 +476,7 @@ describe("README checked mod-side arguments", () => {
     const text = await readme();
 
     expect(text).toContain(
-      "and the arguments of a mod's own calls only for `$.fs.*`, `$.store.get`, `$.store.set`, `$.store.delete`, `$.http.fetch`, `$.clock.sleep`, `$.clock.after`, `$.clock.every`, `$.model.complete`, `$.model.classify`, `$.model.fork`, `$.mcp.call`, `$.mcp.connect`, `$.process.run`, `$.process.open`, `$.process.send`, `$.process.end`, `$.process.read`, `$.process.signal`, `$.process.close`, `$.agent.call`, `$.agent.register`, `$.tool.register` and `$.command.register` ([Checked mod-side arguments](#checked-mod-side-arguments)); the inputs and results of other events pass through unchecked.",
+      "and the arguments of a mod's own calls only for `$.fs.*`, `$.store.get`, `$.store.set`, `$.store.delete`, `$.http.fetch`, `$.clock.sleep`, `$.clock.after`, `$.clock.every`, `$.model.complete`, `$.model.classify`, `$.model.fork`, `$.mcp.call`, `$.mcp.connect`, `$.process.run`, `$.process.open`, `$.process.send`, `$.process.end`, `$.process.read`, `$.process.signal`, `$.process.close`, `$.agent.call`, `$.agent.register`, `$.tool.register`, `$.command.register`, `$.ui.open`, `$.ui.close`, `$.ui.place`, `$.ui.copy`, `$.ui.view`, `$.ui.notify`, `$.ui.cancelNotify`, `$.ui.blit`, `$.theme.set`, `$.prompt.paint`, `$.turn.abort`, `$.session.messages`, `$.session.usage` and `$.session.redact` ([Checked mod-side arguments](#checked-mod-side-arguments)); the inputs and results of other events pass through unchecked.",
     );
   });
 });

@@ -90,6 +90,9 @@ const hostRule =
   ): ArgRule =>
   (args, plugin) => accepts(args) ? undefined : host(plugin, event, reason);
 
+const plainRule = (text: string, accepts: (args: ReadonlyArray<unknown>) => boolean): ArgRule => (args, plugin) =>
+  accepts(args) ? undefined : `${plugin}: ${text}`;
+
 const tokenRule = (event: string): ArgRule =>
   hostRule(
     event,
@@ -97,13 +100,41 @@ const tokenRule = (event: string): ArgRule =>
     (args) => isObject(args[0]) && isString(args[0].token),
   );
 
-const registerRule = (text: string, fields: ReadonlyArray<string>): ArgRule => (args, plugin) => {
-  const [spec] = args;
-
-  return isObject(spec) && fields.every((field) => isString(spec[field])) ? undefined : `${plugin}: ${text}`;
-};
+const registerRule = (text: string, fields: ReadonlyArray<string>): ArgRule =>
+  plainRule(text, ([spec]) => isObject(spec) && fields.every((field) => isString(spec[field])));
 
 const ARGV_REASON = "takes argv, a non-empty list of strings naming the command first";
+
+const ID_REASON = "id is 1 to 64 of letters, digits, _ or -";
+
+const hasId = (args: ReadonlyArray<unknown>): boolean => isObject(args[0]) && isString(args[0].id);
+
+const BLIT =
+  "takes { requestId, key, cells } (strings; the site, the Raster's key, its encoded cells) or { requestId, key, source } (the Image's key, its next ImageSource)";
+
+const THEME_KEYS: ReadonlyArray<string> = ["backdrop", "overrideColorScheme", "colors", "sound", "style"];
+
+const optional = (args: ReadonlyArray<unknown>): boolean => args[0] === undefined || isObject(args[0]);
+
+const theme: ArgRule = (args, plugin) => {
+  const [first] = args;
+
+  if (!isObject(first)) {
+    return host(
+      plugin,
+      "theme.set",
+      "the argument is an object with any of backdrop, overrideColorScheme, colors, sound, style",
+    );
+  }
+
+  return THEME_KEYS.every((key) => first[key] === undefined)
+    ? host(
+      plugin,
+      "theme.set",
+      "theme.set needs at least one of backdrop, overrideColorScheme, colors, sound, style; $.theme.clear() clears the theme",
+    )
+    : undefined;
+};
 
 const ARG_RULES: Record<string, ArgRule | undefined> = {
   "fs.read": pathRule("fs.read"),
@@ -174,6 +205,50 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
   "command.register": registerRule(
     "$.command.register takes { name, description, argumentHint?, immediate?, aliases?, isHidden?, isTerminalOnly?, isWorkspaceFree? }; name is letters, digits, _ or -",
     ["name", "description"],
+  ),
+  "ui.open": hostRule("ui.open", ID_REASON, hasId),
+  "ui.close": hostRule("ui.close", ID_REASON, hasId),
+  "ui.place": hostRule("ui.place", ID_REASON, hasId),
+  "ui.copy": hostRule(
+    "ui.copy",
+    "takes { text, surface? } (a string text)",
+    (args) => isObject(args[0]) && isString(args[0].text),
+  ),
+  "ui.view": hostRule(
+    "ui.view",
+    "takes { agentId } (whose transcript the main view shows, by its id in $.agent.list()) or {} for the main conversation",
+    (args) => isObject(args[0]),
+  ),
+  "ui.notify": hostRule("ui.notify", "takes a string text", (args) => isString(args[0])),
+  "ui.cancelNotify": hostRule(
+    "ui.cancelNotify",
+    "key is a string of 1 to 64 characters, with no hidden characters or stray spaces, and not a name every object has, such as constructor",
+    (args) => isString(args[0]),
+  ),
+  "ui.blit": hostRule(
+    "ui.blit",
+    BLIT,
+    (args) =>
+      isObject(args[0])
+      && isString(args[0].requestId)
+      && isString(args[0].key)
+      && (isString(args[0].cells) || isObject(args[0].source)),
+  ),
+  "theme.set": theme,
+  "prompt.paint": plainRule(
+    "$.prompt.paint takes { decorations } (an array of { start, end } runs)",
+    (args) => isObject(args[0]) && Array.isArray(args[0].decorations),
+  ),
+  "turn.abort": registerRule("$.turn.abort takes { turnId } (the id turn.start carried)", ["turnId"]),
+  "session.messages": plainRule(
+    "$.session.messages takes { id }, { agentId, as, last, after, name } or nothing",
+    optional,
+  ),
+  "session.usage": plainRule("$.session.usage takes { breakdown, columns } or nothing", optional),
+  "session.redact": hostRule(
+    "session.redact",
+    "takes { text } (a string)",
+    (args) => isString(args[0]) || (isObject(args[0]) && isString(args[0].text)),
   ),
 };
 

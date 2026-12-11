@@ -82,6 +82,19 @@ const TOKEN = "takes a token this hooks module holds open";
 
 const CLASSIFY = host("model.classify", "takes { text, labels }");
 
+const ID = "id is 1 to 64 of letters, digits, _ or -";
+
+const VIEW =
+  "takes { agentId } (whose transcript the main view shows, by its id in $.agent.list()) or {} for the main conversation";
+
+const CANCEL =
+  "key is a string of 1 to 64 characters, with no hidden characters or stray spaces, and not a name every object has, such as constructor";
+
+const BLIT =
+  "takes { requestId, key, cells } (strings; the site, the Raster's key, its encoded cells) or { requestId, key, source } (the Image's key, its next ImageSource)";
+
+const THEME_KEYS_TEXT = "backdrop, overrideColorScheme, colors, sound, style";
+
 const hostRow = (
   event: string,
   reason: string,
@@ -231,6 +244,90 @@ const rows: ReadonlyArray<Row> = [
     [{ description: "d" }],
     ok({ name: "hello" }, [{ name: "hello", description: "d" }]),
   ),
+  hostRow("ui.open", ID, [{ id: 5 }], ok({ isPlaced: true }, [{ id: "p", title: "T" }])),
+  hostRow("ui.close", ID, [{ id: 5 }], ok(undefined, [{ id: "x" }])),
+  hostRow("ui.place", ID, [{ id: 5 }], ok({ isPlaced: true }, [{ id: "row" }])),
+  hostRow(
+    "ui.copy",
+    "takes { text, surface? } (a string text)",
+    [{ text: 5 }],
+    ok({ isCopied: true }, [{ text: "t" }], [{ text: "t", surface: "terminal" }]),
+  ),
+  {
+    event: "ui.view",
+    rejected: reject(host("ui.view", VIEW), undefined, 5, "s", null),
+    valid: ok({}, [{}], [{ agentId: "a1" }]),
+  },
+  {
+    event: "ui.notify",
+    rejected: reject(host("ui.notify", "takes a string text"), undefined, {}, 5, null),
+    valid: ok({ isSent: true }, ["hello"], ["hello", { title: "T" }]),
+  },
+  {
+    event: "ui.cancelNotify",
+    rejected: reject(host("ui.cancelNotify", CANCEL), undefined, {}, 5, null),
+    valid: ok({}, ["k"]),
+  },
+  hostRow(
+    "ui.blit",
+    BLIT,
+    [{ requestId: "r", key: "k" }, { requestId: 5, key: "k", cells: "c" }],
+    ok({}, [{ requestId: "r", key: "k", cells: "c" }], [{ requestId: "r", key: "k", source: { png: "p" } }]),
+  ),
+  {
+    event: "theme.set",
+    rejected: [
+      ...reject(
+        host("theme.set", `the argument is an object with any of ${THEME_KEYS_TEXT}`),
+        undefined,
+        5,
+        "s",
+        null,
+      ),
+      ...reject(
+        host("theme.set", `theme.set needs at least one of ${THEME_KEYS_TEXT}; $.theme.clear() clears the theme`),
+        {},
+        { x: 1 },
+      ),
+    ],
+    valid: ok({ isDrawn: true, requestId: "r" }, [{ style: {} }], [{ backdrop: "none" }]),
+  },
+  registerRow(
+    "prompt.paint",
+    "$.prompt.paint takes { decorations } (an array of { start, end } runs)",
+    [{ decorations: "x" }],
+    ok(
+      { isPainted: true, text: "t" },
+      [{ decorations: [] }],
+      [{ text: "t", decorations: [{ start: 0, end: 1 }] }],
+    ),
+  ),
+  registerRow(
+    "turn.abort",
+    "$.turn.abort takes { turnId } (the id turn.start carried)",
+    [{ turnId: 5 }],
+    ok(undefined, [{ turnId: "t1" }]),
+  ),
+  {
+    event: "session.messages",
+    rejected: reject(
+      `${CALLER}: $.session.messages takes { id }, { agentId, as, last, after, name } or nothing`,
+      5,
+      "s",
+      null,
+    ),
+    valid: ok([], [], [undefined], [{}], [{ id: "x" }]),
+  },
+  {
+    event: "session.usage",
+    rejected: reject(`${CALLER}: $.session.usage takes { breakdown, columns } or nothing`, 5, "s", null),
+    valid: ok({}, [], [undefined], [{}], [{ breakdown: "summary" }]),
+  },
+  {
+    event: "session.redact",
+    rejected: reject(host("session.redact", "takes { text } (a string)"), undefined, {}, 5, null, { text: 5 }),
+    valid: ok("redacted", ["secret"], [{ text: "secret" }]),
+  },
 ];
 
 const idle = (): void => undefined;
