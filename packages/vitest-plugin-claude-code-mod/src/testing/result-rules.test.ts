@@ -36,6 +36,10 @@ const COMPOSE = "no { sections } (a list of { id, text, scope })";
 const ATTACHMENT = "no { text } (a string, or null to leave the attachment out)";
 const MENTION = "neither { type } nor { deny }";
 const SUBMIT = "neither { text } nor { drop }";
+const CONFIG_VALUE = "a value that is not a boolean, a string, a number or a list of strings";
+const VALUE_OR_DENY = "neither { value } nor { deny }";
+const LABEL = "no { label } (a non-empty string)";
+const TEXT = "no { text } (a string)";
 const SITE = { component: "Pane", requestId: "x" };
 const provider = { plugin: "engine", tier: "core" };
 
@@ -45,6 +49,20 @@ const undecided: Row["violating"] = [
   [{ decision: "maybe" }, DECISION],
   [null, UNREADABLE],
   ["allow", UNREADABLE],
+];
+
+const valueOrDeny: Row["violating"] = [
+  [{}, VALUE_OR_DENY],
+  [{ result: 5 }, VALUE_OR_DENY],
+  [null, NOT_OBJECT],
+  ["x", NOT_OBJECT],
+];
+const textual: Row["violating"] = [
+  [{}, TEXT],
+  [{ text: 1 }, TEXT],
+  [{ value: "t" }, TEXT],
+  [null, NOT_OBJECT],
+  ["x", NOT_OBJECT],
 ];
 
 const rows: ReadonlyArray<Row> = [
@@ -298,6 +316,73 @@ const rows: ReadonlyArray<Row> = [
       ["x", NOT_OBJECT],
     ],
   },
+  {
+    event: "command.describe",
+    call: ($) => $.command.describe({ command: "go", description: "d", isHidden: false }),
+    valid: [{ description: "d" }, { description: "d", isHidden: true }],
+    violating: [
+      [{}, DESCRIPTION],
+      [{ description: 1 }, DESCRIPTION],
+      [null, DESCRIPTION],
+      ["x", DESCRIPTION],
+    ],
+  },
+  {
+    event: "command.run",
+    call: ($) => $.command.run({ command: "go" }),
+    valid: [{}, { text: "t" }, { deny: "no" }, "done"],
+    violating: [[null, UNREADABLE]],
+  },
+  {
+    event: "config.set",
+    call: ($) => $.config.set({ key: "verbose", value: true }),
+    valid: [{ value: true }, { value: "dark" }, { value: 5 }, { value: ["a", "b"] }, { value: [] }, { deny: "no" }],
+    violating: [
+      [{}, CONFIG_VALUE],
+      [{ result: 5 }, CONFIG_VALUE],
+      [{ value: null }, CONFIG_VALUE],
+      [{ value: {} }, CONFIG_VALUE],
+      [{ value: [1] }, CONFIG_VALUE],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "config.describe",
+    call: ($) => $.config.describe({ key: "verbose", label: "Verbose", isHidden: false }),
+    valid: [{ label: "L" }, { label: "L", description: "d", isHidden: true }],
+    violating: [
+      [{}, LABEL],
+      [{ label: "" }, LABEL],
+      [{ label: 1 }, LABEL],
+      [null, LABEL],
+      ["x", LABEL],
+    ],
+  },
+  {
+    event: "telemetry.log",
+    call: ($) => $.telemetry.log({ to: "anthropic", event: "e" }),
+    valid: [{ value: 1 }, { deny: "no" }],
+    violating: valueOrDeny,
+  },
+  {
+    event: "telemetry.mark",
+    call: ($) => $.telemetry.mark({ feature: "learn_page", kind: "sad" }),
+    valid: [{ value: 1 }, { deny: "no" }],
+    violating: valueOrDeny,
+  },
+  {
+    event: "skill.prompt",
+    call: ($) => $.skill.prompt({ skill: "commit", text: "t" }),
+    valid: [{ text: "t" }, { text: "" }],
+    violating: textual,
+  },
+  {
+    event: "attribution.text",
+    call: ($) => $.attribution.text({ kind: "commit", text: "t" }),
+    valid: [{ text: "t" }, { text: "" }],
+    violating: textual,
+  },
 ];
 
 const escaped = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
@@ -352,6 +437,18 @@ for (const row of rows) {
     });
   }
 }
+
+test("a telemetry.log stub answering { value: undefined } passes", async ($, on) => {
+  on("telemetry.log", () => ({ value: undefined }));
+
+  expect(await $.telemetry.log({ to: "anthropic", event: "e" })).toStrictEqual({ value: undefined });
+});
+
+test("a telemetry.mark stub answering { value: undefined } passes", async ($, on) => {
+  on("telemetry.mark", () => ({ value: undefined }));
+
+  expect(await $.telemetry.mark({ feature: "learn_page", kind: "sad" })).toStrictEqual({ value: undefined });
+});
 
 vitest("a hook of an inline plugin answering a malformed tool.check result is skipped under its plugin", async () => {
   const body = capture(relay("tool.check", {}), async ($) => {

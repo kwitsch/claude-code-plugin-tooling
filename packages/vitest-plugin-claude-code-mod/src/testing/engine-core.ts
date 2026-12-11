@@ -53,12 +53,23 @@ const nullableText = (what: string): (r: unknown) => string | undefined =>
     `no { text } (a string, or null to leave the ${what} out)`,
   );
 
+const isConfigValue = (v: unknown): boolean =>
+  typeof v === "boolean" || typeof v === "string" || typeof v === "number"
+  || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+
+const describes = (r: unknown): string | undefined =>
+  isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)";
+
+const valueOrDeny = shape((r) => "value" in r || r.deny !== undefined, "neither { value } nor { deny }");
+
+const textOf = shape((r) => typeof r.text === "string", "no { text } (a string)");
+
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
   "tool.run": needsAnswer,
   "tool.check": decided,
   "tool.judge": decided,
-  "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",
+  "tool.describe": describes,
   "tool.offer": boolField("isOffered"),
   "agent.offer": boolField("isOffered"),
   "agent.spawn": (r) =>
@@ -92,6 +103,18 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "prompt.attachment": nullableText("attachment"),
   "prompt.mention": shape((r) => "type" in r || r.deny !== undefined, "neither { type } nor { deny }"),
   "prompt.submit": shape((r) => "text" in r || "drop" in r, "neither { text } nor { drop }", nullUnreadable()),
+  "command.describe": describes,
+  "command.run": (r) => r === null ? UNREADABLE : undefined,
+  "config.set": shape(
+    (r) => r.deny !== undefined || isConfigValue(r.value),
+    "a value that is not a boolean, a string, a number or a list of strings",
+  ),
+  "config.describe": (r) =>
+    isData(r) && typeof r.label === "string" && r.label !== "" ? undefined : "no { label } (a non-empty string)",
+  "telemetry.log": valueOrDeny,
+  "telemetry.mark": valueOrDeny,
+  "skill.prompt": textOf,
+  "attribution.text": textOf,
 };
 
 const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);
