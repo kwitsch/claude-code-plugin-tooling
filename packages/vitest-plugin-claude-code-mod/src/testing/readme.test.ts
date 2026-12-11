@@ -131,6 +131,9 @@ describe("README checked results", () => {
         "`tool.judge`",
         "`tool.describe`",
         "`tool.offer`",
+        "`agent.offer`",
+        "`agent.spawn`",
+        "`agent.report`",
         "`ui.render`",
         "`ui.tip`",
         "`ui.offer`",
@@ -148,6 +151,12 @@ describe("README checked results", () => {
     expect(text).toContain("`something that is not a result object`");
 
     expect(text).toContain("`a result the site cannot read`");
+
+    expect(text).toContain("`neither { model } nor { deny }`");
+
+    expect(text).toContain("`neither { text } nor { consumed }`");
+
+    expect(text).not.toContain("with `model` set to `\"inherit\"`");
 
     expect(text).toContain("claude plugin test` 2.1.345");
   });
