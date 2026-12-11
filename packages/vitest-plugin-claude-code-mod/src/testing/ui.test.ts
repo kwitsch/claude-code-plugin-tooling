@@ -463,3 +463,12 @@ test("$.ui.notify reaches its stub as { text, ...options }", async ($, on) => {
 
   expect(seen).toEqual([{ text: "hello", title: "T" }]);
 });
+
+test(
+  "an agent.spawn stub answering { model, result: { agentId } } resolves $.agent.spawn with that agentId",
+  async ($, on) => {
+    on("agent.spawn", () => ({ model: "m", result: { agentId: "res" } }));
+
+    expect(JSON.parse(await text($.command.run({ command: "spawn" })))).toMatchObject({ agentId: "res" });
+  },
+);

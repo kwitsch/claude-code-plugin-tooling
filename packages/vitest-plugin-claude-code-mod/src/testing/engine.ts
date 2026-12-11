@@ -5,7 +5,7 @@ import { EngineCore } from "./engine-core.js";
 import type { Hook, RuntimeHookApi, UiElement } from "./hooks.js";
 import type { Meter } from "./meter.js";
 import type { Data } from "./payload.js";
-import { answers, message } from "./payload.js";
+import { answers, isData, message } from "./payload.js";
 import { ENGINE, NOT_CALLABLE, OPS, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
 import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "./ui-tree.js";
 
@@ -111,6 +111,12 @@ export class Engine extends EngineCore {
 
       if (r && typeof r === "object" && "value" in r) {
         return r.value;
+      }
+
+      if (event === "agent.spawn" && r && typeof r === "object" && "result" in r && isData(r.result)) {
+        const model = "model" in r && typeof r.model === "string" ? r.model : "inherit";
+
+        return { model, agentId: r.result.agentId };
       }
 
       const err = new Error(`${event}: returned neither { value } nor { deny }`);
