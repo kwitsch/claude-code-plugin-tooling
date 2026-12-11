@@ -105,6 +105,13 @@ const registerRule = (text: string, fields: ReadonlyArray<string>): ArgRule => (
 
 const ARGV_REASON = "takes argv, a non-empty list of strings naming the command first";
 
+const ID_REASON = "id is 1 to 64 of letters, digits, _ or -";
+
+const hasId = (args: ReadonlyArray<unknown>): boolean => isObject(args[0]) && isString(args[0].id);
+
+const BLIT =
+  "takes { requestId, key, cells } (strings; the site, the Raster's key, its encoded cells) or { requestId, key, source } (the Image's key, its next ImageSource)";
+
 const ARG_RULES: Record<string, ArgRule | undefined> = {
   "fs.read": pathRule("fs.read"),
   "fs.remove": pathRule("fs.remove"),
@@ -174,6 +181,34 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
   "command.register": registerRule(
     "$.command.register takes { name, description, argumentHint?, immediate?, aliases?, isHidden?, isTerminalOnly?, isWorkspaceFree? }; name is letters, digits, _ or -",
     ["name", "description"],
+  ),
+  "ui.open": hostRule("ui.open", ID_REASON, hasId),
+  "ui.close": hostRule("ui.close", ID_REASON, hasId),
+  "ui.place": hostRule("ui.place", ID_REASON, hasId),
+  "ui.copy": hostRule(
+    "ui.copy",
+    "takes { text, surface? } (a string text)",
+    (args) => isObject(args[0]) && isString(args[0].text),
+  ),
+  "ui.view": hostRule(
+    "ui.view",
+    "takes { agentId } (whose transcript the main view shows, by its id in $.agent.list()) or {} for the main conversation",
+    (args) => isObject(args[0]),
+  ),
+  "ui.notify": hostRule("ui.notify", "takes a string text", (args) => isString(args[0])),
+  "ui.cancelNotify": hostRule(
+    "ui.cancelNotify",
+    "key is a string of 1 to 64 characters, with no hidden characters or stray spaces, and not a name every object has, such as constructor",
+    (args) => isString(args[0]),
+  ),
+  "ui.blit": hostRule(
+    "ui.blit",
+    BLIT,
+    (args) =>
+      isObject(args[0])
+      && isString(args[0].requestId)
+      && isString(args[0].key)
+      && (isString(args[0].cells) || isObject(args[0].source)),
   ),
 };
 

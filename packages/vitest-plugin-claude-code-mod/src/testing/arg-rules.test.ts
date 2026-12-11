@@ -82,6 +82,17 @@ const TOKEN = "takes a token this hooks module holds open";
 
 const CLASSIFY = host("model.classify", "takes { text, labels }");
 
+const ID = "id is 1 to 64 of letters, digits, _ or -";
+
+const VIEW =
+  "takes { agentId } (whose transcript the main view shows, by its id in $.agent.list()) or {} for the main conversation";
+
+const CANCEL =
+  "key is a string of 1 to 64 characters, with no hidden characters or stray spaces, and not a name every object has, such as constructor";
+
+const BLIT =
+  "takes { requestId, key, cells } (strings; the site, the Raster's key, its encoded cells) or { requestId, key, source } (the Image's key, its next ImageSource)";
+
 const hostRow = (
   event: string,
   reason: string,
@@ -230,6 +241,36 @@ const rows: ReadonlyArray<Row> = [
     "$.command.register takes { name, description, argumentHint?, immediate?, aliases?, isHidden?, isTerminalOnly?, isWorkspaceFree? }; name is letters, digits, _ or -",
     [{ description: "d" }],
     ok({ name: "hello" }, [{ name: "hello", description: "d" }]),
+  ),
+  hostRow("ui.open", ID, [{ id: 5 }], ok({ isPlaced: true }, [{ id: "p", title: "T" }])),
+  hostRow("ui.close", ID, [{ id: 5 }], ok(undefined, [{ id: "x" }])),
+  hostRow("ui.place", ID, [{ id: 5 }], ok({ isPlaced: true }, [{ id: "row" }])),
+  hostRow(
+    "ui.copy",
+    "takes { text, surface? } (a string text)",
+    [{ text: 5 }],
+    ok({ isCopied: true }, [{ text: "t" }], [{ text: "t", surface: "terminal" }]),
+  ),
+  {
+    event: "ui.view",
+    rejected: reject(host("ui.view", VIEW), undefined, 5, "s", null),
+    valid: ok({}, [{}], [{ agentId: "a1" }]),
+  },
+  {
+    event: "ui.notify",
+    rejected: reject(host("ui.notify", "takes a string text"), undefined, {}, 5, null),
+    valid: ok({ isSent: true }, ["hello"], ["hello", { title: "T" }]),
+  },
+  {
+    event: "ui.cancelNotify",
+    rejected: reject(host("ui.cancelNotify", CANCEL), undefined, {}, 5, null),
+    valid: ok({}, ["k"]),
+  },
+  hostRow(
+    "ui.blit",
+    BLIT,
+    [{ requestId: "r", key: "k" }, { requestId: 5, key: "k", cells: "c" }],
+    ok({}, [{ requestId: "r", key: "k", cells: "c" }], [{ requestId: "r", key: "k", source: { png: "p" } }]),
   ),
 ];
 
