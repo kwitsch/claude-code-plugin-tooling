@@ -9,6 +9,7 @@ import type { RuntimeNext, TargetTier, Tier } from "./next.js";
 import type { Data } from "./payload.js";
 import { isAssertion, isCallable, isData, message } from "./payload.js";
 import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
+import { isElement } from "./ui-tree.js";
 
 class Skipped extends Error {}
 
@@ -16,6 +17,7 @@ const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny 
 
 const NEITHER = "neither { result } nor { deny }";
 const UNREADABLE = "a result the site cannot read";
+const NOT_OBJECT = "something that is not a result object";
 const DECISIONS: ReadonlySet<unknown> = new Set(["allow", "ask", "deny"]);
 
 const decided = (r: unknown): string | undefined =>
@@ -23,18 +25,23 @@ const decided = (r: unknown): string | undefined =>
 
 const needsAnswer = (r: unknown): string | undefined => answered(r) ? undefined : NEITHER;
 
+const objectOnly = (r: unknown): string | undefined => isData(r) ? undefined : NOT_OBJECT;
+
+const boolField = (name: string): (r: unknown) => string | undefined => (r) =>
+  !isData(r) ? NOT_OBJECT : typeof r[name] === "boolean" ? undefined : `no { ${name} } (a boolean)`;
+
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
   "tool.run": needsAnswer,
   "tool.check": decided,
   "tool.judge": decided,
   "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",
-  "tool.offer": (r) =>
-    !isData(r)
-      ? "something that is not a result object"
-      : typeof r.isOffered === "boolean"
-      ? undefined
-      : "no { isOffered } (a boolean)",
+  "tool.offer": boolField("isOffered"),
+  "ui.render": (r) => isElement(r) ? undefined : "something that is not a tree element",
+  "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
+  "ui.offer": boolField("isShown"),
+  "ui.scroll": objectOnly,
+  "ui.focus": objectOnly,
 };
 
 const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);
@@ -467,7 +474,9 @@ export abstract class EngineCore extends EngineBottom {
             }
 
             if (event === "ui.render") {
-              if (h.plugin !== "test") {
+              if (isData(error) && error.constructor === Skipped) {
+                this.report(h, error);
+              } else if (h.plugin !== "test") {
                 this.report(h, new Skipped(`${h.plugin}: ${String(error)}`));
 
                 if (isAssertion(error)) {
