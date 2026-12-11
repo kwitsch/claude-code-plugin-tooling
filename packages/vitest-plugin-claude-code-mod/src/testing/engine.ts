@@ -219,7 +219,7 @@ export class Engine extends EngineCore {
 
     const surface = e.surface;
     const site: Site = {
-      e,
+      e: e.props === undefined ? { ...e, props: {} } : e,
       tree: undefined,
       drawing: Promise.resolve(),
       mounted: true,

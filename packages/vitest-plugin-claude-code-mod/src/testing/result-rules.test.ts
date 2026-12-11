@@ -230,7 +230,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "prompt.edit",
-    call: ($) => $.prompt.edit({ text: "x" }),
+    call: ($) => $.prompt.edit({ text: "x", inputText: "" }),
     valid: [{ text: "t", cursor: 0 }, { text: "", cursor: 3 }],
     violating: [
       [{}, EDIT],
@@ -283,7 +283,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "prompt.context",
-    call: ($) => $.prompt.context({}),
+    call: ($) => $.prompt.context({ blocks: [] }),
     valid: [{ blocks: [] }, { blocks: [{ name: "n", text: "t" }] }],
     violating: [
       [{}, CONTEXT],
@@ -297,7 +297,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "prompt.compose",
-    call: ($) => $.prompt.compose({}),
+    call: ($) => $.prompt.compose({ promptModel: "m" }),
     valid: [{ sections: [] }, { sections: [{ id: "a:b", text: "t", scope: "session" }] }],
     violating: [
       [{}, COMPOSE],
@@ -310,7 +310,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "prompt.attachment",
-    call: ($) => $.prompt.attachment({ type: "file" }),
+    call: ($) => $.prompt.attachment({ type: "file", text: "x" }),
     valid: [{ text: "t" }, { text: null }],
     violating: [
       [{}, ATTACHMENT],
@@ -568,7 +568,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "session.send",
-    call: ($) => $.session.send({}),
+    call: ($) => $.session.send({ to: "s" }),
     valid: [{ isDelivered: true }, { isDelivered: false, reason: "no" }],
     violating: [...unanswered(SEND), [{ isDelivered: "yes" }, SEND]],
   },
@@ -754,7 +754,7 @@ vitest("a catch handler answering a malformed prompt.edit result does not hide t
       throw new Error("boom");
     }).catch(() => ({ text: "t" }));
 
-    await $.prompt.edit({ text: "x" });
+    await $.prompt.edit({ text: "x", inputText: "" });
   });
 
   await expect(body()).rejects.toThrow(
@@ -767,7 +767,7 @@ test("a catch handler answering a valid prompt.edit result is accepted", async (
     throw new Error("boom");
   }).catch(() => ({ text: "t", cursor: 0 }));
 
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "t", cursor: 0 });
+  expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "t", cursor: 0 });
 });
 
 const mountOf = (plugin: string) => ({

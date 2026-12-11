@@ -487,7 +487,7 @@ test("a mod hook awaiting $.command.run resolves a plain CommandRunResult stub",
 
   on("turn.complete", () => ({ text: "stub" }));
 
-  await $.turn.complete({});
+  await $.turn.complete({ answer: "a" });
 
   expect(JSON.parse(await text($.command.run({ command: "nested" })))).toEqual({ plain: { text: "done" }, empty: {} });
 });
