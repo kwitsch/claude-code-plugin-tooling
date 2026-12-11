@@ -158,6 +158,12 @@ describe("README checked results", () => {
         "`telemetry.mark`",
         "`skill.prompt`",
         "`attribution.text`",
+        "`vcs.detect`",
+        "`vcs.diff`",
+        "`vcs.isolate`",
+        "`vcs.list`",
+        "`vcs.status`",
+        "`vcs.release`",
       ]
     ) {
       expect(text).toContain(event);
@@ -200,6 +206,20 @@ describe("README checked results", () => {
     expect(text).toContain("`neither { value } nor { deny }`");
 
     expect(text).toContain("`no { text } (a string)`");
+
+    expect(text).toContain("`no { vcs } (a short lowercase slug)`");
+
+    expect(text).toContain("`something that is not a list of { path, vcs }`");
+
+    expect(text).toContain(
+      "`changes that are not a list of { path, state } (modified, added, deleted, untracked, conflict)`",
+    );
+
+    expect(text).toContain("`no { base, files } (a label, and each file once, as VcsDiffFile)`");
+
+    expect(text).toContain("`neither { path, vcs } nor { deny }`");
+
+    expect(text).toContain("`neither { isReleased: true } nor { kept }`");
 
     expect(text).not.toContain("with `model` set to `\"inherit\"`");
 
