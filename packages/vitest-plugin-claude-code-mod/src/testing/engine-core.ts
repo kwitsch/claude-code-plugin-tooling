@@ -30,7 +30,7 @@ const objectOnly = (r: unknown): string | undefined => isData(r) ? undefined : N
 const boolField = (name: string, hint = "a boolean"): (r: unknown) => string | undefined => (r) =>
   !isData(r) ? NOT_OBJECT : typeof r[name] === "boolean" ? undefined : `no { ${name} } (${hint})`;
 
-const nullUnreadable = (r: unknown): string => r === null ? UNREADABLE : NOT_OBJECT;
+const nullUnreadable = (other = NOT_OBJECT): (r: unknown) => string => (r) => r === null ? UNREADABLE : other;
 
 const shape =
   (
@@ -46,6 +46,12 @@ const listOf = (value: unknown, keys: ReadonlyArray<string>): boolean =>
 const NO_SUGGESTIONS = "no { suggestions } (a list)";
 const NO_BLOCKS = "no { blocks } (a list of { name, text })";
 const NO_SECTIONS = "no { sections } (a list of { id, text, scope })";
+
+const nullableText = (what: string): (r: unknown) => string | undefined =>
+  shape(
+    (r) => r.text === null || typeof r.text === "string",
+    `no { text } (a string, or null to leave the ${what} out)`,
+  );
 
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
@@ -74,24 +80,18 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "prompt.autocomplete": shape(
     (r) => Array.isArray(r.suggestions),
     NO_SUGGESTIONS,
-    (r) => (r === null ? UNREADABLE : NO_SUGGESTIONS),
+    nullUnreadable(NO_SUGGESTIONS),
   ),
-  "prompt.section": shape(
-    (r) => r.text === null || typeof r.text === "string",
-    "no { text } (a string, or null to leave the section out)",
-  ),
+  "prompt.section": nullableText("section"),
   "prompt.context": shape((r) => listOf(r.blocks, ["name", "text"]), NO_BLOCKS, () => NO_BLOCKS),
   "prompt.compose": shape(
     (r) => listOf(r.sections, ["id", "text", "scope"]),
     NO_SECTIONS,
-    (r) => (r === null ? UNREADABLE : NO_SECTIONS),
+    nullUnreadable(NO_SECTIONS),
   ),
-  "prompt.attachment": shape(
-    (r) => r.text === null || typeof r.text === "string",
-    "no { text } (a string, or null to leave the attachment out)",
-  ),
+  "prompt.attachment": nullableText("attachment"),
   "prompt.mention": shape((r) => "type" in r || r.deny !== undefined, "neither { type } nor { deny }"),
-  "prompt.submit": shape((r) => "text" in r || "drop" in r, "neither { text } nor { drop }", nullUnreadable),
+  "prompt.submit": shape((r) => "text" in r || "drop" in r, "neither { text } nor { drop }", nullUnreadable()),
 };
 
 const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);
