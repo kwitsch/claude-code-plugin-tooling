@@ -22,6 +22,8 @@ const DESCRIPTION = "no { description } (a string)";
 const OFFERED = "no { isOffered } (a boolean)";
 const NOT_OBJECT = "something that is not a result object";
 const SHOWN = "no { isShown } (a boolean)";
+const RENDER = "something that is not a tree element";
+const SITE = { component: "Pane", requestId: "x" };
 const provider = { plugin: "engine", tier: "core" };
 
 const decisions: ReadonlyArray<unknown> = [{ decision: "allow" }, { decision: "ask" }, { decision: "deny" }];
@@ -202,4 +204,64 @@ test("a catch handler answering a valid tool.check result is accepted", async ($
   }).catch(() => ({ decision: "allow" }));
 
   expect(await $.tool.check({ tool: "Bash", input: {} })).toEqual({ decision: "allow" });
+});
+
+const mountOf = (plugin: string) => ({
+  plugin,
+  component: "Pane",
+  requestId: "x",
+  surface: "terminal",
+  viewport: { columns: 100, rows: 30 },
+  props: {},
+});
+
+const rendered: ReadonlyArray<unknown> = [{}, { value: "x" }, { result: "x" }, { deny: "no" }, null, "x"];
+
+test("a ui.render stub answering the kit's Text element passes", async ($, on) => {
+  on("ui.render", SITE, (h, e) => {
+    const { Text } = h.ui.resolve(e);
+
+    return Text({ children: ["x"] });
+  });
+
+  const ui = await $.ui.mount(mountOf("probe"));
+
+  expect((await ui.findAll({ type: "Text" })).map((n) => n.text)).toEqual(["x"]);
+});
+
+test("a ui.render stub answering the kit's Box of Text passes", async ($, on) => {
+  on("ui.render", SITE, (h, e) => {
+    const { Box, Text } = h.ui.resolve(e);
+
+    return Box({ children: [Text({ children: ["x"] })] });
+  });
+
+  const ui = await $.ui.mount(mountOf("probe"));
+
+  expect((await ui.findAll({ type: "Text" })).map((n) => n.text)).toEqual(["x"]);
+});
+
+for (const answer of rendered) {
+  vitest(`ui.render skips a stub answering ${JSON.stringify(answer)} with "${RENDER}"`, async () => {
+    const body = capture({}, async ($, on) => {
+      on("ui.render", SITE, () => answer);
+
+      await $.ui.mount(mountOf("probe"));
+    });
+
+    await expect(body()).rejects.toThrow(skipped("test", "ui.render", RENDER));
+  });
+}
+
+vitest("a hook of an inline plugin answering a malformed ui.render result is skipped under its plugin", async () => {
+  let kept: boolean | undefined;
+  const body = capture(relay("ui.render", {}), async ($) => {
+    const ui = await $.ui.mount(mountOf("relay"));
+
+    kept = await ui.keepsBeneath();
+  });
+
+  await expect(body()).rejects.toThrow(skipped("relay", "ui.render", RENDER));
+
+  expect(kept).toBe(true);
 });

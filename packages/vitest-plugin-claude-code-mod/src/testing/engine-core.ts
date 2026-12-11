@@ -9,6 +9,7 @@ import type { RuntimeNext, TargetTier, Tier } from "./next.js";
 import type { Data } from "./payload.js";
 import { isAssertion, isCallable, isData, message } from "./payload.js";
 import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
+import { isElement } from "./ui-tree.js";
 
 class Skipped extends Error {}
 
@@ -34,6 +35,7 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",
   "tool.offer": (r) =>
     !isData(r) ? NOT_OBJECT : typeof r.isOffered === "boolean" ? undefined : "no { isOffered } (a boolean)",
+  "ui.render": (r) => isElement(r) ? undefined : "something that is not a tree element",
   "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
   "ui.offer": (r) =>
     !isData(r) ? NOT_OBJECT : typeof r.isShown === "boolean" ? undefined : "no { isShown } (a boolean)",
@@ -471,7 +473,9 @@ export abstract class EngineCore extends EngineBottom {
             }
 
             if (event === "ui.render") {
-              if (h.plugin !== "test") {
+              if (isData(error) && error.constructor === Skipped) {
+                this.report(h, error);
+              } else if (h.plugin !== "test") {
                 this.report(h, new Skipped(`${h.plugin}: ${String(error)}`));
 
                 if (isAssertion(error)) {
