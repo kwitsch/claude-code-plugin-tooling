@@ -75,12 +75,20 @@ const NO_CHANGES = "changes that are not a list of { path, state } (modified, ad
 const NO_DIFF = "no { base, files } (a label, and each file once, as VcsDiffFile)";
 const NO_COPY = "neither { path, vcs } nor { deny }";
 const NO_RELEASE = "neither { isReleased: true } nor { kept }";
+const NO_NEXT = "an answer without next (the row is kept; next(e) keeps it)";
+const DENIED_ROW = "a deny of a row the engine appends (only a plugin's own append is refused)";
+const NO_LOAD = "neither { skip } nor the { id } next() answered";
 
 const isChange = (x: unknown): boolean => isData(x) && typeof x.path === "string" && CHANGE_STATES.has(x.state);
 
 const isDiffFiles = (v: unknown): boolean => listOf(v, ["path"]) && new Set(v.map((f) => f.path)).size === v.length;
 
 const detected = shape((r) => typeof r.vcs === "string" && VCS_SLUG.test(r.vcs), NO_VCS);
+
+const isString = (v: unknown): boolean => typeof v === "string";
+
+const field = (name: string, ok: (v: unknown) => boolean): (r: unknown) => string | undefined =>
+  shape((r) => ok(r[name]), `no { ${name} }`);
 
 interface Relay {
   called: boolean;
@@ -154,6 +162,28 @@ const RESULT_RULES: Record<string, Rule | undefined> = {
     NO_CHANGES,
   ),
   "vcs.release": shape((r) => r.isReleased === true || r.kept !== undefined, NO_RELEASE),
+  "session.start": field("cwd", isString),
+  "session.receive": reported,
+  "session.append": (r, relay) =>
+    !isData(r)
+      ? NOT_OBJECT
+      : r.deny !== undefined
+      ? (relay.own ? undefined : DENIED_ROW)
+      : relay.called
+      ? undefined
+      : NO_NEXT,
+  "session.send": boolField("isDelivered", "true or false"),
+  "session.compact": shape((r) => "messages" in r || r.skip !== undefined, "neither { messages } nor { skip }"),
+  "session.load": (r, relay) =>
+    !isData(r) ? NOT_OBJECT : r.skip !== undefined || (relay.called && typeof r.id === "string") ? undefined : NO_LOAD,
+  "session.attach": field("clientId", isString),
+  "session.detach": field("clientId", isString),
+  "session.measure": field("changed", Array.isArray),
+  "session.stop": field("isTurnRunning", (v) => typeof v === "boolean"),
+  "session.state": field("status", isString),
+  "session.end": field("sessionId", isString),
+  "turn.start": field("turnId", isString),
+  "turn.complete": field("text", isString),
 };
 
 const invalid = (event: string, r: unknown, relay: Relay): string | undefined => RESULT_RULES[event]?.(r, relay);
