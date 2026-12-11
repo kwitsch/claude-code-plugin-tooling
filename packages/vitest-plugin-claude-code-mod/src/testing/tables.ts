@@ -20,6 +20,7 @@ export const POSITIONAL: Record<string, Array<string> | undefined> = {
   "model.classify": ["text", "labels", "options"],
   "audio.speak": ["text", "..."],
   "ui.toast": ["text", "..."],
+  "ui.notify": ["text", "..."],
   "ui.status": ["text"],
   "ui.log": ["text", "..."],
   "ui.notice": ["tool_use_id", "text"],

@@ -449,3 +449,17 @@ test("a $.state write redraws mounted sites by reader scope", async ($) => {
 
   await plain.unmount();
 });
+
+test("$.ui.notify reaches its stub as { text, ...options }", async ($, on) => {
+  const seen: Array<unknown> = [];
+
+  on("ui.notify", (_$, e) => {
+    seen.push(e);
+
+    return { value: { isSent: true, channel: "kitty" } };
+  });
+
+  await $.command.run({ command: "notify" });
+
+  expect(seen).toEqual([{ text: "hello", title: "T" }]);
+});

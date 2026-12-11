@@ -162,6 +162,12 @@ export function register(on, _options) {
     return {};
   });
 
+  on("command.run", { command: "notify" }, async ($) => {
+    await $.ui.notify("hello", { title: "T" });
+
+    return {};
+  });
+
   on("prompt.edit", { text: "budget" }, (_$, _e, next) => ({ text: JSON.stringify(next.budget), cursor: 0 }));
 
   on("prompt.edit", { text: "hang" }, () => new Promise(() => {}));
