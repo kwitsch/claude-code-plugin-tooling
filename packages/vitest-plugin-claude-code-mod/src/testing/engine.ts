@@ -183,7 +183,15 @@ export class Engine extends EngineCore {
 
                 if (event === "clock.every") {
                   return (ms: number, fn: () => unknown) => {
-                    check(event, [ms, fn]);
+                    try {
+                      check(event, [ms, fn]);
+                    } catch (error) {
+                      this.reported.push(
+                        `in ${hook.plugin}'s ${hook.event} hook: $.${event} rejected: ${message(error)}`,
+                      );
+
+                      throw error;
+                    }
 
                     return timer(event, ms, fn, true);
                   };
@@ -191,7 +199,15 @@ export class Engine extends EngineCore {
 
                 if (event === "clock.after") {
                   return (ms: number, fn: () => unknown) => {
-                    check(event, [ms, fn]);
+                    try {
+                      check(event, [ms, fn]);
+                    } catch (error) {
+                      this.reported.push(
+                        `in ${hook.plugin}'s ${hook.event} hook: $.${event} rejected: ${message(error)}`,
+                      );
+
+                      throw error;
+                    }
 
                     return timer(event, ms, fn, false);
                   };
