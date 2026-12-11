@@ -21,9 +21,11 @@ const DECISIONS: ReadonlySet<unknown> = new Set(["allow", "ask", "deny"]);
 const decided = (r: unknown): string | undefined =>
   !isData(r) ? UNREADABLE : DECISIONS.has(r.decision) ? undefined : "no { decision } (one of allow, ask, deny)";
 
+const needsAnswer = (r: unknown): string | undefined => answered(r) ? undefined : NEITHER;
+
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
-  "tool.call": (r) => answered(r) ? undefined : NEITHER,
-  "tool.run": (r) => answered(r) ? undefined : NEITHER,
+  "tool.call": needsAnswer,
+  "tool.run": needsAnswer,
   "tool.check": decided,
   "tool.judge": decided,
   "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",

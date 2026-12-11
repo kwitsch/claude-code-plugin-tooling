@@ -54,7 +54,7 @@ const rows: ReadonlyArray<Row> = [
     event: "tool.describe",
     call: ($) => $.tool.describe({ tool: "Bash", description: "d", provider }),
     valid: [{ description: "d" }],
-    violating: [[{}, DESCRIPTION], [{ description: 1 }, DESCRIPTION]],
+    violating: [[{}, DESCRIPTION], [{ description: 1 }, DESCRIPTION], [null, DESCRIPTION], ["d", DESCRIPTION]],
   },
   {
     event: "tool.offer",
