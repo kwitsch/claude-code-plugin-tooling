@@ -203,7 +203,7 @@ A stub or hook answer of these events must have the shape below, as `claude plug
 | `tool.describe`            | an object with a string `description`                                                           | `no { description } (a string)`                                                             |
 | `tool.offer`               | an object with a boolean `isOffered`                                                            | `no { isOffered } (a boolean)`; not an object: `something that is not a result object`      |
 | `ui.render`                | a tree element: an object with a string `type`, such as the kit's `Box` and `Text` or `next(e)` | `something that is not a tree element`                                                      |
-| `ui.tip`                   | an object whose `id` is a string, or `null` for no tip                                          | `a result the site cannot read`; not an object: `something that is not a result object`     |
+| `ui.tip`                   | an object whose `id` is a string or `null` (`{ id: null }` for no tip)                          | `a result the site cannot read`; not an object: `something that is not a result object`     |
 | `ui.offer`                 | an object with a boolean `isShown`                                                              | `no { isShown } (a boolean)`; not an object: `something that is not a result object`        |
 | `ui.scroll`, `ui.focus`    | any object (`{}` and `{ deny }` pass)                                                           | `something that is not a result object` (for `null` and a string)                           |
 

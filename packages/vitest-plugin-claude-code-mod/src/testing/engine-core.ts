@@ -27,18 +27,19 @@ const needsAnswer = (r: unknown): string | undefined => answered(r) ? undefined 
 
 const objectOnly = (r: unknown): string | undefined => isData(r) ? undefined : NOT_OBJECT;
 
+const boolField = (name: string): (r: unknown) => string | undefined => (r) =>
+  !isData(r) ? NOT_OBJECT : typeof r[name] === "boolean" ? undefined : `no { ${name} } (a boolean)`;
+
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
   "tool.run": needsAnswer,
   "tool.check": decided,
   "tool.judge": decided,
   "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",
-  "tool.offer": (r) =>
-    !isData(r) ? NOT_OBJECT : typeof r.isOffered === "boolean" ? undefined : "no { isOffered } (a boolean)",
+  "tool.offer": boolField("isOffered"),
   "ui.render": (r) => isElement(r) ? undefined : "something that is not a tree element",
   "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
-  "ui.offer": (r) =>
-    !isData(r) ? NOT_OBJECT : typeof r.isShown === "boolean" ? undefined : "no { isShown } (a boolean)",
+  "ui.offer": boolField("isShown"),
   "ui.scroll": objectOnly,
   "ui.focus": objectOnly,
 };
