@@ -215,17 +215,17 @@ test("a hook that settles before its next abandons the rest of the chain: next.s
     register(on) {
       on(
         "prompt.submit",
-        (_$, e, next) => (seen.above = next.signal, void Promise.resolve(next(e)).catch(() => {}), {}),
+        (_$, e, next) => (seen.above = next.signal, void Promise.resolve(next(e)).catch(() => {}), { drop: true }),
       );
     },
   }],
 }, async ($, on) => {
   on("prompt.submit", (_$, _e, next) => (seen.below = next.signal,
     new Promise((r) => {
-      release = () => r({});
+      release = () => r({ drop: true });
     })));
 
-  expect(await $.prompt.submit({ text: "x" })).toEqual({});
+  expect(await $.prompt.submit({ text: "x" })).toEqual({ drop: true });
 
   expect(seen.above?.aborted).toBe(false);
   expect(seen.below?.aborted).toBe(true);
@@ -240,7 +240,7 @@ test("a hook dispatched after its chain was abandoned passes the abort on", {
     name: "above",
     tier: "prepend",
     register(on) {
-      on("prompt.submit", (_$, e, next) => (void Promise.resolve(next(e)).catch(() => {}), {}));
+      on("prompt.submit", (_$, e, next) => (void Promise.resolve(next(e)).catch(() => {}), { drop: true }));
     },
   }, {
     name: "mid",
@@ -258,10 +258,10 @@ test("a hook dispatched after its chain was abandoned passes the abort on", {
   }],
 }, async ($, on) => {
   const late = new Promise<AbortSignal>((resolve) => {
-    on("prompt.submit", (_$, _e, next) => (resolve(next.signal), {}));
+    on("prompt.submit", (_$, _e, next) => (resolve(next.signal), { drop: true }));
   });
 
-  expect(await $.prompt.submit({ text: "x" })).toEqual({});
+  expect(await $.prompt.submit({ text: "x" })).toEqual({ drop: true });
 
   open();
 
@@ -378,11 +378,12 @@ test("a prompt.edit hook past its 50 ms budget is abandoned and its .catch sees 
     register(on) {
       on("prompt.edit", () => new Promise(() => {})).catch((_, _e, next) => ({
         text: `${next.error?.kind} ${String(next.error?.message)} ${next.error?.budget} ${next.budget.ms}`,
+        cursor: 0,
       }));
     },
   }],
 }, async ($) => {
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "timeout undefined 15000 15000" });
+  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "timeout undefined 15000 15000", cursor: 0 });
 });
 
 vitest("a hook past its budget is skipped and listed under the engine reported", async () => {
@@ -397,9 +398,9 @@ vitest("a hook past its budget is skipped and listed under the engine reported",
       },
     }],
   }, async ($, on) => {
-    on("prompt.edit", () => ({ text: "stub" }));
+    on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
-    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub" });
+    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub", cursor: 0 });
 
     expect(1).toBe(2);
   });
@@ -419,11 +420,11 @@ vitest("a hook past its budget whose .catch answers lists both engine lines", as
     plugins: [{
       name: "slow",
       register(on) {
-        on("prompt.edit", () => new Promise(() => {})).catch(() => ({ text: "caught" }));
+        on("prompt.edit", () => new Promise(() => {})).catch(() => ({ text: "caught", cursor: 0 }));
       },
     }],
   }, async ($) => {
-    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "caught" });
+    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "caught", cursor: 0 });
 
     expect(1).toBe(2);
   });
@@ -459,9 +460,9 @@ vitest("a hook past its budget without a .catch does not fail a test that otherw
       },
     }],
   }, async ($, on) => {
-    on("prompt.edit", () => ({ text: "stub" }));
+    on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
-    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub" });
+    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub", cursor: 0 });
   });
 
   if (!body) {
@@ -475,7 +476,7 @@ test("next.budget holds the hook's whole budget and what is left of it", {
   plugins: [{
     name: "timed",
     register(on) {
-      on("prompt.edit", (_$, _e, next) => ({ text: JSON.stringify(next.budget) }));
+      on("prompt.edit", (_$, _e, next) => ({ text: JSON.stringify(next.budget), cursor: 0 }));
     },
   }],
 }, async ($) => {
@@ -514,7 +515,7 @@ test("a hook's budget stands still while its next is in flight", {
   plugins: [{
     name: "waiting",
     register(on) {
-      on("prompt.edit", (_$, e, next) => next(e)).catch(() => ({ text: "timed out" }));
+      on("prompt.edit", (_$, e, next) => next(e)).catch(() => ({ text: "timed out", cursor: 0 }));
     },
   }],
 }, async ($, on) => {
@@ -527,10 +528,10 @@ test("a hook's budget stands still while its next is in flight", {
   on("prompt.edit", { text: "x" }, async () => {
     await nap();
 
-    return { text: "slow" };
+    return { text: "slow", cursor: 0 };
   });
 
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "slow" });
+  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "slow", cursor: 0 });
 });
 
 test("a streaming hook's next.budget reports the budget without counting down", async ($, on) => {
@@ -559,7 +560,7 @@ test("a .catch handler past its 15 s budget is skipped with its hook", {
     },
   }],
 }, async ($, on) => {
-  on("prompt.edit", () => ({ text: "stub" }));
+  on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
   await $.command.run({ command: "origin" });
 
@@ -578,7 +579,7 @@ test("a .catch handler past its 15 s budget is skipped with its hook", {
 
     await vi.advanceTimersByTimeAsync(15_000);
 
-    expect(await answer).toEqual({ text: "stub" });
+    expect(await answer).toEqual({ text: "stub", cursor: 0 });
   } finally {
     vi.useRealTimers();
   }
