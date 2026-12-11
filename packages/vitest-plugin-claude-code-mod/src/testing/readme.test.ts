@@ -361,3 +361,69 @@ describe("README checked inputs", () => {
     expect(section).toContain("`props: {}`");
   });
 });
+
+describe("README checked mod-side arguments", () => {
+  it("lists the 16 checked events with their messages under a Checked mod-side arguments heading", async () => {
+    const text = await readme();
+
+    expect(text).toContain("### Checked mod-side arguments");
+
+    expect(text).toContain("[Checked mod-side arguments](#checked-mod-side-arguments)");
+
+    const start = text.indexOf("### Checked mod-side arguments");
+    const section = text.slice(start, text.indexOf("## Environment", start));
+
+    for (
+      const event of [
+        "`fs.read`",
+        "`fs.write`",
+        "`fs.remove`",
+        "`fs.rename`",
+        "`fs.copy`",
+        "`fs.list`",
+        "`fs.exists`",
+        "`fs.stat`",
+        "`fs.ancestors`",
+        "`store.get`",
+        "`store.set`",
+        "`store.delete`",
+        "`http.fetch`",
+        "`clock.sleep`",
+        "`clock.after`",
+        "`clock.every`",
+      ]
+    ) {
+      expect(section).toContain(event);
+    }
+
+    for (
+      const message of [
+        "`<plugin>: fs.read: takes a path (host check)`",
+        "`<plugin>: fs.write: takes the text to write (host check)`",
+        "`<plugin>: fs.ancestors: takes names, a list of relative .md file names (host check)`",
+        "`undefined is not an object (evaluating 'undefined.names')`",
+        "`null is not an object (evaluating 'null.names')`",
+        "`<plugin>: $.store.get takes a non-empty string key`",
+        "`<plugin>: $.store.set: value is not JSON data (undefined)`",
+        "`<plugin>: $.http.fetch takes a URL`",
+        "`<plugin>: $.clock.sleep takes a non-negative number of milliseconds`",
+        "`<plugin>: $.clock.after takes a function`",
+        "`<plugin>: $.clock.every takes a function`",
+      ]
+    ) {
+      expect(section).toContain(message);
+    }
+
+    expect(section).toContain("`claude plugin test` 2.1.345");
+
+    expect(section).toContain("throw synchronously");
+  });
+
+  it("names the checked families in the Deviations list", async () => {
+    const text = await readme();
+
+    expect(text).toContain(
+      "and the arguments of a mod's own calls only for `$.fs.*`, `$.store.get`, `$.store.set`, `$.store.delete`, `$.http.fetch`, `$.clock.sleep`, `$.clock.after` and `$.clock.every` ([Checked mod-side arguments](#checked-mod-side-arguments)); the inputs and results of other events pass through unchecked.",
+    );
+  });
+});
