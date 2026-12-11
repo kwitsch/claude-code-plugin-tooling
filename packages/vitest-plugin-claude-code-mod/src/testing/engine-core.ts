@@ -37,6 +37,11 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "tool.judge": decided,
   "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",
   "tool.offer": boolField("isOffered"),
+  "agent.offer": boolField("isOffered"),
+  "agent.spawn": (r) =>
+    !isData(r) ? NOT_OBJECT : "model" in r || r.deny !== undefined ? undefined : "neither { model } nor { deny }",
+  "agent.report": (r) =>
+    !isData(r) ? NOT_OBJECT : "text" in r || r.consumed !== undefined ? undefined : "neither { text } nor { consumed }",
   "ui.render": (r) => isElement(r) ? undefined : "something that is not a tree element",
   "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
   "ui.offer": boolField("isShown"),
