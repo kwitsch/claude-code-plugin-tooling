@@ -40,6 +40,12 @@ const CONFIG_VALUE = "a value that is not a boolean, a string, a number or a lis
 const VALUE_OR_DENY = "neither { value } nor { deny }";
 const LABEL = "no { label } (a non-empty string)";
 const TEXT = "no { text } (a string)";
+const NO_VCS = "no { vcs } (a short lowercase slug)";
+const NO_COPIES = "something that is not a list of { path, vcs }";
+const NO_CHANGES = "changes that are not a list of { path, state } (modified, added, deleted, untracked, conflict)";
+const NO_DIFF = "no { base, files } (a label, and each file once, as VcsDiffFile)";
+const NO_COPY = "neither { path, vcs } nor { deny }";
+const NO_RELEASE = "neither { isReleased: true } nor { kept }";
 const SITE = { component: "Pane", requestId: "x" };
 const provider = { plugin: "engine", tier: "core" };
 
@@ -382,6 +388,129 @@ const rows: ReadonlyArray<Row> = [
     call: ($) => $.attribution.text({ kind: "commit", text: "t" }),
     valid: [{ text: "t" }, { text: "" }],
     violating: textual,
+  },
+  {
+    event: "vcs.detect",
+    call: ($) => $.vcs.detect({ path: "/repo" }),
+    valid: [
+      null,
+      {
+        vcs: "git",
+        root: "/repo",
+        mainRoot: null,
+        revision: "a1",
+        branch: "main",
+        defaultBranch: "main",
+        remote: null,
+      },
+      { vcs: "hg" },
+    ],
+    violating: [
+      [{}, NO_VCS],
+      [[], NO_VCS],
+      [{ vcs: 1 }, NO_VCS],
+      [{ vcs: "Git" }, NO_VCS],
+      [{ vcs: "" }, NO_VCS],
+      [{ vcs: "git status" }, NO_VCS],
+      [{ deny: "x" }, NO_VCS],
+      ["git", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "vcs.diff",
+    call: ($) => $.vcs.diff({ path: "/repo", vcs: "git", base: "head" }),
+    valid: [
+      { base: "head", files: [] },
+      {
+        base: "main",
+        files: [{ path: "a.ts", renamedFrom: null, added: 1, removed: 0, isBinary: false, isUntracked: false }],
+      },
+      { unknown: "no git" },
+      { unknown: null },
+    ],
+    violating: [
+      [{}, NO_DIFF],
+      [{ base: "b" }, NO_DIFF],
+      [{ files: [] }, NO_DIFF],
+      [{ base: 1, files: [] }, NO_DIFF],
+      [{ base: "b", files: "x" }, NO_DIFF],
+      [{ base: "b", files: [{}] }, NO_DIFF],
+      [{ base: "b", files: [null] }, NO_DIFF],
+      [{ base: "b", files: [{ path: "a" }, { path: "a" }] }, NO_DIFF],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "vcs.isolate",
+    call: ($) => $.vcs.isolate({ name: "w", from: "/repo", for: "session", base: "head" }),
+    valid: [{ path: "/w", vcs: "git" }, { path: "/w", vcs: "git", branch: "b", revision: "r" }, { deny: "no" }],
+    violating: [
+      [{}, NO_COPY],
+      [{ path: "/w" }, NO_COPY],
+      [{ vcs: "git" }, NO_COPY],
+      [{ path: 1, vcs: "git" }, NO_COPY],
+      [{ result: 1 }, NO_COPY],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "vcs.list",
+    call: ($) => $.vcs.list({ path: "/repo" }),
+    valid: [[], [{ path: "/w", vcs: "git" }], [{ path: "/w", vcs: "git", branch: "b" }]],
+    violating: [
+      [null, NO_COPIES],
+      [{}, NO_COPIES],
+      ["x", NO_COPIES],
+      [[null], NO_COPIES],
+      [["x"], NO_COPIES],
+      [[{ path: "/w" }], NO_COPIES],
+      [[{ vcs: "git" }], NO_COPIES],
+      [[{ path: 1, vcs: "git" }], NO_COPIES],
+    ],
+  },
+  {
+    event: "vcs.status",
+    call: ($) => $.vcs.status({ path: "/repo" }),
+    valid: [
+      { changes: [], unpublished: 0 },
+      { changes: [{ path: "a", state: "modified" }], unpublished: 1 },
+      {
+        changes: [
+          { path: "a", state: "modified" },
+          { path: "b", state: "added" },
+          { path: "c", state: "deleted" },
+          { path: "d", state: "untracked" },
+          { path: "e", state: "conflict" },
+        ],
+        unpublished: 0,
+      },
+      { unknown: "why" },
+    ],
+    violating: [
+      [{}, NO_CHANGES],
+      [{ changes: "x" }, NO_CHANGES],
+      [{ changes: [null] }, NO_CHANGES],
+      [{ changes: [{ state: "added" }] }, NO_CHANGES],
+      [{ changes: [{ path: "a", state: "weird" }] }, NO_CHANGES],
+      [{ unknown: null }, NO_CHANGES],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "vcs.release",
+    call: ($) => $.vcs.release({ path: "/w", name: "w", vcs: "git", isDiscard: false, reason: "done" }),
+    valid: [{ isReleased: true }, { isReleased: true, note: "shelved" }, { kept: "dirty" }],
+    violating: [
+      [{}, NO_RELEASE],
+      [{ isReleased: false }, NO_RELEASE],
+      [{ isReleased: "yes" }, NO_RELEASE],
+      [{ note: "n" }, NO_RELEASE],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
   },
 ];
 
