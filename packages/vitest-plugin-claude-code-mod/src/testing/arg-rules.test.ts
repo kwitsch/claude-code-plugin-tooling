@@ -71,6 +71,42 @@ const timerRow = (op: string): Row => ({
   valid: [],
 });
 
+const FIVE: ReadonlyArray<unknown> = [undefined, {}, 5, "s", null];
+
+const COMPLETE =
+  "takes { model, prompt }, the prompt a string or a list of blocks, each { text } and at most `cache: true`";
+
+const ARGV = "takes argv, a non-empty list of strings naming the command first";
+
+const TOKEN = "takes a token this hooks module holds open";
+
+const CLASSIFY = host("model.classify", "takes { text, labels }");
+
+const hostRow = (
+  event: string,
+  reason: string,
+  extra: ReadonlyArray<unknown>,
+  valid: ReadonlyArray<Valid>,
+): Row => ({
+  event,
+  rejected: reject(host(event, reason), ...FIVE, ...extra),
+  valid,
+});
+
+const tokenRow = (op: string, answer: unknown, request: unknown): Row =>
+  hostRow(`process.${op}`, TOKEN, [{ token: 5 }], ok(answer, [request]));
+
+const registerRow = (
+  event: string,
+  text: string,
+  extra: ReadonlyArray<unknown>,
+  valid: ReadonlyArray<Valid>,
+): Row => ({
+  event,
+  rejected: reject(`${CALLER}: ${text}`, ...FIVE, ...extra),
+  valid,
+});
+
 const rows: ReadonlyArray<Row> = [
   pathRow("read", "text", [["p"]]),
   pathRow("remove", true, [["p"], ["p", { ifVersion: 1 }]]),
@@ -125,6 +161,75 @@ const rows: ReadonlyArray<Row> = [
   },
   timerRow("after"),
   timerRow("every"),
+  hostRow(
+    "model.complete",
+    COMPLETE,
+    [{ model: "m", prompt: 5 }],
+    ok(
+      { isAnswered: true, text: "t" },
+      [{ model: "haiku", prompt: "p" }],
+      [{ model: "haiku", prompt: [{ text: "p", cache: true }] }],
+    ),
+  ),
+  {
+    event: "model.classify",
+    rejected: [...reject(CLASSIFY, ...FIVE), { args: ["t", "labels"], message: CLASSIFY }],
+    valid: ok("a", ["t", ["a", "b"]]),
+  },
+  hostRow(
+    "model.fork",
+    "takes { prompt, effort? } (a non-empty prompt)",
+    [{ prompt: 5 }],
+    ok({ isAnswered: true, text: "t" }, [{ prompt: "p" }]),
+  ),
+  hostRow(
+    "mcp.call",
+    "takes { server, tool, args? }",
+    ["srv"],
+    ok({ content: [] }, ["srv", "tool"], ["srv", "tool", { k: 1 }]),
+  ),
+  {
+    event: "mcp.connect",
+    rejected: reject(
+      host("mcp.connect", "takes { server } (a non-empty string)"),
+      undefined,
+      {},
+      5,
+      null,
+    ),
+    valid: ok({ isConnected: true, server: "s" }, ["s"]),
+  },
+  hostRow("process.run", ARGV, [["a", 1]], ok({ exitCode: 0, stdout: "", stderr: "" }, [["git", "status"]])),
+  hostRow("process.open", ARGV, [{ argv: "ls" }], ok({ token: "t" }, [{ argv: ["cat"] }])),
+  tokenRow("send", undefined, { token: "t", text: "x" }),
+  tokenRow("end", undefined, { token: "t" }),
+  tokenRow("read", { stream: "stdout", text: "x" }, { token: "t" }),
+  tokenRow("signal", undefined, { token: "t", signal: "SIGTERM" }),
+  tokenRow("close", undefined, { token: "t" }),
+  hostRow(
+    "agent.call",
+    "takes { tool, input, agentId? } (the tool's name, its arguments, an object, and the id of the agent whose call it is)",
+    [{ tool: "t", input: [] }],
+    ok({ result: "r" }, [{ tool: "Read", input: {} }]),
+  ),
+  registerRow(
+    "agent.register",
+    "$.agent.register takes { name, description, prompt, ... }; name is letters, digits, _ or - (up to 64)",
+    [{ name: "a", description: "d" }],
+    ok({ type: "caller:runner" }, [{ name: "runner", description: "d", prompt: "p" }]),
+  ),
+  registerRow(
+    "tool.register",
+    "$.tool.register: takes { name, description, inputSchema?, isDeferred? }; name is letters, digits, _ or - (up to 64)",
+    [{ name: "a" }],
+    ok({ name: "weather" }, [{ name: "weather", description: "d" }]),
+  ),
+  registerRow(
+    "command.register",
+    "$.command.register takes { name, description, argumentHint?, immediate?, aliases?, isHidden?, isTerminalOnly?, isWorkspaceFree? }; name is letters, digits, _ or -",
+    [{ description: "d" }],
+    ok({ name: "hello" }, [{ name: "hello", description: "d" }]),
+  ),
 ];
 
 const idle = (): void => undefined;
