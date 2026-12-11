@@ -89,7 +89,7 @@ const rows: ReadonlyArray<Row> = [
   {
     family: "prompt",
     event: "prompt.compose",
-    input: {},
+    input: { promptModel: "m" },
     valid: [{ sections: [] }, { sections: [{ id: "a:b", text: "t", scope: "session" }] }],
     violating: [{ value: 5 }],
   },
@@ -103,7 +103,7 @@ const rows: ReadonlyArray<Row> = [
   {
     family: "session",
     event: "session.send",
-    input: {},
+    input: { to: "s" },
     valid: [{ isDelivered: true }, { isDelivered: false, reason: "no" }],
     violating: [{ value: 5 }],
   },

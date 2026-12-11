@@ -1,6 +1,6 @@
 /* oxlint-disable vitest/no-standalone-expect, quality/no-unknown-returns, typescript/no-unsafe-type-assertion -- tests are declared through the kit's own test, which the rule does not recognise as a test block; the rows hand the kit deliberately malformed inputs, which the typed API rejects */
-import { expect } from "vitest";
-import type { Body } from "./api-types.js";
+import { expect, test as vitest } from "vitest";
+import type { Body, TestOptions } from "./api-types.js";
 import { createKit } from "./kit.js";
 import type { Data } from "./payload.js";
 
@@ -194,6 +194,8 @@ const rejection = (reason: string): Error => new Error(`test: next() passed an a
 
 const bads = (row: Row): ReadonlyArray<unknown> => [...row.violating, null, "x"];
 
+const escaped = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
 for (const row of rows) {
   test(`${row.event} resolves a call with the valid input ${JSON.stringify(row.valid)}`, async ($, on) => {
     on(row.event, () => row.answer);
@@ -257,4 +259,111 @@ test("a ui.mount without props draws with props {}", async ($, on) => {
   expect((await ui.findAll({ type: "Text" })).map((n) => n.text)).toEqual(["x"]);
 
   expect(seen).toEqual([{}]);
+});
+
+const skippedNext = (plugin: string, event: string, reason: string): RegExp =>
+  new RegExp(
+    `the engine reported:\\n(?: {2}.*\\n)* {2}${escaped(plugin)}'s ${escaped(event)} hook was skipped: ${
+      escaped(`${plugin}: next() passed an argument with ${reason}`)
+    }`,
+  );
+
+const capture = (opts: TestOptions, build: Body): () => Promise<void> => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: run } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (body = fn) });
+
+  run("x", opts, build);
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  return body;
+};
+
+const forwarding = (event: string, argument: unknown, to?: "core"): TestOptions => ({
+  plugins: [{
+    name: "badnext",
+    tier: "prepend",
+    register(on) {
+      on(event, (_$, _e, next) => (to ? next.to(argument as Data, to) : next(argument as Data)));
+    },
+  }],
+});
+
+for (const row of rows) {
+  for (const bad of bads(row)) {
+    vitest(`${row.event} skips a hook passing ${JSON.stringify(bad)} to next and fails the test`, async () => {
+      const body = capture(forwarding(row.event, bad), async ($, on) => {
+        on(row.event, () => row.answer);
+
+        await fire($, row.event, row.valid).catch(() => undefined);
+      });
+
+      await expect(body()).rejects.toThrow(skippedNext("badnext", row.event, row.reason));
+    });
+  }
+
+  test(`${row.event} lets a hook forward the valid argument ${JSON.stringify(row.valid)} to next`, {
+    plugins: [{
+      name: "fwd",
+      register(on) {
+        on(row.event, (_$, _e, next) => next(row.valid));
+      },
+    }],
+  }, async ($, on) => {
+    on(row.event, () => row.answer);
+
+    expect(await fire($, row.event, row.valid)).toEqual(row.answer);
+  });
+}
+
+vitest("a hook passing an invalid argument to next.to is skipped the same way", async () => {
+  const body = capture(forwarding("agent.offer", {}, "core"), async ($) => {
+    await $.agent.offer({ agent: "Explore" }).catch(() => undefined);
+  });
+
+  await expect(body()).rejects.toThrow(skippedNext("badnext", "agent.offer", "no { agent }"));
+});
+
+vitest("a next.to tier error is reported instead of the argument skip", async () => {
+  const body = capture(
+    {
+      plugins: [{
+        name: "badnext",
+        register(on) {
+          on("agent.offer", (_$, _e, next) => next.to({}, "core"));
+        },
+      }],
+    },
+    async ($) => {
+      await $.agent.offer({ agent: "Explore" }).catch(() => undefined);
+
+      throw new Error("done");
+    },
+  );
+
+  const error = await body().then(() => undefined, (error_: unknown) => error_);
+
+  expect(error).toBeInstanceOf(Error);
+
+  expect((error as Error).message).toMatch(
+    /the engine reported:\n {2}in badnext's agent\.offer hook: next\.to: a user hook cannot skip to core/,
+  );
+
+  expect((error as Error).message).not.toContain("next() passed an argument");
+});
+
+vitest("a skipped hook lets the stub beneath answer, and the violation is still reported", async () => {
+  let got: unknown;
+
+  const body = capture(forwarding("agent.offer", {}), async ($, on) => {
+    on("agent.offer", () => ({ isOffered: true }));
+
+    got = await $.agent.offer({ agent: "Explore" });
+  });
+
+  await expect(body()).rejects.toThrow(skippedNext("badnext", "agent.offer", "no { agent }"));
+
+  expect(got).toEqual({ isOffered: true });
 });

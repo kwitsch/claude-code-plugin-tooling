@@ -556,6 +556,15 @@ export abstract class EngineCore extends EngineBottom {
           }
 
           const called = { value: false };
+
+          const checked = (e2: unknown) => {
+            const reason = inputInvalid(event, e2);
+
+            if (reason !== undefined) {
+              throw new Skipped(`${h.plugin}: next() passed an argument with ${reason}`);
+            }
+          };
+
           const relay = (): Relay => ({ called: called.value, own: ctx.origin.plugin !== ENGINE.plugin });
           let pending: unknown;
           let pendingBy: string | undefined;
@@ -589,20 +598,26 @@ export abstract class EngineCore extends EngineBottom {
             };
 
             return withBudget(
-              Object.assign((e2: Data) => (live(), called.value = true, track(ph.m, step(i + 1, e2, ph.below))), {
-                origin: ctx.origin,
-                event,
-                signal: ph.signal,
-                to: (e2: Data, tier: TargetTier) => {
-                  live();
+              Object.assign(
+                (e2: Data) => (live(), checked(e2), called.value = true, track(ph.m, step(i + 1, e2, ph.below))),
+                {
+                  origin: ctx.origin,
+                  event,
+                  signal: ph.signal,
+                  to: (e2: Data, tier: TargetTier) => {
+                    live();
 
-                  const j = skip(i, tier);
+                    const j = skip(i, tier);
 
-                  called.value = true;
+                    checked(e2);
 
-                  return track(ph.m, step(j, e2, ph.below));
+                    called.value = true;
+
+                    return track(ph.m, step(j, e2, ph.below));
+                  },
                 },
-              }, extra),
+                extra,
+              ),
               ph.m,
             ) as RuntimeNext;
           };
