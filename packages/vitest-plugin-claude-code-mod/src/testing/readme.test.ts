@@ -191,7 +191,7 @@ describe("README checked results", () => {
 
     expect(text).toContain("`neither { text } nor { drop }`");
 
-    expect(text).toContain("`no { description } (a string)`");
+    expect(text).toContain("`no { description } (a string)`, also for `null` and a string");
 
     expect(text).toContain("`a value that is not a boolean, a string, a number or a list of strings`");
 
