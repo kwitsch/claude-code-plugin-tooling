@@ -89,7 +89,7 @@ const rows: ReadonlyArray<Row> = [
   {
     family: "prompt",
     event: "prompt.compose",
-    input: {},
+    input: { promptModel: "m" },
     valid: [{ sections: [] }, { sections: [{ id: "a:b", text: "t", scope: "session" }] }],
     violating: [{ value: 5 }],
   },
@@ -103,7 +103,7 @@ const rows: ReadonlyArray<Row> = [
   {
     family: "session",
     event: "session.send",
-    input: {},
+    input: { to: "s" },
     valid: [{ isDelivered: true }, { isDelivered: false, reason: "no" }],
     violating: [{ value: 5 }],
   },
@@ -276,5 +276,22 @@ test(
     on("agent.spawn", () => ({ deny: "no", result: { agentId: "a" } }));
 
     expect(await modCall($, spawn)).toEqual({ ok: { deny: "no", result: { agentId: "a" } } });
+  },
+);
+
+test(
+  "input: a hook forwarding a mod's own $.prompt.suggest({}) with next(e) is not skipped for its input",
+  async ($, on) => {
+    on("prompt.suggest", (_$, e, next) => next(e));
+
+    const suggest = rows.find((row) => row.event === "prompt.suggest");
+
+    if (!suggest) {
+      throw new Error("the prompt.suggest row is missing");
+    }
+
+    const answer = await modCall($, { ...suggest, input: {} });
+
+    expect(JSON.stringify(answer)).not.toContain("next() passed an argument");
   },
 );

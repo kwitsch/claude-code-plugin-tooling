@@ -383,7 +383,10 @@ test("a prompt.edit hook past its 50 ms budget is abandoned and its .catch sees 
     },
   }],
 }, async ($) => {
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "timeout undefined 15000 15000", cursor: 0 });
+  expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({
+    text: "timeout undefined 15000 15000",
+    cursor: 0,
+  });
 });
 
 vitest("a hook past its budget is skipped and listed under the engine reported", async () => {
@@ -400,7 +403,7 @@ vitest("a hook past its budget is skipped and listed under the engine reported",
   }, async ($, on) => {
     on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
-    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub", cursor: 0 });
+    expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "stub", cursor: 0 });
 
     expect(1).toBe(2);
   });
@@ -424,7 +427,7 @@ vitest("a hook past its budget whose .catch answers lists both engine lines", as
       },
     }],
   }, async ($) => {
-    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "caught", cursor: 0 });
+    expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "caught", cursor: 0 });
 
     expect(1).toBe(2);
   });
@@ -462,7 +465,7 @@ vitest("a hook past its budget without a .catch does not fail a test that otherw
   }, async ($, on) => {
     on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
-    expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "stub", cursor: 0 });
+    expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "stub", cursor: 0 });
   });
 
   if (!body) {
@@ -480,7 +483,7 @@ test("next.budget holds the hook's whole budget and what is left of it", {
     },
   }],
 }, async ($) => {
-  const budget = JSON.parse(await text($.prompt.edit({ text: "x" })));
+  const budget = JSON.parse(await text($.prompt.edit({ text: "x", inputText: "" })));
 
   expect(budget.ms).toBe(50);
   expect(budget.remainingMs).toBeGreaterThan(0);
@@ -494,7 +497,7 @@ vitest("a stub past its 50 ms prompt.edit budget is skipped and listed under the
   capture("x", async ($, on) => {
     on("prompt.edit", () => new Promise(() => {}));
 
-    await $.prompt.edit({ text: "x" }).catch(() => undefined);
+    await $.prompt.edit({ text: "x", inputText: "" }).catch(() => undefined);
 
     expect(1).toBe(2);
   });
@@ -531,7 +534,7 @@ test("a hook's budget stands still while its next is in flight", {
     return { text: "slow", cursor: 0 };
   });
 
-  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "slow", cursor: 0 });
+  expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "slow", cursor: 0 });
 });
 
 test("a streaming hook's next.budget reports the budget without counting down", async ($, on) => {
@@ -567,7 +570,7 @@ test("a .catch handler past its 15 s budget is skipped with its hook", {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
   try {
-    const answer = $.prompt.edit({ text: "x" });
+    const answer = $.prompt.edit({ text: "x", inputText: "" });
 
     for (let i = 0; !caught && i < 100; i++) {
       await new Promise<void>((resolve) => {

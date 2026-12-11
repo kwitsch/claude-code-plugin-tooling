@@ -195,5 +195,5 @@ test("a refused $.command.run resolves in a hook, as in the real engine", {
 }, async ($, on) => {
   on("command.run", { command: "compact" }, () => ({ deny: "no command named /compact" }));
 
-  expect(await text($.turn.complete({}))).toBe("resolved:{}");
+  expect(await text($.turn.complete({ answer: "a" }))).toBe("resolved:{}");
 });

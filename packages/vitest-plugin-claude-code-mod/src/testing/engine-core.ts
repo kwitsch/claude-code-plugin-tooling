@@ -188,6 +188,48 @@ const RESULT_RULES: Record<string, Rule | undefined> = {
 
 const invalid = (event: string, r: unknown, relay: Relay): string | undefined => RESULT_RULES[event]?.(r, relay);
 
+type InputRule = (input: unknown) => string | undefined;
+
+const inputShape = (reason: string, ok: (i: Data) => boolean): InputRule => shape(ok, reason, () => reason);
+
+const given = (key: string): InputRule => inputShape(`no { ${key} }`, (i) => i[key] !== undefined);
+
+const stringKey = (key: string): InputRule => inputShape(`no { ${key} } (a string)`, (i) => isString(i[key]));
+
+const namedKey = (key: string): InputRule =>
+  inputShape(`no { ${key} } (a non-empty string)`, (i) => isString(i[key]) && i[key] !== "");
+
+const INPUT_RULES: Record<string, InputRule | undefined> = {
+  "ui.render": inputShape("no { props } (an object)", (i) => isData(i.props)),
+  "agent.offer": given("agent"),
+  "agent.report": stringKey("text"),
+  "prompt.submit": given("text"),
+  "prompt.fill": stringKey("text"),
+  "prompt.suggest": stringKey("text"),
+  "prompt.edit": inputShape("no { text, inputText } (strings)", (i) => isString(i.text) && isString(i.inputText)),
+  "prompt.section": given("name"),
+  "prompt.context": inputShape(NO_BLOCKS, (i) => listOf(i.blocks, ["name", "text"])),
+  "prompt.compose": inputShape(
+    "no { promptModel } (a model id)",
+    (i) => isString(i.promptModel) && i.promptModel !== "",
+  ),
+  "prompt.attachment": stringKey("text"),
+  "tool.describe": given("tool"),
+  "command.describe": stringKey("description"),
+  "config.set": given("value"),
+  "config.describe": namedKey("label"),
+  "skill.prompt": given("skill"),
+  "attribution.text": given("kind"),
+  "session.start": given("cwd"),
+  "session.receive": stringKey("text"),
+  "session.send": namedKey("to"),
+  "session.compact": inputShape("messages that are not a list", (i) => Array.isArray(i.messages)),
+  "turn.start": given("turnId"),
+  "turn.complete": given("answer"),
+};
+
+const inputInvalid = (event: string, i: unknown): string | undefined => INPUT_RULES[event]?.(i);
+
 const MAX_TIMER = 2 ** 31 - 1;
 
 let loads = 0;
@@ -379,6 +421,14 @@ export abstract class EngineCore extends EngineBottom {
   }
 
   dispatch(event: string, input: Data, ctx: Ctx): Promise<unknown> | AsyncGenerator<unknown, unknown> {
+    if (ctx.origin.plugin === ENGINE.plugin) {
+      const reason = inputInvalid(event, input);
+
+      if (reason !== undefined) {
+        return Promise.reject(new Error(`test: next() passed an argument with ${reason}`));
+      }
+    }
+
     const hooks = this.chain(event, input, ctx.caller);
     const caller = ctx.caller;
 
@@ -506,6 +556,19 @@ export abstract class EngineCore extends EngineBottom {
           }
 
           const called = { value: false };
+
+          const checked = (e2: unknown) => {
+            if (ctx.origin.plugin !== ENGINE.plugin) {
+              return;
+            }
+
+            const reason = inputInvalid(event, e2);
+
+            if (reason !== undefined) {
+              throw new Skipped(`${h.plugin}: next() passed an argument with ${reason}`);
+            }
+          };
+
           const relay = (): Relay => ({ called: called.value, own: ctx.origin.plugin !== ENGINE.plugin });
           let pending: unknown;
           let pendingBy: string | undefined;
@@ -539,20 +602,26 @@ export abstract class EngineCore extends EngineBottom {
             };
 
             return withBudget(
-              Object.assign((e2: Data) => (live(), called.value = true, track(ph.m, step(i + 1, e2, ph.below))), {
-                origin: ctx.origin,
-                event,
-                signal: ph.signal,
-                to: (e2: Data, tier: TargetTier) => {
-                  live();
+              Object.assign(
+                (e2: Data) => (live(), checked(e2), called.value = true, track(ph.m, step(i + 1, e2, ph.below))),
+                {
+                  origin: ctx.origin,
+                  event,
+                  signal: ph.signal,
+                  to: (e2: Data, tier: TargetTier) => {
+                    live();
 
-                  const j = skip(i, tier);
+                    const j = skip(i, tier);
 
-                  called.value = true;
+                    checked(e2);
 
-                  return track(ph.m, step(j, e2, ph.below));
+                    called.value = true;
+
+                    return track(ph.m, step(j, e2, ph.below));
+                  },
                 },
-              }, extra),
+                extra,
+              ),
               ph.m,
             ) as RuntimeNext;
           };
