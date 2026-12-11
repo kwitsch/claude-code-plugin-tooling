@@ -278,3 +278,20 @@ test(
     expect(await modCall($, spawn)).toEqual({ ok: { deny: "no", result: { agentId: "a" } } });
   },
 );
+
+test(
+  "input: a hook forwarding a mod's own $.prompt.suggest({}) with next(e) is not skipped for its input",
+  async ($, on) => {
+    on("prompt.suggest", (_$, e, next) => next(e));
+
+    const suggest = rows.find((row) => row.event === "prompt.suggest");
+
+    if (!suggest) {
+      throw new Error("the prompt.suggest row is missing");
+    }
+
+    const answer = await modCall($, { ...suggest, input: {} });
+
+    expect(JSON.stringify(answer)).not.toContain("next() passed an argument");
+  },
+);

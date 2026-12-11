@@ -558,6 +558,10 @@ export abstract class EngineCore extends EngineBottom {
           const called = { value: false };
 
           const checked = (e2: unknown) => {
+            if (ctx.origin.plugin !== ENGINE.plugin) {
+              return;
+            }
+
             const reason = inputInvalid(event, e2);
 
             if (reason !== undefined) {
