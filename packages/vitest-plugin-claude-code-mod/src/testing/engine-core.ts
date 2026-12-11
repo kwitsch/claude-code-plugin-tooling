@@ -16,12 +16,15 @@ const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny 
 
 const NEITHER = "neither { result } nor { deny }";
 const UNREADABLE = "a result the site cannot read";
+const NOT_OBJECT = "something that is not a result object";
 const DECISIONS: ReadonlySet<unknown> = new Set(["allow", "ask", "deny"]);
 
 const decided = (r: unknown): string | undefined =>
   !isData(r) ? UNREADABLE : DECISIONS.has(r.decision) ? undefined : "no { decision } (one of allow, ask, deny)";
 
 const needsAnswer = (r: unknown): string | undefined => answered(r) ? undefined : NEITHER;
+
+const objectOnly = (r: unknown): string | undefined => isData(r) ? undefined : NOT_OBJECT;
 
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
@@ -30,11 +33,12 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "tool.judge": decided,
   "tool.describe": (r) => isData(r) && typeof r.description === "string" ? undefined : "no { description } (a string)",
   "tool.offer": (r) =>
-    !isData(r)
-      ? "something that is not a result object"
-      : typeof r.isOffered === "boolean"
-      ? undefined
-      : "no { isOffered } (a boolean)",
+    !isData(r) ? NOT_OBJECT : typeof r.isOffered === "boolean" ? undefined : "no { isOffered } (a boolean)",
+  "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
+  "ui.offer": (r) =>
+    !isData(r) ? NOT_OBJECT : typeof r.isShown === "boolean" ? undefined : "no { isShown } (a boolean)",
+  "ui.scroll": objectOnly,
+  "ui.focus": objectOnly,
 };
 
 const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);

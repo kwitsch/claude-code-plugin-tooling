@@ -21,6 +21,7 @@ const NEITHER = "neither { result } nor { deny }";
 const DESCRIPTION = "no { description } (a string)";
 const OFFERED = "no { isOffered } (a boolean)";
 const NOT_OBJECT = "something that is not a result object";
+const SHOWN = "no { isShown } (a boolean)";
 const provider = { plugin: "engine", tier: "core" };
 
 const decisions: ReadonlyArray<unknown> = [{ decision: "allow" }, { decision: "ask" }, { decision: "deny" }];
@@ -61,6 +62,43 @@ const rows: ReadonlyArray<Row> = [
     call: ($) => $.tool.offer({ tool: "Bash", provider, for: "list" }),
     valid: [{ isOffered: true }, { isOffered: false }],
     violating: [[{}, OFFERED], [{ isOffered: "yes" }, OFFERED], [null, NOT_OBJECT], ["yes", NOT_OBJECT]],
+  },
+  {
+    event: "ui.tip",
+    call: ($) => $.ui.tip({ candidates: [] }),
+    valid: [{ id: null }, { id: "t", text: "x" }],
+    violating: [
+      [{}, UNREADABLE],
+      [{ value: "x" }, UNREADABLE],
+      [{ result: "x" }, UNREADABLE],
+      [{ deny: "no" }, UNREADABLE],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "ui.offer",
+    call: ($) => $.ui.offer({ kind: "hint", place: "toast", id: "stash-hint" }),
+    valid: [{ isShown: true }, { isShown: false }],
+    violating: [
+      [{}, SHOWN],
+      [{ isShown: "yes" }, SHOWN],
+      [{ deny: "no" }, SHOWN],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "ui.scroll",
+    call: ($) => $.ui.scroll({ component: "Pane", requestId: "x", offset: 0, by: 1 }),
+    valid: [{}, { deny: "no-surface" }],
+    violating: [[null, NOT_OBJECT], ["x", NOT_OBJECT]],
+  },
+  {
+    event: "ui.focus",
+    call: ($) => $.ui.focus({ component: "Pane", requestId: "x", origin: { kind: "key" } }),
+    valid: [{}, { deny: "no-surface" }],
+    violating: [[null, NOT_OBJECT], ["x", NOT_OBJECT]],
   },
 ];
 
