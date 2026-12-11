@@ -1,0 +1,80 @@
+/* oxlint-disable quality/no-known-value-widening -- the table is indexed by event name */
+import { isData } from "./payload.js";
+
+type ArgRule = (args: ReadonlyArray<unknown>, plugin: string) => string | undefined;
+
+const isString = (v: unknown): v is string => typeof v === "string";
+
+const host = (plugin: string, event: string, reason: string): string => `${plugin}: ${event}: ${reason} (host check)`;
+
+const UNDEFINED_NAMES = "undefined is not an object (evaluating 'undefined.names')";
+const NULL_NAMES = "null is not an object (evaluating 'null.names')";
+
+const pathRule = (event: string): ArgRule => (args, plugin) =>
+  isString(args[0]) ? undefined : host(plugin, event, "takes a path");
+
+const pairRule = (event: string): ArgRule => (args, plugin) =>
+  isString(args[0]) && isString(args[1]) ? undefined : host(plugin, event, "takes a path");
+
+const keyRule = (event: string): ArgRule => (args, plugin) =>
+  isString(args[0]) ? undefined : `${plugin}: $.${event} takes a non-empty string key`;
+
+const timerRule = (event: string): ArgRule => (args, plugin) =>
+  typeof args[1] === "function" ? undefined : `${plugin}: $.${event} takes a function`;
+
+const list: ArgRule = (args, plugin) =>
+  args[0] === undefined || isString(args[0]) ? undefined : host(plugin, "fs.list", "takes a path");
+
+const write: ArgRule = (args, plugin) => {
+  if (!isString(args[0])) {
+    return host(plugin, "fs.write", "takes a path");
+  }
+
+  return isString(args[1]) ? undefined : host(plugin, "fs.write", "takes the text to write");
+};
+
+const ancestors: ArgRule = (args, plugin) => {
+  const [first] = args;
+
+  if (first === undefined) {
+    return UNDEFINED_NAMES;
+  }
+
+  if (first === null) {
+    return NULL_NAMES;
+  }
+
+  return isData(first) && Array.isArray(first.names)
+    ? undefined
+    : host(plugin, "fs.ancestors", "takes names, a list of relative .md file names");
+};
+
+const set: ArgRule = (args, plugin) =>
+  args[1] === undefined ? `${plugin}: $.store.set: value is not JSON data (undefined)` : undefined;
+
+const fetch: ArgRule = (args, plugin) => (isString(args[0]) ? undefined : `${plugin}: $.http.fetch takes a URL`);
+
+const sleep: ArgRule = (args, plugin) =>
+  typeof args[0] === "number" ? undefined : `${plugin}: $.clock.sleep takes a non-negative number of milliseconds`;
+
+const ARG_RULES: Record<string, ArgRule | undefined> = {
+  "fs.read": pathRule("fs.read"),
+  "fs.remove": pathRule("fs.remove"),
+  "fs.exists": pathRule("fs.exists"),
+  "fs.stat": pathRule("fs.stat"),
+  "fs.list": list,
+  "fs.write": write,
+  "fs.rename": pairRule("fs.rename"),
+  "fs.copy": pairRule("fs.copy"),
+  "fs.ancestors": ancestors,
+  "store.get": keyRule("store.get"),
+  "store.set": set,
+  "store.delete": keyRule("store.delete"),
+  "http.fetch": fetch,
+  "clock.sleep": sleep,
+  "clock.after": timerRule("clock.after"),
+  "clock.every": timerRule("clock.every"),
+};
+
+export const argError = (event: string, args: ReadonlyArray<unknown>, plugin: string): string | undefined =>
+  ARG_RULES[event]?.(args, plugin);

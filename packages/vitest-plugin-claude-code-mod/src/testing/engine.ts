@@ -1,6 +1,7 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
 import { runAct } from "./acts.js";
 import type { Caller, Mounted, Site, TestApi } from "./api-types.js";
+import { argError } from "./arg-rules.js";
 import { EngineCore } from "./engine-core.js";
 import type { Hook, RuntimeHookApi, UiElement } from "./hooks.js";
 import type { Meter } from "./meter.js";
@@ -68,8 +69,20 @@ export class Engine extends EngineCore {
     const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running, site };
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
 
-    const call = async (event: string, input: Data, signal?: AbortSignal) => {
+    const check = (event: string, args: ReadonlyArray<unknown>): void => {
+      const bad = argError(event, args, hook.plugin);
+
+      if (bad !== undefined) {
+        throw new Error(bad);
+      }
+    };
+
+    const call = async (event: string, input: Data, signal?: AbortSignal, args?: ReadonlyArray<unknown>) => {
       await this.load();
+
+      if (args) {
+        check(event, args);
+      }
 
       const refuse = (reason: unknown) => new Error(`${hook.plugin}: $.${event}: ${message(reason)}`);
 
@@ -169,11 +182,19 @@ export class Engine extends EngineCore {
                 }
 
                 if (event === "clock.every") {
-                  return (ms: number, fn: () => unknown) => timer(event, ms, fn, true);
+                  return (ms: number, fn: () => unknown) => {
+                    check(event, [ms, fn]);
+
+                    return timer(event, ms, fn, true);
+                  };
                 }
 
                 if (event === "clock.after") {
-                  return (ms: number, fn: () => unknown) => timer(event, ms, fn, false);
+                  return (ms: number, fn: () => unknown) => {
+                    check(event, [ms, fn]);
+
+                    return timer(event, ms, fn, false);
+                  };
                 }
 
                 if (event === "ui.invalidate" || event === "ui.log") {
@@ -194,7 +215,7 @@ export class Engine extends EngineCore {
                 }
 
                 return (...args: Array<unknown>) => {
-                  const sent = call(event, inputOf(event, args));
+                  const sent = call(event, inputOf(event, args), undefined, args);
                   const p = event === "clock.sleep" ? sent : meter().held(sent);
 
                   p.catch((error: unknown) =>
