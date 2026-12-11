@@ -8,7 +8,7 @@ import { hookError, Meter, Timeout, withBudget, within } from "./meter.js";
 import type { RuntimeNext, TargetTier, Tier } from "./next.js";
 import type { Data } from "./payload.js";
 import { isAssertion, isCallable, isData, message } from "./payload.js";
-import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
+import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, ENGINE, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
 import { isElement } from "./ui-tree.js";
 
 class Skipped extends Error {}
@@ -64,6 +64,8 @@ const valueOrDeny = shape((r) => "value" in r || r.deny !== undefined, "neither 
 
 const textOf = shape((r) => typeof r.text === "string", "no { text } (a string)");
 
+const reported = shape((r) => "text" in r || r.consumed !== undefined, "neither { text } nor { consumed }");
+
 const VCS_SLUG = /^[a-z][a-z0-9._-]{0,31}$/;
 const CHANGE_STATES: ReadonlySet<unknown> = new Set(["modified", "added", "deleted", "untracked", "conflict"]);
 
@@ -80,7 +82,14 @@ const isDiffFiles = (v: unknown): boolean => listOf(v, ["path"]) && new Set(v.ma
 
 const detected = shape((r) => typeof r.vcs === "string" && VCS_SLUG.test(r.vcs), NO_VCS);
 
-const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
+interface Relay {
+  called: boolean;
+  own: boolean;
+}
+
+type Rule = (r: unknown, relay: Relay) => string | undefined;
+
+const RESULT_RULES: Record<string, Rule | undefined> = {
   "tool.call": needsAnswer,
   "tool.run": needsAnswer,
   "tool.check": decided,
@@ -90,8 +99,7 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "agent.offer": boolField("isOffered"),
   "agent.spawn": (r) =>
     !isData(r) ? NOT_OBJECT : "model" in r || r.deny !== undefined ? undefined : "neither { model } nor { deny }",
-  "agent.report": (r) =>
-    !isData(r) ? NOT_OBJECT : "text" in r || r.consumed !== undefined ? undefined : "neither { text } nor { consumed }",
+  "agent.report": reported,
   "ui.render": (r) => isElement(r) ? undefined : "something that is not a tree element",
   "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
   "ui.offer": boolField("isShown"),
@@ -148,7 +156,7 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "vcs.release": shape((r) => r.isReleased === true || r.kept !== undefined, NO_RELEASE),
 };
 
-const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);
+const invalid = (event: string, r: unknown, relay: Relay): string | undefined => RESULT_RULES[event]?.(r, relay);
 
 const MAX_TIMER = 2 ** 31 - 1;
 
@@ -468,6 +476,7 @@ export abstract class EngineCore extends EngineBottom {
           }
 
           const called = { value: false };
+          const relay = (): Relay => ({ called: called.value, own: ctx.origin.plugin !== ENGINE.plugin });
           let pending: unknown;
           let pendingBy: string | undefined;
           let settled = false;
@@ -535,7 +544,7 @@ export abstract class EngineCore extends EngineBottom {
 
             const r = await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
 
-            const reason = invalid(event, r);
+            const reason = invalid(event, r, relay());
 
             if (reason !== undefined) {
               throw new Skipped(`${h.plugin}: returned ${reason}`);
@@ -559,7 +568,7 @@ export abstract class EngineCore extends EngineBottom {
                     catcher($, frozen(e), nextOf(ph, { error: hookError(error, CATCH_BUDGET), called: called.value })),
                 );
 
-                if (invalid(event, r) === undefined) {
+                if (invalid(event, r, relay()) === undefined) {
                   this.caught(h, error);
 
                   if (isAssertion(error)) {
