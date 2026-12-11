@@ -100,11 +100,8 @@ const tokenRule = (event: string): ArgRule =>
     (args) => isObject(args[0]) && isString(args[0].token),
   );
 
-const registerRule = (text: string, fields: ReadonlyArray<string>): ArgRule => (args, plugin) => {
-  const [spec] = args;
-
-  return isObject(spec) && fields.every((field) => isString(spec[field])) ? undefined : `${plugin}: ${text}`;
-};
+const registerRule = (text: string, fields: ReadonlyArray<string>): ArgRule =>
+  plainRule(text, ([spec]) => isObject(spec) && fields.every((field) => isString(spec[field])));
 
 const ARGV_REASON = "takes argv, a non-empty list of strings naming the command first";
 
