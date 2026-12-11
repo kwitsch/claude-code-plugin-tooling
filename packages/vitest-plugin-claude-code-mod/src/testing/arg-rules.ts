@@ -19,8 +19,13 @@ const pairRule = (event: string): ArgRule => (args, plugin) =>
 const keyRule = (event: string): ArgRule => (args, plugin) =>
   isString(args[0]) ? undefined : `${plugin}: $.${event} takes a non-empty string key`;
 
-const timerRule = (event: string): ArgRule => (args, plugin) =>
-  typeof args[1] === "function" ? undefined : `${plugin}: $.${event} takes a function`;
+const timerRule = (event: string): ArgRule => (args, plugin) => {
+  if (typeof args[0] !== "number") {
+    return `${plugin}: $.${event} takes a non-negative number of milliseconds`;
+  }
+
+  return typeof args[1] === "function" ? undefined : `${plugin}: $.${event} takes a function`;
+};
 
 const list: ArgRule = (args, plugin) =>
   args[0] === undefined || isString(args[0]) ? undefined : host(plugin, "fs.list", "takes a path");

@@ -64,7 +64,10 @@ const keyRow = (op: string, answer: unknown): Row => ({
 
 const timerRow = (op: string): Row => ({
   event: `clock.${op}`,
-  rejected: reject(`${CALLER}: $.clock.${op} takes a function`, undefined, {}, 5, "s", null),
+  rejected: [
+    ...reject(`${CALLER}: $.clock.${op} takes a non-negative number of milliseconds`, undefined, {}, "s", null),
+    ...reject(`${CALLER}: $.clock.${op} takes a function`, 5),
+  ],
   valid: [],
 });
 
