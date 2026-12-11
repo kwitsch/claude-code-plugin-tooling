@@ -273,10 +273,91 @@ describe("README checked results", () => {
       "`<plugin>'s ui.render hook was skipped: <plugin>: returned something that is not a tree element`",
     );
 
-    expect(text).toContain("event inputs and the results of other events pass through unchecked");
+    expect(text).toContain("the inputs and results of other events pass through unchecked");
+
+    expect(text).not.toContain("event inputs and the results of other events pass through unchecked");
 
     expect(text).not.toContain("or a `prompt.edit` result without `{ text, cursor }`");
 
     expect(text).not.toContain("No shape checks on event inputs and results, except that a `tool.call` hook's answer");
+  });
+});
+
+describe("README checked inputs", () => {
+  it("lists the 23 checked events with their reasons under a Checked inputs heading", async () => {
+    const text = await readme();
+
+    expect(text).toContain("### Checked inputs");
+
+    expect(text).toContain("[Checked inputs](#checked-inputs)");
+
+    const start = text.indexOf("### Checked inputs");
+    const section = text.slice(start, text.indexOf("## Environment", start));
+
+    for (
+      const event of [
+        "`ui.render`",
+        "`agent.offer`",
+        "`agent.report`",
+        "`prompt.submit`",
+        "`prompt.fill`",
+        "`prompt.suggest`",
+        "`prompt.edit`",
+        "`prompt.section`",
+        "`prompt.context`",
+        "`prompt.compose`",
+        "`prompt.attachment`",
+        "`tool.describe`",
+        "`command.describe`",
+        "`config.set`",
+        "`config.describe`",
+        "`skill.prompt`",
+        "`attribution.text`",
+        "`session.start`",
+        "`session.receive`",
+        "`session.send`",
+        "`session.compact`",
+        "`turn.start`",
+        "`turn.complete`",
+      ]
+    ) {
+      expect(section).toContain(event);
+    }
+
+    for (
+      const reason of [
+        "`no { props } (an object)`",
+        "`no { agent }`",
+        "`no { text } (a string)`",
+        "`no { text }`",
+        "`no { text, inputText } (strings)`",
+        "`no { name }`",
+        "`no { blocks } (a list of { name, text })`",
+        "`no { promptModel } (a model id)`",
+        "`no { tool }`",
+        "`no { description } (a string)`",
+        "`no { value }`",
+        "`no { label } (a non-empty string)`",
+        "`no { skill }`",
+        "`no { kind }`",
+        "`no { cwd }`",
+        "`no { to } (a non-empty string)`",
+        "`messages that are not a list`",
+        "`no { turnId }`",
+        "`no { answer }`",
+      ]
+    ) {
+      expect(section).toContain(reason);
+    }
+
+    expect(section).toContain("`test: next() passed an argument with <reason>`");
+
+    expect(section).toContain(
+      "`<plugin>'s <event> hook was skipped: <plugin>: next() passed an argument with <reason>`",
+    );
+
+    expect(section).toContain("`claude plugin test` 2.1.345");
+
+    expect(section).toContain("`props: {}`");
   });
 });
