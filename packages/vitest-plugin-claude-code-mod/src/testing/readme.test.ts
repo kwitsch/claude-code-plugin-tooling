@@ -164,6 +164,20 @@ describe("README checked results", () => {
         "`vcs.list`",
         "`vcs.status`",
         "`vcs.release`",
+        "`session.start`",
+        "`session.receive`",
+        "`session.append`",
+        "`session.send`",
+        "`session.compact`",
+        "`session.load`",
+        "`session.attach`",
+        "`session.detach`",
+        "`session.measure`",
+        "`session.stop`",
+        "`session.state`",
+        "`session.end`",
+        "`turn.start`",
+        "`turn.complete`",
       ]
     ) {
       expect(text).toContain(event);
@@ -220,6 +234,32 @@ describe("README checked results", () => {
     expect(text).toContain("`neither { path, vcs } nor { deny }`");
 
     expect(text).toContain("`neither { isReleased: true } nor { kept }`");
+
+    expect(text).toContain("`no { cwd }`");
+
+    expect(text).toContain("`no { isDelivered } (true or false)`");
+
+    expect(text).toContain("`neither { messages } nor { skip }`");
+
+    expect(text).toContain("`neither { skip } nor the { id } next() answered`");
+
+    expect(text).toContain("`an answer without next (the row is kept; next(e) keeps it)`");
+
+    expect(text).toContain("`a deny of a row the engine appends (only a plugin's own append is refused)`");
+
+    expect(text).toContain("`no { clientId }`");
+
+    expect(text).toContain("`no { changed }`");
+
+    expect(text).toContain("`no { isTurnRunning }`");
+
+    expect(text).toContain("`no { status }`");
+
+    expect(text).toContain("`no { sessionId }`");
+
+    expect(text).toContain("`no { turnId }`");
+
+    expect(text).toContain("`no { text }`");
 
     expect(text).not.toContain("with `model` set to `\"inherit\"`");
 

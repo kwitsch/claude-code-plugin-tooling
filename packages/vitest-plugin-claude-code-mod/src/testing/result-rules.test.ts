@@ -46,6 +46,19 @@ const NO_CHANGES = "changes that are not a list of { path, state } (modified, ad
 const NO_DIFF = "no { base, files } (a label, and each file once, as VcsDiffFile)";
 const NO_COPY = "neither { path, vcs } nor { deny }";
 const NO_RELEASE = "neither { isReleased: true } nor { kept }";
+const START = "no { cwd }";
+const NO_NEXT = "an answer without next (the row is kept; next(e) keeps it)";
+const DENIED_ROW = "a deny of a row the engine appends (only a plugin's own append is refused)";
+const SEND = "no { isDelivered } (true or false)";
+const COMPACT = "neither { messages } nor { skip }";
+const LOAD = "neither { skip } nor the { id } next() answered";
+const CLIENT = "no { clientId }";
+const CHANGED = "no { changed }";
+const STOPPED = "no { isTurnRunning }";
+const STATUS = "no { status }";
+const SESSION_ID = "no { sessionId }";
+const TURN_ID = "no { turnId }";
+const TURN_TEXT = "no { text }";
 const SITE = { component: "Pane", requestId: "x" };
 const provider = { plugin: "engine", tier: "core" };
 
@@ -67,6 +80,15 @@ const textual: Row["violating"] = [
   [{}, TEXT],
   [{ text: 1 }, TEXT],
   [{ value: "t" }, TEXT],
+  [null, NOT_OBJECT],
+  ["x", NOT_OBJECT],
+];
+
+const unanswered = (reason: string): Row["violating"] => [
+  [{}, reason],
+  [{ value: 5 }, reason],
+  [{ result: 5 }, reason],
+  [{ deny: "x" }, reason],
   [null, NOT_OBJECT],
   ["x", NOT_OBJECT],
 ];
@@ -512,6 +534,104 @@ const rows: ReadonlyArray<Row> = [
       ["x", NOT_OBJECT],
     ],
   },
+  {
+    event: "session.start",
+    call: ($) => $.session.start({ cwd: "/p", surface: "terminal", isInteractive: true }),
+    valid: [{ cwd: "/p" }],
+    violating: [...unanswered(START), [{ cwd: 5 }, START]],
+  },
+  {
+    event: "session.receive",
+    call: ($) => $.session.receive({ origin: { kind: "user" }, text: "t" }),
+    valid: [{ text: "t" }, { consumed: "muted" }],
+    violating: unanswered(REPORT),
+  },
+  {
+    event: "session.append",
+    call: ($) =>
+      $.session.append({
+        message: { role: "user", content: "hi" },
+        door: "prompt",
+        origin: { kind: "user" },
+        uuid: "u",
+      }),
+    valid: [],
+    violating: [
+      [{}, NO_NEXT],
+      [{ value: 5 }, NO_NEXT],
+      [{ result: 5 }, NO_NEXT],
+      [{ message: {}, uuid: "u" }, NO_NEXT],
+      [{ deny: "x" }, DENIED_ROW],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "session.send",
+    call: ($) => $.session.send({}),
+    valid: [{ isDelivered: true }, { isDelivered: false, reason: "no" }],
+    violating: [...unanswered(SEND), [{ isDelivered: "yes" }, SEND]],
+  },
+  {
+    event: "session.compact",
+    call: ($) => $.session.compact({ messages: [] }),
+    valid: [{ messages: [] }, { skip: "off" }],
+    violating: unanswered(COMPACT),
+  },
+  {
+    event: "session.load",
+    call: ($) => $.session.load({ id: "s" }),
+    valid: [{ skip: "on hold" }],
+    violating: [...unanswered(LOAD), [{ id: "x" }, LOAD]],
+  },
+  {
+    event: "session.attach",
+    call: ($) => $.session.attach({ surface: "terminal", clientId: "c" }),
+    valid: [{ clientId: "c" }],
+    violating: [...unanswered(CLIENT), [{ clientId: 5 }, CLIENT]],
+  },
+  {
+    event: "session.detach",
+    call: ($) => $.session.detach({ surface: "terminal", clientId: "c", reason: "detach" }),
+    valid: [{ clientId: "c" }],
+    violating: [...unanswered(CLIENT), [{ clientId: 5 }, CLIENT]],
+  },
+  {
+    event: "session.measure",
+    call: ($) => $.session.measure({ context: {}, rateLimits: [] }),
+    valid: [{ changed: [] }],
+    violating: [...unanswered(CHANGED), [{ changed: "x" }, CHANGED]],
+  },
+  {
+    event: "session.stop",
+    call: ($) => $.session.stop({ isTurnRunning: false }),
+    valid: [{ isTurnRunning: false }],
+    violating: [...unanswered(STOPPED), [{ isTurnRunning: "yes" }, STOPPED]],
+  },
+  {
+    event: "session.state",
+    call: ($) => $.session.state({ status: "idle" }),
+    valid: [{ status: "idle" }],
+    violating: [...unanswered(STATUS), [{ status: 5 }, STATUS]],
+  },
+  {
+    event: "session.end",
+    call: ($) => $.session.end({ reason: "other", sessionId: "s", resume: {} }),
+    valid: [{ sessionId: "s" }],
+    violating: [...unanswered(SESSION_ID), [{ sessionId: 5 }, SESSION_ID]],
+  },
+  {
+    event: "turn.start",
+    call: ($) => $.turn.start({ text: "x", turnId: "t" }),
+    valid: [{ turnId: "t" }],
+    violating: [...unanswered(TURN_ID), [{ turnId: 5 }, TURN_ID]],
+  },
+  {
+    event: "turn.complete",
+    call: ($) => $.turn.complete({ turnId: "t", reason: "answer", answer: "a", durationMs: 1, isAborted: false }),
+    valid: [{ text: "t" }],
+    violating: [...unanswered(TURN_TEXT), [{ text: 5 }, TURN_TEXT]],
+  },
 ];
 
 const escaped = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
@@ -708,4 +828,77 @@ vitest("a hook of an inline plugin answering a malformed ui.render result is ski
   await expect(body()).rejects.toThrow(skipped("relay", "ui.render", RENDER));
 
   expect(kept).toBe(true);
+});
+
+test("a session.append stub relaying next(e) passes and resolves to the bottom's answer", async ($, on) => {
+  on("session.append", (_$, e, next) => next(e));
+
+  const message = { role: "user", content: "hi" };
+
+  expect(await $.session.append({ message, door: "prompt", origin: { kind: "user" }, uuid: "u" })).toEqual({
+    value: { message, uuid: "u" },
+  });
+});
+
+test("a plugin's own session.append refused with { deny } passes without a skip report", {
+  plugins: [{
+    name: "writer",
+    register(on) {
+      on("command.run", { command: "write" }, async ($) => ({
+        text: await $.session.append({ message: {}, door: "plugin", origin: { kind: "plugin" }, uuid: "u" }).then(
+          () => "kept",
+          (error: unknown) => error instanceof Error ? error.message : String(error),
+        ),
+      }));
+    },
+  }],
+}, async ($, on) => {
+  on("session.append", () => ({ deny: "no" }));
+
+  expect(await $.command.run({ command: "write" })).toEqual({
+    text: expect.stringContaining("$.session.append: no"),
+  });
+});
+
+test("a session.load stub answering { id } after it called next passes", async ($, on) => {
+  on("session.load", async (_$, e, next) => {
+    await Promise.resolve(next(e)).catch(() => undefined);
+
+    return { id: "s" };
+  });
+
+  expect(await $.session.load({ id: "s" })).toEqual({ id: "s" });
+});
+
+vitest(
+  "a hook of an inline plugin answering a malformed session.state result is skipped under its plugin",
+  async () => {
+    const body = capture(relay("session.state", {}), async ($) => {
+      await $.session.state({ status: "idle" }).catch(() => undefined);
+    });
+
+    await expect(body()).rejects.toThrow(skipped("relay", "session.state", STATUS));
+  },
+);
+
+vitest("a catch handler answering a malformed session.state result does not hide the failure", async () => {
+  const body = capture({}, async ($, on) => {
+    on("session.state", () => {
+      throw new Error("boom");
+    }).catch(() => ({}));
+
+    await $.session.state({ status: "idle" });
+  });
+
+  await expect(body()).rejects.toThrow(
+    /the engine reported:\n(?: {2}.*\n)* {2}in the test's session\.state hook: boom/,
+  );
+});
+
+test("a catch handler answering a valid session.state result is accepted", async ($, on) => {
+  on("session.state", () => {
+    throw new Error("boom");
+  }).catch(() => ({ status: "idle" }));
+
+  expect(await $.session.state({ status: "busy" })).toEqual({ status: "idle" });
 });

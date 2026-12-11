@@ -8,7 +8,7 @@ import { hookError, Meter, Timeout, withBudget, within } from "./meter.js";
 import type { RuntimeNext, TargetTier, Tier } from "./next.js";
 import type { Data } from "./payload.js";
 import { isAssertion, isCallable, isData, message } from "./payload.js";
-import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
+import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, ENGINE, RANKS, SKIPS, STREAMING, TIERS } from "./tables.js";
 import { isElement } from "./ui-tree.js";
 
 class Skipped extends Error {}
@@ -64,6 +64,8 @@ const valueOrDeny = shape((r) => "value" in r || r.deny !== undefined, "neither 
 
 const textOf = shape((r) => typeof r.text === "string", "no { text } (a string)");
 
+const reported = shape((r) => "text" in r || r.consumed !== undefined, "neither { text } nor { consumed }");
+
 const VCS_SLUG = /^[a-z][a-z0-9._-]{0,31}$/;
 const CHANGE_STATES: ReadonlySet<unknown> = new Set(["modified", "added", "deleted", "untracked", "conflict"]);
 
@@ -73,6 +75,9 @@ const NO_CHANGES = "changes that are not a list of { path, state } (modified, ad
 const NO_DIFF = "no { base, files } (a label, and each file once, as VcsDiffFile)";
 const NO_COPY = "neither { path, vcs } nor { deny }";
 const NO_RELEASE = "neither { isReleased: true } nor { kept }";
+const NO_NEXT = "an answer without next (the row is kept; next(e) keeps it)";
+const DENIED_ROW = "a deny of a row the engine appends (only a plugin's own append is refused)";
+const NO_LOAD = "neither { skip } nor the { id } next() answered";
 
 const isChange = (x: unknown): boolean => isData(x) && typeof x.path === "string" && CHANGE_STATES.has(x.state);
 
@@ -80,7 +85,19 @@ const isDiffFiles = (v: unknown): boolean => listOf(v, ["path"]) && new Set(v.ma
 
 const detected = shape((r) => typeof r.vcs === "string" && VCS_SLUG.test(r.vcs), NO_VCS);
 
-const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
+const isString = (v: unknown): boolean => typeof v === "string";
+
+const field = (name: string, ok: (v: unknown) => boolean): (r: unknown) => string | undefined =>
+  shape((r) => ok(r[name]), `no { ${name} }`);
+
+interface Relay {
+  called: boolean;
+  own: boolean;
+}
+
+type Rule = (r: unknown, relay: Relay) => string | undefined;
+
+const RESULT_RULES: Record<string, Rule | undefined> = {
   "tool.call": needsAnswer,
   "tool.run": needsAnswer,
   "tool.check": decided,
@@ -90,8 +107,7 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "agent.offer": boolField("isOffered"),
   "agent.spawn": (r) =>
     !isData(r) ? NOT_OBJECT : "model" in r || r.deny !== undefined ? undefined : "neither { model } nor { deny }",
-  "agent.report": (r) =>
-    !isData(r) ? NOT_OBJECT : "text" in r || r.consumed !== undefined ? undefined : "neither { text } nor { consumed }",
+  "agent.report": reported,
   "ui.render": (r) => isElement(r) ? undefined : "something that is not a tree element",
   "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
   "ui.offer": boolField("isShown"),
@@ -146,9 +162,31 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
     NO_CHANGES,
   ),
   "vcs.release": shape((r) => r.isReleased === true || r.kept !== undefined, NO_RELEASE),
+  "session.start": field("cwd", isString),
+  "session.receive": reported,
+  "session.append": (r, relay) =>
+    !isData(r)
+      ? NOT_OBJECT
+      : r.deny !== undefined
+      ? (relay.own ? undefined : DENIED_ROW)
+      : relay.called
+      ? undefined
+      : NO_NEXT,
+  "session.send": boolField("isDelivered", "true or false"),
+  "session.compact": shape((r) => "messages" in r || r.skip !== undefined, "neither { messages } nor { skip }"),
+  "session.load": (r, relay) =>
+    !isData(r) ? NOT_OBJECT : r.skip !== undefined || (relay.called && typeof r.id === "string") ? undefined : NO_LOAD,
+  "session.attach": field("clientId", isString),
+  "session.detach": field("clientId", isString),
+  "session.measure": field("changed", Array.isArray),
+  "session.stop": field("isTurnRunning", (v) => typeof v === "boolean"),
+  "session.state": field("status", isString),
+  "session.end": field("sessionId", isString),
+  "turn.start": field("turnId", isString),
+  "turn.complete": field("text", isString),
 };
 
-const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);
+const invalid = (event: string, r: unknown, relay: Relay): string | undefined => RESULT_RULES[event]?.(r, relay);
 
 const MAX_TIMER = 2 ** 31 - 1;
 
@@ -468,6 +506,7 @@ export abstract class EngineCore extends EngineBottom {
           }
 
           const called = { value: false };
+          const relay = (): Relay => ({ called: called.value, own: ctx.origin.plugin !== ENGINE.plugin });
           let pending: unknown;
           let pendingBy: string | undefined;
           let settled = false;
@@ -535,7 +574,7 @@ export abstract class EngineCore extends EngineBottom {
 
             const r = await attempt(ph, () => h.fn($, frozen(e), nextOf(ph)));
 
-            const reason = invalid(event, r);
+            const reason = invalid(event, r, relay());
 
             if (reason !== undefined) {
               throw new Skipped(`${h.plugin}: returned ${reason}`);
@@ -559,7 +598,7 @@ export abstract class EngineCore extends EngineBottom {
                     catcher($, frozen(e), nextOf(ph, { error: hookError(error, CATCH_BUDGET), called: called.value })),
                 );
 
-                if (invalid(event, r) === undefined) {
+                if (invalid(event, r, relay()) === undefined) {
                   this.caught(h, error);
 
                   if (isAssertion(error)) {
