@@ -4,6 +4,7 @@ import type { Caller, Mounted, Site, TestApi } from "./api-types.js";
 import { argError } from "./arg-rules.js";
 import { EngineCore } from "./engine-core.js";
 import type { Hook, RuntimeHookApi, UiElement } from "./hooks.js";
+import { selects } from "./match.js";
 import type { Meter } from "./meter.js";
 import type { Data } from "./payload.js";
 import { answers, isData, message } from "./payload.js";
@@ -69,8 +70,10 @@ export class Engine extends EngineCore {
     const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running, site };
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
 
+    const held = (): boolean => path.some((h) => selects(h.event, "command.run"));
+
     const check = (event: string, args: ReadonlyArray<unknown>): void => {
-      const bad = argError(event, args, hook.plugin);
+      const bad = argError(event, args, hook.plugin, held());
 
       if (bad !== undefined) {
         throw new Error(bad);

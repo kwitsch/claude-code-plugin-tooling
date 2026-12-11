@@ -1,6 +1,7 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect } from "vitest";
-import type { Plugin } from "./api-types.js";
+import type { Plugin, TestApi } from "./api-types.js";
+import type { RuntimeHookApi } from "./hooks.js";
 import { createKit } from "./kit.js";
 import { OWN_SHAPE } from "./tables.js";
 
@@ -18,6 +19,7 @@ interface Row {
   event: string;
   rejected: ReadonlyArray<Rejected>;
   valid: ReadonlyArray<Valid>;
+  from?: "turn.complete";
 }
 
 interface Outcome {
@@ -142,6 +144,16 @@ const VCS_RELEASE =
   "takes { path, name, vcs, isDiscard, reason } (path absolute, isDiscard a boolean, the rest strings)";
 
 const VCS_STATUS = "takes { path, name?, vcs?, since? } (strings, path absolute)";
+
+const LOAD_TAKES = "takes { id }, { messages } or both (a session id, a list of rows)";
+
+const LOAD_HELD =
+  "called from a command.run hook, it would swap the conversation that hook is holding; call it from a later event (turn.complete)";
+
+const COMPACT_TAKES = "$.session.compact takes { instructions } (a string) or nothing";
+
+const COMPACT_HELD =
+  "called from a command.run hook, it would compact under the turn this hook is holding; call it from a later event (turn.complete)";
 
 const DETECTED = {
   vcs: "git",
@@ -452,6 +464,36 @@ const rows: ReadonlyArray<Row> = [
       [{ path: "/repo", name: "w", vcs: "git", since: "x" }],
     ),
   ),
+  {
+    event: "session.load",
+    from: "turn.complete",
+    rejected: reject(host("session.load", LOAD_TAKES), ...FIVE, { id: "" }, { messages: "x" }),
+    valid: [
+      ...ok({ skip: "on hold" }, [{ id: "s" }]),
+      ...ok({ skip: "on hold" }, [{ messages: [] }]),
+      ...ok({ skip: "on hold" }, [{ id: "s", messages: [] }]),
+    ],
+  },
+  {
+    event: "session.load",
+    rejected: reject(host("session.load", LOAD_HELD), { id: "s" }, {}, 5),
+    valid: [],
+  },
+  {
+    event: "session.compact",
+    from: "turn.complete",
+    rejected: reject(`${CALLER}: ${COMPACT_TAKES}`, 5, "s", null, { instructions: 5 }),
+    valid: ok({ skip: "off" }, [], [undefined], [{}], [{ instructions: "x" }]),
+  },
+  {
+    event: "session.compact",
+    rejected: [
+      ...reject(host("session.compact", COMPACT_HELD), undefined, {}, { instructions: "x" }),
+      { args: [], message: host("session.compact", COMPACT_HELD) },
+      ...reject(`${CALLER}: ${COMPACT_TAKES}`, 5, "s"),
+    ],
+    valid: [],
+  },
 ];
 
 const idle = (): void => undefined;
@@ -461,22 +503,41 @@ const TIMERS: ReadonlySet<string> = new Set(["clock.after", "clock.every"]);
 const show = (args: ReadonlyArray<unknown>): string =>
   args.map((a) => (a === undefined ? "undefined" : JSON.stringify(a))).join(", ");
 
-const caller = (event: string, args: ReadonlyArray<unknown>, out: Outcome): Plugin => ({
-  name: CALLER,
-  register(on) {
-    on("command.run", { command: "go" }, async ($) => {
-      const [ns = "", name = ""] = event.split(".");
+const caller = (
+  event: string,
+  args: ReadonlyArray<unknown>,
+  out: Outcome,
+  from?: "turn.complete",
+): Plugin => {
+  const run = async ($: RuntimeHookApi): Promise<{ text: string }> => {
+    const [ns = "", name = ""] = event.split(".");
 
-      try {
-        out.value = await $[ns][name](...args);
-      } catch (error) {
-        out.error = error instanceof Error ? error.message : String(error);
+    try {
+      out.value = await $[ns][name](...args);
+    } catch (error) {
+      out.error = error instanceof Error ? error.message : String(error);
+    }
+
+    return { text: "done" };
+  };
+
+  return {
+    name: CALLER,
+    register(on) {
+      if (from === "turn.complete") {
+        on("turn.complete", run);
+
+        return;
       }
 
-      return { text: "done" };
-    });
-  },
-});
+      on("command.run", { command: "go" }, run);
+    },
+  };
+};
+
+const trigger = async ($: TestApi, from?: "turn.complete"): Promise<void> => {
+  await (from === "turn.complete" ? $.turn.complete({ answer: "a" }) : $.command.run({ command: "go" }));
+};
 
 const timed = (kind: "after" | "every", out: Timed): Plugin => ({
   name: CALLER,
@@ -503,11 +564,13 @@ const timed = (kind: "after" | "every", out: Timed): Plugin => ({
 });
 
 for (const row of rows) {
+  const where = row.from ? ` from ${row.from}` : "";
+
   for (const bad of row.rejected) {
     const out: Outcome = { error: undefined, value: undefined };
 
-    test(`${row.event}(${show(bad.args)}) throws "${bad.message}" before any stub runs`, {
-      plugins: [caller(row.event, bad.args, out)],
+    test(`${row.event}(${show(bad.args)}) throws "${bad.message}" before any stub runs${where}`, {
+      plugins: [caller(row.event, bad.args, out, row.from)],
     }, async ($, on) => {
       const seen: Array<number> = [];
 
@@ -516,7 +579,7 @@ for (const row of rows) {
         () => (seen.push(1), TIMERS.has(row.event) ? new Promise<never>(idle) : { value: undefined }),
       );
 
-      await $.command.run({ command: "go" });
+      await trigger($, row.from);
 
       expect(out.error).toBe(bad.message);
 
@@ -527,12 +590,12 @@ for (const row of rows) {
   for (const good of row.valid) {
     const out: Outcome = { error: undefined, value: undefined };
 
-    test(`${row.event}(${show(good.args)}) still resolves with the stub's answer`, {
-      plugins: [caller(row.event, good.args, out)],
+    test(`${row.event}(${show(good.args)}) still resolves with the stub's answer${where}`, {
+      plugins: [caller(row.event, good.args, out, row.from)],
     }, async ($, on) => {
       on(row.event, () => (OWN_SHAPE.has(row.event) ? good.answer : { value: good.answer }));
 
-      await $.command.run({ command: "go" });
+      await trigger($, row.from);
 
       expect(out.error).toBeUndefined();
 

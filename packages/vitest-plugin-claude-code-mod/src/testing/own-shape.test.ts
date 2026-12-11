@@ -1,6 +1,6 @@
 /* oxlint-disable vitest/no-standalone-expect, quality/no-unknown-returns -- tests are declared through the kit's own test, which the rule does not recognise as a test block; the answers are deliberately malformed, which the typed on rejects */
 import { expect, test as vitest } from "vitest";
-import type { Body, TestOptions } from "./api-types.js";
+import type { Body, Plugin, TestOptions } from "./api-types.js";
 import { createKit } from "./kit.js";
 
 type Api = Parameters<Body>[0];
@@ -11,6 +11,7 @@ interface Row {
   input: unknown;
   valid: ReadonlyArray<unknown>;
   violating: ReadonlyArray<unknown>;
+  late?: boolean;
 }
 
 const probe = new URL("./mods/probe.ts", import.meta.url);
@@ -109,6 +110,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     family: "session",
+    late: true,
     event: "session.compact",
     input: { messages: [] },
     valid: [{ messages: [] }, { skip: "off" }],
@@ -116,6 +118,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     family: "session",
+    late: true,
     event: "session.load",
     input: { id: "s" },
     valid: [{ skip: "on hold" }],
@@ -206,9 +209,30 @@ const text = async (p: Promise<unknown>): Promise<string> => {
   return answer.text;
 };
 
+const late = (row: Row): Plugin => ({
+  name: "late",
+  register(on) {
+    on("turn.complete", async ($) => {
+      const [ns = "", name = ""] = row.event.split(".");
+
+      try {
+        return { text: JSON.stringify({ ok: await $[ns][name](row.input) }) };
+      } catch (error) {
+        return { text: JSON.stringify({ rejected: error instanceof Error ? error.message : String(error) }) };
+      }
+    });
+  },
+});
+
+const options = (row: Row): TestOptions => (row.late ? { plugins: [late(row)] } : {});
+
 const modCall = async ($: Api, row: Row): Promise<unknown> =>
   JSON.parse(
-    await text($.command.run({ command: "call", args: JSON.stringify({ event: row.event, input: row.input }) })),
+    await text(
+      row.late
+        ? $.turn.complete({ answer: "a" })
+        : $.command.run({ command: "call", args: JSON.stringify({ event: row.event, input: row.input }) }),
+    ),
   );
 
 const escaped = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
@@ -231,18 +255,22 @@ const capture = (opts: TestOptions, build: Body): () => Promise<void> => {
 
 for (const row of rows) {
   for (const answer of row.valid) {
-    test(`${row.family}: a mod's $.${row.event} gets the stub's ${JSON.stringify(answer)} unchanged`, async ($, on) => {
-      on(row.event, () => answer);
+    test(
+      `${row.family}: a mod's $.${row.event} gets the stub's ${JSON.stringify(answer)} unchanged`,
+      options(row),
+      async ($, on) => {
+        on(row.event, () => answer);
 
-      expect(await modCall($, row)).toEqual({ ok: answer });
-    });
+        expect(await modCall($, row)).toEqual({ ok: answer });
+      },
+    );
   }
 
   for (const answer of row.violating) {
     vitest(`${row.family}: a mod's $.${row.event} skips a stub answering ${JSON.stringify(answer)}`, async () => {
       let seen: unknown;
 
-      const body = capture({}, async ($, on) => {
+      const body = capture(options(row), async ($, on) => {
         on(row.event, () => answer);
 
         seen = await modCall($, row);

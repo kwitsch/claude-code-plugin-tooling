@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 import type { Data } from "./payload.js";
 import { isData } from "./payload.js";
 
-type ArgRule = (args: ReadonlyArray<unknown>, plugin: string) => string | undefined;
+type ArgRule = (args: ReadonlyArray<unknown>, plugin: string, held: boolean) => string | undefined;
 
 const isString = (v: unknown): v is string => typeof v === "string";
 
@@ -210,6 +210,34 @@ const statuses: Accepts = ([first]) =>
   && isOptionalString(first.vcs)
   && isOptionalString(first.since);
 
+const LOAD_TAKES = "takes { id }, { messages } or both (a session id, a list of rows)";
+
+const LOAD_HELD =
+  "called from a command.run hook, it would swap the conversation that hook is holding; call it from a later event (turn.complete)";
+
+const COMPACT_TAKES = "$.session.compact takes { instructions } (a string) or nothing";
+
+const COMPACT_HELD =
+  "called from a command.run hook, it would compact under the turn this hook is holding; call it from a later event (turn.complete)";
+
+const loadTakes: ArgRule = hostRule(
+  "session.load",
+  LOAD_TAKES,
+  ([first]) => isObject(first) && (isName(first.id) || Array.isArray(first.messages)),
+);
+
+const compactTakes: ArgRule = plainRule(
+  COMPACT_TAKES,
+  ([first]) =>
+    first === undefined || (isObject(first) && (first.instructions === undefined || isString(first.instructions))),
+);
+
+const load: ArgRule = (args, plugin, held) =>
+  held ? host(plugin, "session.load", LOAD_HELD) : loadTakes(args, plugin, held);
+
+const compact: ArgRule = (args, plugin, held) =>
+  compactTakes(args, plugin, held) ?? (held ? host(plugin, "session.compact", COMPACT_HELD) : undefined);
+
 const ARG_RULES: Record<string, ArgRule | undefined> = {
   "fs.read": pathRule("fs.read"),
   "fs.remove": pathRule("fs.remove"),
@@ -333,6 +361,8 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
     SEND,
     ([first]) => isObject(first) && isName(first.text) && isAddress(first.to),
   ),
+  "session.load": load,
+  "session.compact": compact,
   "tool.check": plainRule(
     TOOL_CHECK,
     ([first]) => isObject(first) && isName(first.tool) && isObject(first.input),
@@ -345,5 +375,9 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
   "vcs.status": hostRule("vcs.status", VCS_STATUS, statuses),
 };
 
-export const argError = (event: string, args: ReadonlyArray<unknown>, plugin: string): string | undefined =>
-  ARG_RULES[event]?.(args, plugin);
+export const argError = (
+  event: string,
+  args: ReadonlyArray<unknown>,
+  plugin: string,
+  held: boolean,
+): string | undefined => ARG_RULES[event]?.(args, plugin, held);
