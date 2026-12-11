@@ -23,6 +23,25 @@ export const register: (on: RuntimeOn, options?: unknown) => void = (on, options
 
   on("command.run", { command: "unhandled" }, async ($) => ({ text: await $.store.get("k") }));
 
+  on("command.run", { command: "call" }, async ($, e) => {
+    const request: unknown = JSON.parse(String(e.args));
+
+    if (
+      typeof request !== "object" || request === null || !("event" in request) || typeof request.event !== "string"
+      || !("input" in request)
+    ) {
+      throw new TypeError("call: args need { event, input }");
+    }
+
+    const [ns = "", name = ""] = request.event.split(".");
+
+    try {
+      return { text: JSON.stringify({ ok: await $[ns][name](request.input) }) };
+    } catch (error) {
+      return { text: JSON.stringify({ rejected: error instanceof Error ? error.message : String(error) }) };
+    }
+  });
+
   on("tool.call", () => {
     throw new Error("probe broke");
   });

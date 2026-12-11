@@ -14,6 +14,31 @@ export const SURFACES: ReadonlyArray<string> = ["terminal", "desktop", "vscode",
 export const NOT_CALLABLE: ReadonlySet<string> = new Set(["turn.complete", "session.start", "session.end"]);
 export const STREAMING: ReadonlySet<string> = new Set(["turn.step", "process.spawn"]);
 
+export const OWN_SHAPE: ReadonlySet<string> = new Set([
+  "tool.call",
+  "tool.check",
+  "tool.judge",
+  "tool.run",
+  "tool.describe",
+  "tool.offer",
+  "agent.offer",
+  "agent.report",
+  "agent.spawn",
+  "prompt.suggest",
+  "prompt.compose",
+  "prompt.submit",
+  "session.send",
+  "session.compact",
+  "session.load",
+  "config.set",
+  "vcs.detect",
+  "vcs.diff",
+  "vcs.isolate",
+  "vcs.list",
+  "vcs.release",
+  "vcs.status",
+]);
+
 export const POSITIONAL: Record<string, Array<string> | undefined> = {
   "mcp.connect": ["server"],
   "mcp.call": ["server", "tool", "args"],

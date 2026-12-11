@@ -6,7 +6,7 @@ import type { Hook, RuntimeHookApi, UiElement } from "./hooks.js";
 import type { Meter } from "./meter.js";
 import type { Data } from "./payload.js";
 import { answers, isData, message } from "./payload.js";
-import { ENGINE, NOT_CALLABLE, OPS, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
+import { ENGINE, NOT_CALLABLE, OPS, OWN_SHAPE, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
 import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "./ui-tree.js";
 
 export class Engine extends EngineCore {
@@ -83,22 +83,18 @@ export class Engine extends EngineCore {
 
       const sent = this.dispatch(event, input, { origin, caller, signal });
 
-      if (STREAMING.has(event) || event === "tool.call") {
+      if (STREAMING.has(event)) {
         return sent;
       }
 
       const r: unknown = await sent;
 
-      if (event === "prompt.submit") {
-        if (r && typeof r === "object" && ("text" in r || "drop" in r)) {
-          return r;
-        }
+      if (event === "agent.spawn" && isData(r) && isData(r.result)) {
+        return { model: r.model, agentId: r.result.agentId };
+      }
 
-        const err = new Error(`${event}: returned neither { text } nor { drop }`);
-
-        this.fatal.push(err);
-
-        throw err;
+      if (OWN_SHAPE.has(event)) {
+        return r;
       }
 
       if (r && typeof r === "object" && "deny" in r && r.deny !== undefined) {
@@ -115,12 +111,6 @@ export class Engine extends EngineCore {
 
       if (event === "command.run" && r && typeof r === "object") {
         return r;
-      }
-
-      if (event === "agent.spawn" && r && typeof r === "object" && "result" in r && isData(r.result)) {
-        const model = "model" in r && typeof r.model === "string" ? r.model : "inherit";
-
-        return { model, agentId: r.result.agentId };
       }
 
       const err = new Error(`${event}: returned neither { value } nor { deny }`);
