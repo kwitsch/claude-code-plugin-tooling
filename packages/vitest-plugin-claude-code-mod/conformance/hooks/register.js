@@ -76,9 +76,11 @@ export function register(on, _options) {
     return { text: `nested:${nested.text}` };
   });
 
-  on("session.start", async ($) => {
+  on("turn.complete", async ($) => {
     nested.plain = await $.command.run({ command: "plain" });
     nested.empty = await $.command.run({ command: "empty" });
+
+    return { text: "nested" };
   });
 
   on("command.run", { command: "nested" }, () => ({ text: JSON.stringify(nested) }));
