@@ -4,6 +4,8 @@ const COUNT = { plugin: "vitest-plugin-claude-code-mod", key: "count" };
 
 const renders = { reads: 0, plain: 0 };
 
+const nested = {};
+
 const CONTROLS = "conformance-controls";
 
 const FORWARDS = {
@@ -73,6 +75,13 @@ export function register(on, _options) {
 
     return { text: `nested:${nested.text}` };
   });
+
+  on("session.start", async ($) => {
+    nested.plain = await $.command.run({ command: "plain" });
+    nested.empty = await $.command.run({ command: "empty" });
+  });
+
+  on("command.run", { command: "nested" }, () => ({ text: JSON.stringify(nested) }));
 
   on("command.run", { command: "store" }, async ($) => {
     try {
