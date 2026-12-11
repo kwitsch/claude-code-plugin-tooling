@@ -103,7 +103,7 @@ const rows: ReadonlyArray<Row> = [
   {
     family: "session",
     event: "session.send",
-    input: { to: "s" },
+    input: { to: "s", text: "t" },
     valid: [{ isDelivered: true }, { isDelivered: false, reason: "no" }],
     violating: [{ value: 5 }],
   },
@@ -280,7 +280,7 @@ test(
 );
 
 test(
-  "input: a hook forwarding a mod's own $.prompt.suggest({}) with next(e) is not skipped for its input",
+  "input: a hook forwarding a mod's own $.prompt.suggest with next(e) is not skipped for its input",
   async ($, on) => {
     on("prompt.suggest", (_$, e, next) => next(e));
 
@@ -290,7 +290,7 @@ test(
       throw new Error("the prompt.suggest row is missing");
     }
 
-    const answer = await modCall($, { ...suggest, input: {} });
+    const answer = await modCall($, suggest);
 
     expect(JSON.stringify(answer)).not.toContain("next() passed an argument");
   },

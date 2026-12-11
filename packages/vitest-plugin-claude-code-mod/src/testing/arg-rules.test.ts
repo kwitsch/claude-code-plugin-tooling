@@ -2,6 +2,7 @@
 import { expect } from "vitest";
 import type { Plugin } from "./api-types.js";
 import { createKit } from "./kit.js";
+import { OWN_SHAPE } from "./tables.js";
 
 interface Rejected {
   args: ReadonlyArray<unknown>;
@@ -119,6 +120,38 @@ const registerRow = (
   rejected: reject(`${CALLER}: ${text}`, ...FIVE, ...extra),
   valid,
 });
+
+const CONFIG_SET =
+  "$.config.set takes { key, value } (the key as $.config.list names it; the value a boolean, a string, a number or a list of strings)";
+
+const SUGGEST = "$.prompt.suggest takes { text } (a string)";
+
+const SEND =
+  "$.session.send takes { to, text }: to a name, an agent id or an address (a non-empty string), { sessionId } or { agentId }; text a non-empty string";
+
+const TOOL_CHECK = "$.tool.check takes { tool, input }: the tool's name and its arguments, an object";
+
+const VCS_PATH = "takes a path";
+
+const VCS_DIFF = "takes { path, vcs, base: \"head\" or \"default\", paths?, isStatOnly? }";
+
+const VCS_ISOLATE =
+  "takes { name, from, for, base } (from absolute, for \"agent\" or \"session\", base \"fresh\" or \"head\")";
+
+const VCS_RELEASE =
+  "takes { path, name, vcs, isDiscard, reason } (path absolute, isDiscard a boolean, the rest strings)";
+
+const VCS_STATUS = "takes { path, name?, vcs?, since? } (strings, path absolute)";
+
+const DETECTED = {
+  vcs: "git",
+  root: "/repo",
+  mainRoot: null,
+  revision: "a1",
+  branch: "main",
+  defaultBranch: "main",
+  remote: null,
+};
 
 const rows: ReadonlyArray<Row> = [
   pathRow("read", "text", [["p"]]),
@@ -328,6 +361,97 @@ const rows: ReadonlyArray<Row> = [
     rejected: reject(host("session.redact", "takes { text } (a string)"), undefined, {}, 5, null, { text: 5 }),
     valid: ok("redacted", ["secret"], [{ text: "secret" }]),
   },
+  registerRow(
+    "config.set",
+    CONFIG_SET,
+    [
+      { key: 5, value: "x" },
+      { key: "", value: "x" },
+      { key: "k", value: null },
+      { key: "k", value: [1] },
+    ],
+    [
+      ...ok({ value: true }, [{ key: "k", value: true }]),
+      ...ok({ value: "x" }, [{ key: "k", value: "x" }]),
+      ...ok({ value: 3 }, [{ key: "k", value: 3 }]),
+      ...ok({ value: ["a"] }, [{ key: "k", value: ["a"] }]),
+    ],
+  ),
+  {
+    event: "prompt.suggest",
+    rejected: [
+      ...reject(`${CALLER}: ${SUGGEST}`, ...FIVE, { text: 5 }),
+      ...reject(host("prompt.suggest", "takes a non-empty suggestion"), { text: "" }),
+    ],
+    valid: ok({ isShown: true }, [{ text: "t" }]),
+  },
+  registerRow(
+    "session.send",
+    SEND,
+    [{ to: 5, text: "t" }, { to: "s" }, { to: "s", text: "" }],
+    [
+      ...ok({ isDelivered: true }, [{ to: "s", text: "t" }]),
+      ...ok({ isDelivered: true }, [{ to: { agentId: "a" }, text: "t" }]),
+      ...ok({ isDelivered: true }, [{ to: { sessionId: "s" }, text: "t" }]),
+    ],
+  ),
+  registerRow(
+    "tool.check",
+    TOOL_CHECK,
+    [{ tool: "Bash" }, { tool: "", input: {} }, { tool: "Bash", input: [] }],
+    ok({ decision: "allow" }, [{ tool: "Bash", input: {} }]),
+  ),
+  hostRow(
+    "vcs.detect",
+    VCS_PATH,
+    [{ path: 5 }],
+    ok(DETECTED, [{ path: "/repo" }], [{ path: "." }]),
+  ),
+  hostRow(
+    "vcs.diff",
+    VCS_DIFF,
+    [{ path: 5 }, { path: "/repo", vcs: "git", base: "x" }, { path: "/repo" }],
+    [
+      ...ok({ base: "head", files: [] }, [{ path: "/repo", vcs: "git", base: "head" }]),
+      ...ok({ base: "head", files: [] }, [
+        { path: ".", vcs: "git", base: "default", paths: ["a"], isStatOnly: true },
+      ]),
+    ],
+  ),
+  hostRow(
+    "vcs.isolate",
+    VCS_ISOLATE,
+    [
+      { name: "w", from: "repo", for: "session", base: "head" },
+      { name: "w", from: "/repo", for: "x", base: "head" },
+      { name: "w", from: "/repo", for: "session", base: "y" },
+    ],
+    ok(
+      { path: "/w", vcs: "git" },
+      [{ name: "w", from: "/repo", for: "session", base: "head" }],
+      [{ name: "w", from: "/repo", for: "agent", base: "fresh" }],
+    ),
+  ),
+  hostRow("vcs.list", VCS_PATH, [{ path: 5 }], ok([], [{ path: "/repo" }])),
+  hostRow(
+    "vcs.release",
+    VCS_RELEASE,
+    [
+      { path: "/w", name: "w", vcs: "git", isDiscard: "no", reason: "r" },
+      { path: "w", name: "w", vcs: "git", isDiscard: false, reason: "r" },
+    ],
+    ok({ isReleased: true }, [{ path: "/w", name: "w", vcs: "git", isDiscard: false, reason: "done" }]),
+  ),
+  hostRow(
+    "vcs.status",
+    VCS_STATUS,
+    [{ path: "repo" }, { path: "/repo", name: 5 }],
+    ok(
+      { changes: [], unpublished: 0 },
+      [{ path: "/repo" }],
+      [{ path: "/repo", name: "w", vcs: "git", since: "x" }],
+    ),
+  ),
 ];
 
 const idle = (): void => undefined;
@@ -406,7 +530,7 @@ for (const row of rows) {
     test(`${row.event}(${show(good.args)}) still resolves with the stub's answer`, {
       plugins: [caller(row.event, good.args, out)],
     }, async ($, on) => {
-      on(row.event, () => ({ value: good.answer }));
+      on(row.event, () => (OWN_SHAPE.has(row.event) ? good.answer : { value: good.answer }));
 
       await $.command.run({ command: "go" });
 
