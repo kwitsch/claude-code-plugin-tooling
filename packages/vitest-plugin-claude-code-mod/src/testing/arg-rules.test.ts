@@ -169,6 +169,7 @@ const rows: ReadonlyArray<Row> = [
       { isAnswered: true, text: "t" },
       [{ model: "haiku", prompt: "p" }],
       [{ model: "haiku", prompt: [{ text: "p", cache: true }] }],
+      [{ model: "haiku", prompt: [{ role: "user", content: [{ type: "text", text: "p" }] }] }],
     ),
   ),
   {

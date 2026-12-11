@@ -67,7 +67,8 @@ const isObject = (v: unknown): v is Data => isData(v) && !Array.isArray(v);
 
 const isArgv = (v: unknown): boolean => Array.isArray(v) && v.every(isString);
 
-const isBlock = (v: unknown): boolean => isObject(v) && isString(v.text);
+const isBlock = (v: unknown): boolean =>
+  isObject(v) && (isString(v.text) || (isString(v.role) && Array.isArray(v.content)));
 
 const prompted = (args: ReadonlyArray<unknown>): boolean => {
   const [request] = args;
