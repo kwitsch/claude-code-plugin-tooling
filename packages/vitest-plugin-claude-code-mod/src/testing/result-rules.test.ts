@@ -1,0 +1,167 @@
+/* oxlint-disable vitest/no-standalone-expect, quality/no-unknown-returns -- tests are declared through the kit's own test, which the rule does not recognise as a test block; the answers are deliberately malformed, which the typed on rejects */
+import { expect, test as vitest } from "vitest";
+import type { Body, TestOptions } from "./api-types.js";
+import { createKit } from "./kit.js";
+
+type Api = Parameters<Body>[0];
+
+interface Row {
+  event: string;
+  call: ($: Api) => Promise<unknown>;
+  valid: ReadonlyArray<unknown>;
+  violating: ReadonlyArray<readonly [answer: unknown, reason: string]>;
+}
+
+const probe = new URL("./mods/probe.ts", import.meta.url);
+const { test } = createKit({ modules: [probe], plugin: "probe" });
+
+const DECISION = "no { decision } (one of allow, ask, deny)";
+const UNREADABLE = "a result the site cannot read";
+const NEITHER = "neither { result } nor { deny }";
+const DESCRIPTION = "no { description } (a string)";
+const OFFERED = "no { isOffered } (a boolean)";
+const NOT_OBJECT = "something that is not a result object";
+const provider = { plugin: "engine", tier: "core" };
+
+const decisions: ReadonlyArray<unknown> = [{ decision: "allow" }, { decision: "ask" }, { decision: "deny" }];
+const undecided: Row["violating"] = [
+  [{}, DECISION],
+  [{ decision: "maybe" }, DECISION],
+  [null, UNREADABLE],
+  ["allow", UNREADABLE],
+];
+
+const rows: ReadonlyArray<Row> = [
+  {
+    event: "tool.check",
+    call: ($) => $.tool.check({ tool: "Bash", input: {} }),
+    valid: decisions,
+    violating: undecided,
+  },
+  {
+    event: "tool.judge",
+    call: ($) => $.tool.judge({ tool: "Bash", input: {} }),
+    valid: decisions,
+    violating: undecided,
+  },
+  {
+    event: "tool.run",
+    call: ($) => $.tool.run({ tool: "Bash", command: "ls" }),
+    valid: [{ result: "x" }, { deny: "no" }],
+    violating: [[{ value: "x" }, NEITHER], [null, NEITHER]],
+  },
+  {
+    event: "tool.describe",
+    call: ($) => $.tool.describe({ tool: "Bash", description: "d", provider }),
+    valid: [{ description: "d" }],
+    violating: [[{}, DESCRIPTION], [{ description: 1 }, DESCRIPTION]],
+  },
+  {
+    event: "tool.offer",
+    call: ($) => $.tool.offer({ tool: "Bash", provider, for: "list" }),
+    valid: [{ isOffered: true }, { isOffered: false }],
+    violating: [[{}, OFFERED], [{ isOffered: "yes" }, OFFERED], [null, NOT_OBJECT], ["yes", NOT_OBJECT]],
+  },
+];
+
+const escaped = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
+const skipped = (plugin: string, event: string, reason: string): RegExp =>
+  new RegExp(
+    `the engine reported:\\n(?: {2}.*\\n)* {2}${escaped(plugin)}'s ${escaped(event)} hook was skipped: ${
+      escaped(plugin)
+    }: returned ${escaped(reason)}`,
+  );
+
+const capture = (opts: TestOptions, build: Body): () => Promise<void> => {
+  let body: (() => Promise<void>) | undefined;
+  const { test: run } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (body = fn) });
+
+  run("x", opts, build);
+
+  if (!body) {
+    throw new Error("runner not called");
+  }
+
+  return body;
+};
+
+const relay = (event: string, answer: unknown): TestOptions => ({
+  plugins: [{
+    name: "relay",
+    register(on) {
+      on(event, () => answer);
+    },
+  }],
+});
+
+for (const row of rows) {
+  for (const answer of row.valid) {
+    test(`${row.event} resolves the valid answer ${JSON.stringify(answer)} unchanged`, async ($, on) => {
+      on(row.event, () => answer);
+
+      expect(await row.call($)).toEqual(answer);
+    });
+  }
+
+  for (const [answer, reason] of row.violating) {
+    vitest(`${row.event} skips a stub answering ${JSON.stringify(answer)} with "${reason}"`, async () => {
+      const body = capture({}, async ($, on) => {
+        on(row.event, () => answer);
+
+        await row.call($).catch(() => undefined);
+      });
+
+      await expect(body()).rejects.toThrow(skipped("test", row.event, reason));
+    });
+  }
+}
+
+vitest("a hook of an inline plugin answering a malformed tool.check result is skipped under its plugin", async () => {
+  const body = capture(relay("tool.check", {}), async ($) => {
+    await $.tool.check({ tool: "Bash", input: {} }).catch(() => undefined);
+  });
+
+  await expect(body()).rejects.toThrow(skipped("relay", "tool.check", DECISION));
+});
+
+vitest("a skipped violating hook lets the hook beneath answer, and the violation is still reported", async () => {
+  let got: unknown;
+  const body = capture(
+    {
+      plugins: [
+        { name: "relay", register: (on) => void on("tool.check", () => ({})) },
+        { name: "backup", register: (on) => void on("tool.check", () => ({ decision: "allow" })) },
+      ],
+    },
+    async ($) => {
+      got = await $.tool.check({ tool: "Bash", input: {} });
+    },
+  );
+
+  await expect(body()).rejects.toThrow(skipped("relay", "tool.check", DECISION));
+
+  expect(got).toEqual({ decision: "allow" });
+});
+
+vitest("a catch handler answering a malformed tool.check result does not hide the failure", async () => {
+  const body = capture({}, async ($, on) => {
+    on("tool.check", () => {
+      throw new Error("boom");
+    }).catch(() => ({}));
+
+    await $.tool.check({ tool: "Bash", input: {} });
+  });
+
+  await expect(body()).rejects.toThrow(
+    /the engine reported:\n(?: {2}.*\n)* {2}in the test's tool\.check hook: boom/,
+  );
+});
+
+test("a catch handler answering a valid tool.check result is accepted", async ($, on) => {
+  on("tool.check", () => {
+    throw new Error("boom");
+  }).catch(() => ({ decision: "allow" }));
+
+  expect(await $.tool.check({ tool: "Bash", input: {} })).toEqual({ decision: "allow" });
+});
