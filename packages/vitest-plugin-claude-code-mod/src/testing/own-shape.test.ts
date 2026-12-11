@@ -269,3 +269,12 @@ test(
     expect(await modCall($, spawn)).toEqual({ ok: { model: "m", agentId: "a" } });
   },
 );
+
+test(
+  "agent: a mod's $.agent.spawn hands a stub's { deny, result } answer on unchanged, the deny is not lost",
+  async ($, on) => {
+    on("agent.spawn", () => ({ deny: "no", result: { agentId: "a" } }));
+
+    expect(await modCall($, spawn)).toEqual({ ok: { deny: "no", result: { agentId: "a" } } });
+  },
+);

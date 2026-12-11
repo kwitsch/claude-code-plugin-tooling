@@ -89,7 +89,7 @@ export class Engine extends EngineCore {
 
       const r: unknown = await sent;
 
-      if (event === "agent.spawn" && isData(r) && isData(r.result)) {
+      if (event === "agent.spawn" && isData(r) && r.deny === undefined && isData(r.result)) {
         return { model: r.model, agentId: r.result.agentId };
       }
 
