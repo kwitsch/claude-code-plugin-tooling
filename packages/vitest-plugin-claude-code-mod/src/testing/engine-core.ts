@@ -27,8 +27,31 @@ const needsAnswer = (r: unknown): string | undefined => answered(r) ? undefined 
 
 const objectOnly = (r: unknown): string | undefined => isData(r) ? undefined : NOT_OBJECT;
 
-const boolField = (name: string): (r: unknown) => string | undefined => (r) =>
-  !isData(r) ? NOT_OBJECT : typeof r[name] === "boolean" ? undefined : `no { ${name} } (a boolean)`;
+const boolField = (name: string, hint = "a boolean"): (r: unknown) => string | undefined => (r) =>
+  !isData(r) ? NOT_OBJECT : typeof r[name] === "boolean" ? undefined : `no { ${name} } (${hint})`;
+
+const nullUnreadable = (other = NOT_OBJECT): (r: unknown) => string => (r) => r === null ? UNREADABLE : other;
+
+const shape =
+  (
+    ok: (r: Data) => boolean,
+    reason: string,
+    absent: (r: unknown) => string = () => NOT_OBJECT,
+  ): (r: unknown) => string | undefined =>
+  (r) => isData(r) ? (ok(r) ? undefined : reason) : absent(r);
+
+const listOf = (value: unknown, keys: ReadonlyArray<string>): boolean =>
+  Array.isArray(value) && value.every((x) => isData(x) && keys.every((k) => typeof x[k] === "string"));
+
+const NO_SUGGESTIONS = "no { suggestions } (a list)";
+const NO_BLOCKS = "no { blocks } (a list of { name, text })";
+const NO_SECTIONS = "no { sections } (a list of { id, text, scope })";
+
+const nullableText = (what: string): (r: unknown) => string | undefined =>
+  shape(
+    (r) => r.text === null || typeof r.text === "string",
+    `no { text } (a string, or null to leave the ${what} out)`,
+  );
 
 const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefined> = {
   "tool.call": needsAnswer,
@@ -47,6 +70,28 @@ const RESULT_RULES: Record<string, ((r: unknown) => string | undefined) | undefi
   "ui.offer": boolField("isShown"),
   "ui.scroll": objectOnly,
   "ui.focus": objectOnly,
+  "prompt.fill": boolField("isFilled", "true or false"),
+  "prompt.suggest": boolField("isShown", "true or false"),
+  "prompt.edit": shape(
+    (r) => typeof r.text === "string" && Number.isInteger(r.cursor) && Number(r.cursor) >= 0,
+    "no { text, cursor } (a string and a whole offset)",
+  ),
+  "prompt.change": shape((r) => typeof r.text === "string", "no { text }"),
+  "prompt.autocomplete": shape(
+    (r) => Array.isArray(r.suggestions),
+    NO_SUGGESTIONS,
+    nullUnreadable(NO_SUGGESTIONS),
+  ),
+  "prompt.section": nullableText("section"),
+  "prompt.context": shape((r) => listOf(r.blocks, ["name", "text"]), NO_BLOCKS, () => NO_BLOCKS),
+  "prompt.compose": shape(
+    (r) => listOf(r.sections, ["id", "text", "scope"]),
+    NO_SECTIONS,
+    nullUnreadable(NO_SECTIONS),
+  ),
+  "prompt.attachment": nullableText("attachment"),
+  "prompt.mention": shape((r) => "type" in r || r.deny !== undefined, "neither { type } nor { deny }"),
+  "prompt.submit": shape((r) => "text" in r || "drop" in r, "neither { text } nor { drop }", nullUnreadable()),
 };
 
 const invalid = (event: string, r: unknown): string | undefined => RESULT_RULES[event]?.(r);

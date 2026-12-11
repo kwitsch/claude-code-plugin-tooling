@@ -139,6 +139,17 @@ describe("README checked results", () => {
         "`ui.offer`",
         "`ui.scroll`",
         "`ui.focus`",
+        "`prompt.fill`",
+        "`prompt.suggest`",
+        "`prompt.edit`",
+        "`prompt.change`",
+        "`prompt.autocomplete`",
+        "`prompt.section`",
+        "`prompt.context`",
+        "`prompt.compose`",
+        "`prompt.attachment`",
+        "`prompt.mention`",
+        "`prompt.submit`",
       ]
     ) {
       expect(text).toContain(event);
@@ -156,6 +167,22 @@ describe("README checked results", () => {
 
     expect(text).toContain("`neither { text } nor { consumed }`");
 
+    expect(text).toContain("`no { isFilled } (true or false)`");
+
+    expect(text).toContain("`no { isShown } (true or false)`");
+
+    expect(text).toContain("`no { text, cursor } (a string and a whole offset)`");
+
+    expect(text).toContain("`no { suggestions } (a list)`");
+
+    expect(text).toContain("`no { blocks } (a list of { name, text })`");
+
+    expect(text).toContain("`no { sections } (a list of { id, text, scope })`");
+
+    expect(text).toContain("`neither { type } nor { deny }`");
+
+    expect(text).toContain("`neither { text } nor { drop }`");
+
     expect(text).not.toContain("with `model` set to `\"inherit\"`");
 
     expect(text).toContain("claude plugin test` 2.1.345");
@@ -169,6 +196,8 @@ describe("README checked results", () => {
     );
 
     expect(text).toContain("event inputs and the results of other events pass through unchecked");
+
+    expect(text).not.toContain("or a `prompt.edit` result without `{ text, cursor }`");
 
     expect(text).not.toContain("No shape checks on event inputs and results, except that a `tool.call` hook's answer");
   });

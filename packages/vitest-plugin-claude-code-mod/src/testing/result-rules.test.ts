@@ -1,4 +1,4 @@
-/* oxlint-disable vitest/no-standalone-expect, quality/no-unknown-returns -- tests are declared through the kit's own test, which the rule does not recognise as a test block; the answers are deliberately malformed, which the typed on rejects */
+/* oxlint-disable vitest/no-standalone-expect, quality/no-unknown-returns, unicorn/no-array-fill-with-reference-type -- the rows call `$.prompt.fill`, a method name the rule mistakes for Array#fill; tests are declared through the kit's own test, which the rule does not recognise as a test block; the answers are deliberately malformed, which the typed on rejects */
 import { expect, test as vitest } from "vitest";
 import type { Body, TestOptions } from "./api-types.js";
 import { createKit } from "./kit.js";
@@ -25,6 +25,17 @@ const REPORT = "neither { text } nor { consumed }";
 const NOT_OBJECT = "something that is not a result object";
 const SHOWN = "no { isShown } (a boolean)";
 const RENDER = "something that is not a tree element";
+const FILL = "no { isFilled } (true or false)";
+const SUGGEST = "no { isShown } (true or false)";
+const EDIT = "no { text, cursor } (a string and a whole offset)";
+const CHANGE = "no { text }";
+const AUTOCOMPLETE = "no { suggestions } (a list)";
+const SECTION = "no { text } (a string, or null to leave the section out)";
+const CONTEXT = "no { blocks } (a list of { name, text })";
+const COMPOSE = "no { sections } (a list of { id, text, scope })";
+const ATTACHMENT = "no { text } (a string, or null to leave the attachment out)";
+const MENTION = "neither { type } nor { deny }";
+const SUBMIT = "neither { text } nor { drop }";
 const SITE = { component: "Pane", requestId: "x" };
 const provider = { plugin: "engine", tier: "core" };
 
@@ -143,6 +154,150 @@ const rows: ReadonlyArray<Row> = [
     valid: [{}, { deny: "no-surface" }],
     violating: [[null, NOT_OBJECT], ["x", NOT_OBJECT]],
   },
+  {
+    event: "prompt.fill",
+    call: ($) => $.prompt.fill({ text: "x", mode: "insert" }),
+    valid: [{ isFilled: true }, { isFilled: false }],
+    violating: [
+      [{}, FILL],
+      [{ isFilled: "yes" }, FILL],
+      [{ value: 5 }, FILL],
+      [{ result: 5 }, FILL],
+      [{ deny: "x" }, FILL],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "prompt.suggest",
+    call: ($) => $.prompt.suggest({ text: "x" }),
+    valid: [{ isShown: true }, { isShown: false }],
+    violating: [
+      [{}, SUGGEST],
+      [{ isShown: "yes" }, SUGGEST],
+      [{ value: 5 }, SUGGEST],
+      [{ result: 5 }, SUGGEST],
+      [{ deny: "x" }, SUGGEST],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "prompt.edit",
+    call: ($) => $.prompt.edit({ text: "x" }),
+    valid: [{ text: "t", cursor: 0 }, { text: "", cursor: 3 }],
+    violating: [
+      [{}, EDIT],
+      [{ text: "t" }, EDIT],
+      [{ cursor: 0 }, EDIT],
+      [{ text: "t", cursor: 1.5 }, EDIT],
+      [{ text: "t", cursor: "0" }, EDIT],
+      [{ text: "t", cursor: -1 }, EDIT],
+      [{ deny: "x" }, EDIT],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "prompt.change",
+    call: ($) => $.prompt.change({ text: "x" }),
+    valid: [{ text: "t" }],
+    violating: [
+      [{}, CHANGE],
+      [{ text: 1 }, CHANGE],
+      [{ value: 5 }, CHANGE],
+      [{ deny: "x" }, CHANGE],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "prompt.autocomplete",
+    call: ($) => $.prompt.autocomplete({ text: "#" }),
+    valid: [{ suggestions: [] }, { suggestions: [{ text: "#1" }] }],
+    violating: [
+      [{}, AUTOCOMPLETE],
+      [{ suggestions: "x" }, AUTOCOMPLETE],
+      [{ deny: "x" }, AUTOCOMPLETE],
+      ["x", AUTOCOMPLETE],
+      [null, UNREADABLE],
+    ],
+  },
+  {
+    event: "prompt.section",
+    call: ($) => $.prompt.section({ name: "memory" }),
+    valid: [{ text: "t" }, { text: null }],
+    violating: [
+      [{}, SECTION],
+      [{ text: 1 }, SECTION],
+      [{ deny: "x" }, SECTION],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "prompt.context",
+    call: ($) => $.prompt.context({}),
+    valid: [{ blocks: [] }, { blocks: [{ name: "n", text: "t" }] }],
+    violating: [
+      [{}, CONTEXT],
+      [{ blocks: "x" }, CONTEXT],
+      [{ blocks: [{ name: "n" }] }, CONTEXT],
+      [{ blocks: [null] }, CONTEXT],
+      [{ deny: "x" }, CONTEXT],
+      [null, CONTEXT],
+      ["x", CONTEXT],
+    ],
+  },
+  {
+    event: "prompt.compose",
+    call: ($) => $.prompt.compose({}),
+    valid: [{ sections: [] }, { sections: [{ id: "a:b", text: "t", scope: "session" }] }],
+    violating: [
+      [{}, COMPOSE],
+      [{ sections: "x" }, COMPOSE],
+      [{ sections: [{ id: "a", text: "t" }] }, COMPOSE],
+      [{ deny: "x" }, COMPOSE],
+      ["x", COMPOSE],
+      [null, UNREADABLE],
+    ],
+  },
+  {
+    event: "prompt.attachment",
+    call: ($) => $.prompt.attachment({ type: "file" }),
+    valid: [{ text: "t" }, { text: null }],
+    violating: [
+      [{}, ATTACHMENT],
+      [{ text: 1 }, ATTACHMENT],
+      [{ deny: "x" }, ATTACHMENT],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "prompt.mention",
+    call: ($) => $.prompt.mention({ text: "x" }),
+    valid: [{ type: "file" }, { deny: "secret" }],
+    violating: [
+      [{}, MENTION],
+      [{ value: 5 }, MENTION],
+      [{ result: 5 }, MENTION],
+      [null, NOT_OBJECT],
+      ["x", NOT_OBJECT],
+    ],
+  },
+  {
+    event: "prompt.submit",
+    call: ($) => $.prompt.submit({ text: "x" }),
+    valid: [{ text: "t" }, { drop: true }],
+    violating: [
+      [{}, SUBMIT],
+      [{ value: 5 }, SUBMIT],
+      [{ deny: "x" }, SUBMIT],
+      [null, UNREADABLE],
+      ["x", NOT_OBJECT],
+    ],
+  },
 ];
 
 const escaped = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
@@ -245,6 +400,28 @@ test("a catch handler answering a valid tool.check result is accepted", async ($
   }).catch(() => ({ decision: "allow" }));
 
   expect(await $.tool.check({ tool: "Bash", input: {} })).toEqual({ decision: "allow" });
+});
+
+vitest("a catch handler answering a malformed prompt.edit result does not hide the failure", async () => {
+  const body = capture({}, async ($, on) => {
+    on("prompt.edit", () => {
+      throw new Error("boom");
+    }).catch(() => ({ text: "t" }));
+
+    await $.prompt.edit({ text: "x" });
+  });
+
+  await expect(body()).rejects.toThrow(
+    /the engine reported:\n(?: {2}.*\n)* {2}in the test's prompt\.edit hook: boom/,
+  );
+});
+
+test("a catch handler answering a valid prompt.edit result is accepted", async ($, on) => {
+  on("prompt.edit", () => {
+    throw new Error("boom");
+  }).catch(() => ({ text: "t", cursor: 0 }));
+
+  expect(await $.prompt.edit({ text: "x" })).toEqual({ text: "t", cursor: 0 });
 });
 
 const mountOf = (plugin: string) => ({
