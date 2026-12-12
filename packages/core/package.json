@@ -30,7 +30,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "oxc-parser": "catalog:"
+    "meriyah": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -192,6 +192,9 @@ catalogs:
     '@vitest/coverage-v8':
       specifier: 5.1.2
       version: 5.1.2
+    meriyah:
+      specifier: 7.4.5
+      version: 7.4.5
     oxc-parser:
       specifier: 0.161.0
       version: 0.161.0
@@ -359,9 +362,9 @@ importers:
 
   packages/core:
     dependencies:
-      oxc-parser:
+      meriyah:
         specifier: 'catalog:'
-        version: 0.161.0
+        version: 7.4.5
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1990,6 +1993,10 @@ packages:
   merge-descriptors@2.0.0:
     resolution: {integrity: sha512-Snk314V5ayFLhp3fkUREub6WtjBfPdCPY1Ln8/8munuLuiYhsABgBVWsozAG+MWMbVEvcdcpbi9R7ww22l9Q3g==}
     engines: {node: '>=18'}
+
+  meriyah@7.4.5:
+    resolution: {integrity: sha512-hFdlGw2whP9+ZYqmZ7uxwyNdKaPYG2x08bQdi9kicvaMkC+5+4cwTti0fnhYoCWPBpkGAOw2iIYGTEweV6xe/A==}
+    engines: {node: '>=20.0.0'}
 
   mime-db@1.54.0:
     resolution: {integrity: sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==}
@@ -3660,6 +3667,8 @@ snapshots:
   media-typer@1.1.1: {}
 
   merge-descriptors@2.0.0: {}
+
+  meriyah@7.4.5: {}
 
   mime-db@1.54.0: {}
 

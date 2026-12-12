@@ -1,8 +1,8 @@
-import { parseSync } from "oxc-parser";
 import { isNeverBundled } from "./bundle-entries.js";
 import type { Issue } from "./issue.js";
 import type { AstNode } from "./mod-check/ast.js";
 import { childrenOf, isNode, isRelativeSpecifier, staticSpecifier } from "./mod-check/ast.js";
+import { parse } from "./mod-check/parse.js";
 import { collectUses, isBound, WATCHED } from "./mod-check/scope-walk.js";
 
 /** A rule of `checkMod`; every issue names the rule that produced it. */
@@ -147,18 +147,15 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     return result();
   }
 
-  const parserResult = parseSync(file, code, { sourceType: "module" });
+  const parsed = parse(code, file);
 
-  if (parserResult.errors.length > 0) {
-    add(
-      "syntax",
-      `cannot be read as an ES module: ${parserResult.errors.map((error) => error.message).join("; ")}`,
-    );
+  if ("error" in parsed) {
+    add("syntax", `cannot be read as an ES module: ${parsed.error}`);
 
     return result();
   }
 
-  const { staticImports, staticExports } = parserResult.module;
+  const { program, imports, exports: exported } = parsed;
 
   const checkSpecifier = (specifier: string, offset: number) => {
     if (
@@ -172,25 +169,19 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     }
   };
 
-  for (const staticImport of staticImports) {
-    const typeOnly = staticImport.entries.length > 0 && staticImport.entries.every((entry) => entry.isType);
-
-    if (!typeOnly) {
-      checkSpecifier(staticImport.moduleRequest.value, staticImport.moduleRequest.start);
-    }
+  for (const staticImport of imports) {
+    checkSpecifier(staticImport.request.value, staticImport.request.start);
   }
 
-  for (const entry of staticExports.flatMap((exportDeclaration) => exportDeclaration.entries)) {
-    if (entry.moduleRequest !== null && !entry.isType) {
-      checkSpecifier(entry.moduleRequest.value, entry.moduleRequest.start);
+  for (const exportDeclaration of exported) {
+    if (exportDeclaration.request !== undefined) {
+      checkSpecifier(exportDeclaration.request.value, exportDeclaration.request.start);
     }
   }
 
   const sources: Array<AstNode> = [];
 
-  if (isNode(parserResult.program)) {
-    collectImportSources(parserResult.program, sources);
-  }
+  collectImportSources(program, sources);
 
   const specifiers = sources.map((source) => ({ start: source.start, specifier: staticSpecifier(source) }));
 
@@ -206,12 +197,10 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     add("computedImport", `dynamic import with a computed specifier; ${ALLOWED}`, computed.start);
   }
 
-  if ((isOn("globals") || isOn("timers")) && isNode(parserResult.program)) {
-    const imported = staticImports.flatMap((staticImport) =>
-      staticImport.entries.filter((entry) => !entry.isType).map((entry) => entry.localName.value)
-    );
+  if (isOn("globals") || isOn("timers")) {
+    const imported = imports.flatMap((staticImport) => staticImport.locals);
 
-    for (const use of collectUses(parserResult.program, imported, (name) => WATCHED.has(name))) {
+    for (const use of collectUses(program, imported, (name) => WATCHED.has(name))) {
       const rule = WATCHED.get(use.name);
 
       if (
@@ -224,23 +213,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     }
   }
 
-  const reExportsAll = staticExports.some((exportDeclaration) =>
-    exportDeclaration.entries.some(
-      (entry) =>
-        (entry.importName.kind === "All"
-          || entry.importName.kind === "AllButDefault")
-        && entry.exportName.kind === "None",
-    )
-  );
-
-  if (
-    !reExportsAll
-    && !staticExports.some((exportDeclaration) =>
-      exportDeclaration.entries.some(
-        (entry) => entry.exportName.name === "register",
-      )
-    )
-  ) {
+  if (!exported.some((declaration) => declaration.reExportsAll || declaration.names.includes("register"))) {
     add("register", "no export named register (export function register(on, options) {...})");
   }
 
@@ -258,19 +231,17 @@ export function freeNames(code: string): ReadonlyArray<string> | undefined {
     return undefined;
   }
 
-  const { program, errors, module } = parseSync("free-names.js", code, { sourceType: "module" });
+  const parsed = parse(code);
 
-  if (errors.length > 0 || !isNode(program)) {
+  if ("error" in parsed) {
     return undefined;
   }
 
   const names = new Set<string>();
 
-  const imported = module.staticImports.flatMap((staticImport) =>
-    staticImport.entries.filter((entry) => !entry.isType).map((entry) => entry.localName.value)
-  );
+  const imported = parsed.imports.flatMap((staticImport) => staticImport.locals);
 
-  for (const use of collectUses(program, imported, () => true)) {
+  for (const use of collectUses(parsed.program, imported, () => true)) {
     if (use.via === use.name && !isBound(use.scope, use.name, Infinity)) {
       names.add(use.name);
     }
