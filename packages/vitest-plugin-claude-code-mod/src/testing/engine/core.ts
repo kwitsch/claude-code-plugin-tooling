@@ -290,7 +290,7 @@ export abstract class EngineCore extends EngineBottom {
               return;
             }
 
-            const reason = inputInvalid(event, e2);
+            const reason = inputInvalid(event, e2, e);
 
             if (reason !== undefined) {
               throw new Skipped(`${h.plugin}: next() passed an argument with ${reason}`);

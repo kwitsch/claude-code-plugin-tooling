@@ -63,32 +63,14 @@ const UNCHECKED_INPUTS: ReadonlyArray<string> = [
 
 const STRICTER_THAN_DECLARED: Readonly<Record<string, string>> = {};
 
-const NOT_PROBED =
-  "#341: the input rule checks fewer members than the declaration requires; not tightened without an engine probe";
+const ENGINE_ACCEPTS =
+  "#341: probed with claude plugin test 2.1.346: the engine accepts a next() argument that omits this member (a changed one is rejected where the rule says so), so the kit does too";
 
 const LOOSER_THAN_DECLARED = {
-  "input:agent.offer.description": NOT_PROBED,
-  "input:agent.offer.source": NOT_PROBED,
-  "input:agent.report.agentId": NOT_PROBED,
-  "input:agent.report.status": NOT_PROBED,
-  "input:agent.report.subagentType": NOT_PROBED,
-  "input:attribution.text.text": NOT_PROBED,
-  "input:command.describe.command": NOT_PROBED,
-  "input:command.describe.immediate": NOT_PROBED,
-  "input:command.describe.isHidden": NOT_PROBED,
-  "input:config.describe.isHidden": NOT_PROBED,
-  "input:config.describe.key": NOT_PROBED,
-  "input:prompt.compose.model": NOT_PROBED,
-  "input:prompt.edit.cursor": NOT_PROBED,
-  "input:prompt.edit.end": NOT_PROBED,
-  "input:prompt.edit.start": NOT_PROBED,
-  "input:prompt.fill.mode": NOT_PROBED,
-  "input:prompt.submit.wait": NOT_PROBED,
-  "input:session.send.text": NOT_PROBED,
-  "input:session.start.isInteractive": NOT_PROBED,
-  "input:skill.prompt.text": NOT_PROBED,
-  "input:tool.describe.description": NOT_PROBED,
-  "input:turn.start.text": NOT_PROBED,
+  "input:prompt.compose.model": ENGINE_ACCEPTS,
+  "input:prompt.fill.mode": ENGINE_ACCEPTS,
+  "input:session.start.isInteractive": ENGINE_ACCEPTS,
+  "input:turn.start.text": ENGINE_ACCEPTS,
 } satisfies Readonly<Record<string, string>>;
 
 const UNPROBEABLE: ReadonlyArray<string> = [
@@ -115,7 +97,7 @@ interface Side {
   readonly schemas: EventSchemas;
   readonly ruled: ReadonlySet<string>;
   readonly unchecked: ReadonlyArray<string>;
-  readonly probe: (event: string, value: unknown) => ReadonlyArray<string | undefined>;
+  readonly probe: (event: string, value: unknown, original?: unknown) => ReadonlyArray<string | undefined>;
 }
 
 const ruledEvents = (rules: Readonly<Record<string, unknown>>): ReadonlySet<string> =>
@@ -134,7 +116,7 @@ const SIDES: ReadonlyArray<Side> = [
     schemas: INPUTS,
     ruled: ruledEvents(INPUT_RULES),
     unchecked: UNCHECKED_INPUTS,
-    probe: (event, value) => [inputInvalid(event, value)],
+    probe: (event, value, original) => [inputInvalid(event, value, original)],
   },
 ];
 
@@ -159,8 +141,8 @@ const sampled = (alt: Alternative): Record<string, unknown> =>
 const isComplete = (alt: Alternative): boolean =>
   !alt.open && Object.values(alt.required).every((member) => member.sample !== undefined);
 
-const accepted = (side: Side, event: string, value: unknown): boolean =>
-  side.probe(event, value).some((reason) => reason === undefined);
+const accepted = (side: Side, event: string, value: unknown, original?: unknown): boolean =>
+  side.probe(event, value, original).some((reason) => reason === undefined);
 
 const stricter = (side: Side): ReadonlyArray<string> =>
   [...side.ruled]
@@ -196,7 +178,12 @@ const looser = (side: Side): ReadonlyArray<string> =>
     return Object.entries(only.required)
       .filter(([, member]) => member.sample !== undefined)
       .filter(([name]) =>
-        accepted(side, event, Object.fromEntries(Object.entries(sampled(only)).filter(([key]) => key !== name)))
+        accepted(
+          side,
+          event,
+          Object.fromEntries(Object.entries(sampled(only)).filter(([key]) => key !== name)),
+          sampled(only),
+        )
       )
       .map(([name]) => `${side.name}:${event}.${name}`);
   }).toSorted();
