@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.43.0
+
+### Minor Changes
+
+- d9c8e17: BREAKING: a hook's `next(argument)` or `next.to(argument, tier)` with an argument `claude plugin test` rejects now returns a rejected promise, as the engine does, instead of throwing synchronously, so `next(bad).catch(handler)` reaches its handler; a hook that does not catch it is still skipped and fails the test.
+
 ## 0.42.1
 
 ### Patch Changes
