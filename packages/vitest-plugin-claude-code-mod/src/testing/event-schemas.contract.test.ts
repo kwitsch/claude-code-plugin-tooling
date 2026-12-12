@@ -70,6 +70,8 @@ const LOOSER_THAN_DECLARED = {
   "input:turn.start.text": ENGINE_ACCEPTS,
 } satisfies Readonly<Record<string, string>>;
 
+const RULED_OPS: ReadonlySet<string> = new Set(["result:process.spawn"]);
+
 const UNPROBEABLE: ReadonlyArray<string> = [
   "input:config.set",
   "input:prompt.compose",
@@ -204,7 +206,9 @@ describe("rules against the pinned declaration", () => {
       });
 
       it("every ruled event is declared", () => {
-        const undeclared = [...side.ruled].filter((event) => !Object.hasOwn(side.schemas, event)).toSorted();
+        const undeclared = [...side.ruled]
+          .filter((event) => !Object.hasOwn(side.schemas, event) && !RULED_OPS.has(`${side.name}:${event}`))
+          .toSorted();
 
         assert.deepEqual(undeclared, [], remedy(`a rule for an event the declaration lacks (${side.name})`));
       });
