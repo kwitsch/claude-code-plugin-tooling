@@ -583,3 +583,45 @@ for (const member of members) {
     });
   }
 }
+
+const modCall: TestOptions = {
+  plugins: [
+    {
+      name: "caller",
+      register(on) {
+        on("command.run", async ($) => ({
+          text: await $.session.send({ to: "s", text: "t" }).then(
+            () => "sent",
+            (error: unknown) => (error instanceof Error ? error.message : String(error)),
+          ),
+        }));
+      },
+    },
+    {
+      name: "wrap",
+      tier: "prepend",
+      register(on) {
+        on("session.send", (_$, e, next) => next({ ...e, text: undefined }));
+      },
+    },
+  ],
+};
+
+vitest(
+  "a hook of an event a mod dispatched passing a bad argument to next is skipped like for the test's call",
+  async () => {
+    const body = capture(modCall, async ($, on) => {
+      on("session.send", () => ({ isDelivered: true }));
+
+      await $.command.run({ command: "x", args: "" });
+    });
+
+    await expect(body()).rejects.toThrow(skippedNext("wrap", "session.send", "no { text } (a non-empty string)"));
+  },
+);
+
+test("a hook of an event a mod dispatched lets the answer beneath stand when it is skipped", modCall, async ($, on) => {
+  on("session.send", () => ({ isDelivered: true }));
+
+  expect(await $.command.run({ command: "x", args: "" })).toEqual({ text: "sent" });
+});
