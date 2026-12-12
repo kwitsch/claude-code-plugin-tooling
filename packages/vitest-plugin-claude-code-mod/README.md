@@ -342,6 +342,10 @@ A mod's own `$.<namespace>.<event>(...)` call with an argument that `claude plug
 
 The other `$` events are not checked, and neither are input classes the probe did not cover: an empty string as a key or path, a negative or non-finite delay, a key of `$.store.set`, the type of a `$.fs.write` text beyond a missing one, the entries of `names`, a missing or non-string `model` of `$.model.complete`, block keys other than `text` and `cache`, non-string labels of `$.model.classify`, the type of `args` of `$.mcp.call`, the `agentId` of `$.agent.call`, the `signal` field of `$.process.signal`, a missing text or base64 payload of `$.process.send`, the syntax of a URL, an empty server name, tool name or prompt, an empty argument list for `$.process.run` and `$.process.open`, the syntax of the `name` of `$.tool.register`, `$.command.register` and `$.agent.register`, whether a process token is held open, the syntax of an `id` of `$.ui.open`, `$.ui.close` and `$.ui.place` and of a `$.ui.cancelNotify` key (length, hidden characters, stray spaces, object-prototype names), the `title`, `focus` and `wait` of `$.ui.open`, the `surface` of `$.ui.copy`, the options of `$.ui.notify`, the `agentId` of `$.ui.view`, the values of the `$.theme.set` keys, the entries of `decorations`, the fields of the objects of `$.session.messages` and `$.session.usage`, whether a `$.config.set` key exists in `$.config.list`, the entries of `messages` of `$.session.load`, the syntax of the `name` of `$.vcs.isolate` and `$.vcs.release`, the `agentId` and `sessionId` values of `$.session.send`, and the contents of `input` of `$.tool.check`.
 
+### Declared shapes
+
+The kit's result rules ([Checked results](#checked-results)) and input rules ([Checked inputs](#checked-inputs)), and only those, not the mod-side argument rules, are checked in the package's own tests against per-event schemas that a test-only generator derives from the shipped `claude-code.d.ts` (Claude Code 2.1.345). A rule that rejects a value the declaration accepts, a rule that accepts a value that lacks a member the declaration requires, and an event the declaration gains or loses without a rule or a listed exemption each fail that test. There is no runtime validation from the declaration: a hook is skipped only for the reasons listed above, as `claude plugin test` skips it. The check has limits: it probes dropped members only for events with exactly one closed alternative and only for members it can sample, it skips alternatives with a member it cannot sample when looking for too-strict rules, it leaves out events with an open (unresolvable) alternative, and it does not probe for dropped members in an event whose rule rejects the generated sample (such events are listed in the test), so some drift goes undetected. Refreshing the declaration with the `update-claude-code-types` skill runs the check.
+
 ## Environment
 
 The package also ships a Vitest environment named `claude-code-mod` that runs tests in the `ssr` Vite environment and keeps the Node globals. Vitest resolves a custom environment by path, so pass the resolved file:
@@ -394,6 +398,6 @@ export default defineConfig({
 
 | Package | Claude Code           | Vitest   |
 | ------- | --------------------- | -------- |
-| 0.1.0   | 2.1.332 (Claude Code) | `^5.0.0` |
+| 0.45    | 2.1.345 (Claude Code) | `^5.0.0` |
 
 Releases are published from GitHub Actions with npm provenance: the package page on npmjs links the commit and the workflow run that built each version.
