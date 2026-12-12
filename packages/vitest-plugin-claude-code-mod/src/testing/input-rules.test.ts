@@ -87,7 +87,7 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "prompt.compose",
     reason: "no { promptModel } (a model id)",
-    valid: { promptModel: "m" },
+    valid: { promptModel: "m", model: "m", outputStyle: null, tools: [], traits: [], surfaces: [] },
     answer: { sections: [] },
     violating: [{}, { promptModel: "" }, { promptModel: 1 }],
   },
@@ -467,10 +467,26 @@ const members: ReadonlyArray<Member> = [
   },
   {
     event: "prompt.compose",
-    full: { promptModel: "m", model: "m" },
+    full: { promptModel: "m", model: "m", outputStyle: null, tools: [], traits: [], surfaces: [] },
     answer: { sections: [] },
-    cases: [["a changed model", set("model", "other"), "a changed model (pinned)"]],
-    accepted: [["no model", without("model")]],
+    cases: [
+      ["a changed model", set("model", "other"), "a changed model (pinned)"],
+      ["no outputStyle", without("outputStyle"), "no { outputStyle } (null, or { name, isKeepingCodingInstructions })"],
+      [
+        "an outputStyle without a boolean",
+        set("outputStyle", { name: "n" }),
+        "no { outputStyle } (null, or { name, isKeepingCodingInstructions })",
+      ],
+      ["no tools", without("tools"), "no { tools } (a list of names)"],
+      ["tools that are not names", set("tools", [1]), "no { tools } (a list of names)"],
+      ["no traits", without("traits"), "no { traits } (a list of names)"],
+      ["a traits that is not a list", set("traits", "x"), "no { traits } (a list of names)"],
+      ["no surfaces", without("surfaces"), "no { surfaces } (a list of names)"],
+    ],
+    accepted: [
+      ["no model", without("model")],
+      ["an outputStyle with an empty name", set("outputStyle", { name: "", isKeepingCodingInstructions: false })],
+    ],
   },
   {
     event: "prompt.edit",
