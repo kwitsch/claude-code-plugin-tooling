@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.52.0
+
+### Minor Changes
+
+- 980b151: BREAKING: a hook's `next()` argument is now checked for the events a mod dispatches with its own `$` call too (for example `session.send`), as `claude plugin test` does; the hook is skipped with `next() passed an argument with <reason>` where it was passed on unchecked before.
+
 ## 0.51.0
 
 ### Minor Changes
