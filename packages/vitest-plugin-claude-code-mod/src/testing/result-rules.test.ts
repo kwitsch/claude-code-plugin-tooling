@@ -795,18 +795,9 @@ for (const row of caughtRows) {
     });
 
     await expect(body()).rejects.toThrow(failedClosed("test", row.event, row.reason));
+    await expect(body()).rejects.not.toThrow(/was skipped/);
 
     expect(got).toEqual(row.catches);
-  });
-
-  vitest(`the ${row.event} failed-closed report does not use the no-catch wording`, async () => {
-    const body = capture({}, async ($, on) => {
-      on(row.event, () => row.malformed).catch(() => row.catches);
-
-      await row.call($);
-    });
-
-    await expect(body()).rejects.not.toThrow(/was skipped/);
   });
 }
 
