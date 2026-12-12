@@ -1,14 +1,14 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
-import { runAct } from "./acts.js";
-import type { Caller, Mounted, Site, TestApi } from "./api-types.js";
-import { argError } from "./arg-rules.js";
-import { EngineCore } from "./engine-core.js";
-import type { Hook, RuntimeHookApi, UiElement } from "./hooks.js";
-import type { Meter } from "./meter.js";
-import type { Data } from "./payload.js";
-import { answers, isData, message } from "./payload.js";
-import { ENGINE, NOT_CALLABLE, OPS, OWN_SHAPE, STORE_LIMIT, STREAMING, SURFACES } from "./tables.js";
-import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "./ui-tree.js";
+import { runAct } from "../acts.js";
+import type { Caller, Mounted, Site, TestApi } from "../api-types.js";
+import { argError } from "../arg-rules.js";
+import type { Hook, RuntimeHookApi, UiElement } from "../hooks.js";
+import type { Meter } from "../meter.js";
+import type { Data } from "../payload.js";
+import { answers, isData, message } from "../payload.js";
+import { ENGINE, NOT_CALLABLE, OPS, OWN_SHAPE, STORE_LIMIT, STREAMING, SURFACES } from "../tables.js";
+import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "../ui-tree.js";
+import { EngineCore } from "./core.js";
 
 export class Engine extends EngineCore {
   engine(): TestApi {

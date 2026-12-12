@@ -1,11 +1,11 @@
 import { vi } from "vitest";
-import type { EngineConfig, Plugin } from "./api-types.js";
-import type { Hook, HookFn } from "./hooks.js";
-import { parseOn } from "./match.js";
-import type { Tier } from "./next.js";
-import type { Data } from "./payload.js";
-import { isCallable, isData } from "./payload.js";
-import { TIERS } from "./tables.js";
+import type { EngineConfig, Plugin } from "../api-types.js";
+import type { Hook, HookFn } from "../hooks.js";
+import { parseOn } from "../match.js";
+import type { Tier } from "../next.js";
+import type { Data } from "../payload.js";
+import { isCallable, isData } from "../payload.js";
+import { TIERS } from "../tables.js";
 
 let loads = 0;
 
