@@ -442,7 +442,7 @@ describe("rules against the pinned declaration", () => {
 
 describe("the pinned declaration", () => {
   it("names the Claude Code version that wrote it on its first line", () => {
-    expect(DTS.split("\n")[0]).toMatch(/^\/\/ Written by Claude Code \d+\.\d+\.\d+\.$/);
+    expect(DTS.split(/\r?\n/)[0]).toMatch(/^\/\/ Written by Claude Code \d+\.\d+\.\d+\.$/);
   });
 
   it("is the Claude Code version the README Compatibility table names", () => {
