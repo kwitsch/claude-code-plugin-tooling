@@ -149,6 +149,8 @@ export interface Caller {
   idx: number;
   hook: Hook;
   path: ReadonlyArray<Hook>;
+  /** The event each `path` entry was dispatched for. */
+  events: ReadonlyArray<string>;
   active: () => boolean;
   site?: Site | undefined;
 }

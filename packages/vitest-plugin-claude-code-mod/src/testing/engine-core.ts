@@ -31,6 +31,7 @@ export abstract class EngineCore extends EngineBottom {
   abstract api(
     hook: Hook,
     path: ReadonlyArray<Hook>,
+    events: ReadonlyArray<string>,
     meter: () => Meter,
     site?: Site,
   ): { $: RuntimeHookApi; end: () => boolean };
@@ -176,7 +177,7 @@ export abstract class EngineCore extends EngineBottom {
 
     const reentered = caller?.active()
       && (event === "command.run"
-        ? caller.path.some((h) => selects(h.event, "command.run"))
+        ? caller.events.includes("command.run")
         : hooks.some((h) => caller.path.includes(h)));
 
     if (reentered) {
@@ -192,6 +193,7 @@ export abstract class EngineCore extends EngineBottom {
     const signal = ctx.signal ?? new AbortController().signal;
     const bottom = ctx.bottom ?? ((e: Data) => this.bottom(event, e, ctx.caller?.site));
     const path = caller?.path ?? [];
+    const events = caller?.events ?? [];
     const failed = new Set<string>();
     let by: string | undefined;
 
@@ -242,7 +244,7 @@ export abstract class EngineCore extends EngineBottom {
           meter,
         ) as RuntimeNext;
 
-      const { $, end } = this.api(h, [...path, h], () => shown, ctx.site ?? ctx.caller?.site);
+      const { $, end } = this.api(h, [...path, h], [...events, event], () => shown, ctx.site ?? ctx.caller?.site);
 
       try {
         return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
@@ -404,7 +406,13 @@ export abstract class EngineCore extends EngineBottom {
             return r;
           };
 
-          const { $, end } = this.api(h, [...path, h], () => meter.now, ctx.site ?? ctx.caller?.site);
+          const { $, end } = this.api(
+            h,
+            [...path, h],
+            [...events, event],
+            () => meter.now,
+            ctx.site ?? ctx.caller?.site,
+          );
 
           try {
             const ph = phase(meter.now);
