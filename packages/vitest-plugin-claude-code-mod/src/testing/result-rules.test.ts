@@ -24,6 +24,8 @@ const SPAWN = "neither { model } nor { deny }";
 const REPORT = "neither { text } nor { consumed }";
 const NOT_OBJECT = "something that is not a result object";
 const SHOWN = "no { isShown } (a boolean)";
+const TIP =
+  "a tip that is not { text, id, label? } (a text that is not blank, of at most 500 characters, an id of 1 to 64 letters, digits, \".\", \"_\" or \"-\")";
 const RENDER = "something that is not a tree element";
 const FILL = "no { isFilled } (true or false)";
 const SUGGEST = "no { isShown } (true or false)";
@@ -166,7 +168,17 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "ui.tip",
     call: ($) => $.ui.tip({ candidates: [] }),
-    valid: [{ id: null }, { id: "t", text: "x" }],
+    valid: [
+      { id: null },
+      { id: "t", text: "x" },
+      { id: "x" },
+      { id: "x", label: 3 },
+      { id: "x", text: undefined },
+      { id: "x", text: "t", label: "l" },
+      { id: "x", text: "t", label: 3 },
+      { id: "a.b_c-1", text: "t" },
+      { id: "a".repeat(64), text: "a".repeat(500) },
+    ],
     violating: [
       [{}, UNREADABLE],
       [{ value: "x" }, UNREADABLE],
@@ -174,6 +186,15 @@ const rows: ReadonlyArray<Row> = [
       [{ deny: "no" }, UNREADABLE],
       [null, NOT_OBJECT],
       ["x", NOT_OBJECT],
+      [{ id: "x", text: 5 }, TIP],
+      [{ id: null, text: "x" }, TIP],
+      [{ text: "x" }, TIP],
+      [{ id: "x", text: "   " }, TIP],
+      [{ id: "x", text: "" }, TIP],
+      [{ id: "x", text: "a".repeat(501) }, TIP],
+      [{ id: "", text: "t" }, TIP],
+      [{ id: "a".repeat(65), text: "t" }, TIP],
+      [{ id: "bad id", text: "t" }, TIP],
     ],
   },
   {
