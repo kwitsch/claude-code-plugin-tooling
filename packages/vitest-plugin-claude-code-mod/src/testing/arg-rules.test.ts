@@ -659,3 +659,17 @@ for (const event of ["fs.rename", "fs.copy"]) {
     expect(seen).toEqual([{ from: "a", to: "b" }]);
   });
 }
+
+for (const [args, input] of [[["p"], { path: "p" }], [["p", { ifVersion: 3 }], { path: "p", ifVersion: 3 }]] as const) {
+  test(`fs.remove(${JSON.stringify(args)}) reaches a stub as ${JSON.stringify(input)}`, {
+    plugins: [caller("fs.remove", [...args], { error: undefined, value: undefined })],
+  }, async ($, on) => {
+    const seen: Array<unknown> = [];
+
+    on("fs.remove", (_$, e) => (seen.push({ ...e }), { value: { isDeleted: true, version: 4 } }));
+
+    await $.command.run({ command: "go" });
+
+    expect(seen).toEqual([input]);
+  });
+}
