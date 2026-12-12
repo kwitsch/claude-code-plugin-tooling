@@ -71,6 +71,9 @@ const NO_RELEASE = "neither { isReleased: true } nor { kept }";
 const NO_NEXT = "an answer without next (the row is kept; next(e) keeps it)";
 const DENIED_ROW = "a deny of a row the engine appends (only a plugin's own append is refused)";
 const DENY_AFTER_NEXT = "a deny after next stored the row (refuse in place of next)";
+const NO_STEP_RESULT = "no result (and read no next() stream to its end)";
+const OTHER_STEP = "a { turnId, index } other than the step it answers for";
+const NO_ANSWER = "no { answer, toolUses }";
 const NO_LOAD = "neither { skip } nor the { id } next() answered";
 
 const isChange = (x: unknown): boolean => isData(x) && typeof x.path === "string" && CHANGE_STATES.has(x.state);
@@ -91,6 +94,7 @@ const field = (name: string, ok: (v: unknown) => boolean): (r: unknown) => strin
 export interface Relay {
   called: boolean;
   own: boolean;
+  input?: Data;
 }
 
 type Rule = (r: unknown, relay: Relay) => string | undefined;
@@ -188,6 +192,16 @@ export const RESULT_RULES: Record<string, Rule | undefined> = {
   "session.state": field("status", isString),
   "session.end": field("sessionId", isString),
   "turn.start": field("turnId", isString),
+  "turn.step": (r, relay) =>
+    r === undefined
+      ? (relay.called ? undefined : NO_STEP_RESULT)
+      : !isData(r)
+      ? NOT_OBJECT
+      : relay.input !== undefined && (r.turnId !== relay.input.turnId || r.index !== relay.input.index)
+      ? OTHER_STEP
+      : isString(r.answer) && Array.isArray(r.toolUses)
+      ? undefined
+      : NO_ANSWER,
   "turn.complete": field("text", isString),
 };
 
@@ -203,6 +217,9 @@ const stringKey = (key: string): InputRule => inputShape(`no { ${key} } (a strin
 
 const namedKey = (key: string): InputRule =>
   inputShape(`no { ${key} } (a non-empty string)`, (i) => isString(i[key]) && i[key] !== "");
+
+const namedKeyReason = (key: string, reason: string): InputRule =>
+  inputShape(reason, (i) => isString(i[key]) && i[key] !== "");
 
 const boolKey = (key: string): InputRule => inputShape(`no { ${key} } (a boolean)`, (i) => typeof i[key] === "boolean");
 
@@ -241,6 +258,8 @@ const outputStyle = inputShape(
     || (isData(i.outputStyle) && isString(i.outputStyle.name)
       && typeof i.outputStyle.isKeepingCodingInstructions === "boolean"),
 );
+
+const STEP_ENVELOPE = "the envelope is the engine's; a rewrite keeps turnId, index, messageCount, agentId";
 
 const OFFSETS = "a { cursor, start, end } outside the text (whole offsets, ordered)";
 
@@ -299,6 +318,12 @@ export const INPUT_RULES: Record<string, InputRule | undefined> = {
   "session.send": chain(namedKey("to"), namedKey("text")),
   "session.compact": inputShape("messages that are not a list", (i) => Array.isArray(i.messages)),
   "turn.start": given("turnId"),
+  "turn.step": chain(
+    pinned("turnId", STEP_ENVELOPE),
+    pinned("index", STEP_ENVELOPE),
+    namedKeyReason("model", "no { model } (a non-empty model name)"),
+    pinned("messageCount", STEP_ENVELOPE),
+  ),
   "turn.complete": given("answer"),
 };
 
