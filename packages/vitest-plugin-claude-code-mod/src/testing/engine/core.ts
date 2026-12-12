@@ -1,16 +1,16 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening, typescript/no-unsafe-type-assertion -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests, and builds its `$` and `next` objects from Proxies and Object.assign */
-import type { Caller, Ctx, EngineConfig, Site } from "./api-types.js";
-import { EngineBottom } from "./engine-bottom.js";
-import { loadModules } from "./engine-load.js";
-import type { Hook, HookFn, RuntimeHookApi } from "./hooks.js";
-import { fits, frozen, parseOn, selects } from "./match.js";
-import { hookError, Meter, Timeout, withBudget, within } from "./meter.js";
-import type { RuntimeNext, TargetTier } from "./next.js";
-import type { Data } from "./payload.js";
-import { isAssertion, isData, message } from "./payload.js";
-import type { Relay } from "./rules.js";
-import { inputInvalid, invalid } from "./rules.js";
-import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, ENGINE, RANKS, SKIPS, STREAMING } from "./tables.js";
+import type { Caller, Ctx, EngineConfig, Site } from "../api-types.js";
+import type { Hook, HookFn, RuntimeHookApi } from "../hooks.js";
+import { fits, frozen, parseOn, selects } from "../match.js";
+import { hookError, Meter, Timeout, withBudget, within } from "../meter.js";
+import type { RuntimeNext, TargetTier } from "../next.js";
+import type { Data } from "../payload.js";
+import { isAssertion, isData, message } from "../payload.js";
+import type { Relay } from "../rules.js";
+import { inputInvalid, invalid } from "../rules.js";
+import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, ENGINE, RANKS, SKIPS, STREAMING } from "../tables.js";
+import { EngineBottom } from "./bottom.js";
+import { loadModules } from "./load.js";
 
 class Skipped extends Error {}
 

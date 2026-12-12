@@ -1,6 +1,6 @@
 /* oxlint-disable quality/no-unknown-returns, quality/no-known-value-widening -- the kit routes arbitrary, untyped hook payloads (`Data`, `unknown`) between mods and tests */
-import type { Site } from "./api-types.js";
-import type { Data } from "./payload.js";
+import type { Site } from "../api-types.js";
+import type { Data } from "../payload.js";
 
 /** The state the engine itself answers the bottom of every chain from: mounted sites, which sites read which state key, the engine node refs, and the state store. */
 export abstract class EngineBottom {
