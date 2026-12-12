@@ -1,7 +1,9 @@
 /* oxlint-disable vitest/no-standalone-expect -- tests are declared through the kit's own test, which the rule does not recognise as a test block */
 import { expect } from "vitest";
-import type { Plugin } from "./api-types.js";
+import type { Plugin, TestApi } from "./api-types.js";
+import type { RuntimeHookApi } from "./hooks.js";
 import { createKit } from "./kit.js";
+import { OWN_SHAPE } from "./tables.js";
 
 interface Rejected {
   args: ReadonlyArray<unknown>;
@@ -17,6 +19,7 @@ interface Row {
   event: string;
   rejected: ReadonlyArray<Rejected>;
   valid: ReadonlyArray<Valid>;
+  from?: "turn.complete";
 }
 
 interface Outcome {
@@ -119,6 +122,48 @@ const registerRow = (
   rejected: reject(`${CALLER}: ${text}`, ...FIVE, ...extra),
   valid,
 });
+
+const CONFIG_SET =
+  "$.config.set takes { key, value } (the key as $.config.list names it; the value a boolean, a string, a number or a list of strings)";
+
+const SUGGEST = "$.prompt.suggest takes { text } (a string)";
+
+const SEND =
+  "$.session.send takes { to, text }: to a name, an agent id or an address (a non-empty string), { sessionId } or { agentId }; text a non-empty string";
+
+const TOOL_CHECK = "$.tool.check takes { tool, input }: the tool's name and its arguments, an object";
+
+const VCS_PATH = "takes a path";
+
+const VCS_DIFF = "takes { path, vcs, base: \"head\" or \"default\", paths?, isStatOnly? }";
+
+const VCS_ISOLATE =
+  "takes { name, from, for, base } (from absolute, for \"agent\" or \"session\", base \"fresh\" or \"head\")";
+
+const VCS_RELEASE =
+  "takes { path, name, vcs, isDiscard, reason } (path absolute, isDiscard a boolean, the rest strings)";
+
+const VCS_STATUS = "takes { path, name?, vcs?, since? } (strings, path absolute)";
+
+const LOAD_TAKES = "takes { id }, { messages } or both (a session id, a list of rows)";
+
+const LOAD_HELD =
+  "called from a command.run hook, it would swap the conversation that hook is holding; call it from a later event (turn.complete)";
+
+const COMPACT_TAKES = "$.session.compact takes { instructions } (a string) or nothing";
+
+const COMPACT_HELD =
+  "called from a command.run hook, it would compact under the turn this hook is holding; call it from a later event (turn.complete)";
+
+const DETECTED = {
+  vcs: "git",
+  root: "/repo",
+  mainRoot: null,
+  revision: "a1",
+  branch: "main",
+  defaultBranch: "main",
+  remote: null,
+};
 
 const rows: ReadonlyArray<Row> = [
   pathRow("read", "text", [["p"]]),
@@ -328,6 +373,129 @@ const rows: ReadonlyArray<Row> = [
     rejected: reject(host("session.redact", "takes { text } (a string)"), undefined, {}, 5, null, { text: 5 }),
     valid: ok("redacted", ["secret"], [{ text: "secret" }]),
   },
+  registerRow(
+    "config.set",
+    CONFIG_SET,
+    [
+      { key: 5, value: "x" },
+      { key: "", value: "x" },
+      { key: "k", value: null },
+      { key: "k", value: [1] },
+    ],
+    [
+      ...ok({ value: true }, [{ key: "k", value: true }]),
+      ...ok({ value: "x" }, [{ key: "k", value: "x" }]),
+      ...ok({ value: 3 }, [{ key: "k", value: 3 }]),
+      ...ok({ value: ["a"] }, [{ key: "k", value: ["a"] }]),
+    ],
+  ),
+  {
+    event: "prompt.suggest",
+    rejected: [
+      ...reject(`${CALLER}: ${SUGGEST}`, ...FIVE, { text: 5 }),
+      ...reject(host("prompt.suggest", "takes a non-empty suggestion"), { text: "" }),
+    ],
+    valid: ok({ isShown: true }, [{ text: "t" }]),
+  },
+  registerRow(
+    "session.send",
+    SEND,
+    [{ to: 5, text: "t" }, { to: "s" }, { to: "s", text: "" }],
+    [
+      ...ok({ isDelivered: true }, [{ to: "s", text: "t" }]),
+      ...ok({ isDelivered: true }, [{ to: { agentId: "a" }, text: "t" }]),
+      ...ok({ isDelivered: true }, [{ to: { sessionId: "s" }, text: "t" }]),
+    ],
+  ),
+  registerRow(
+    "tool.check",
+    TOOL_CHECK,
+    [{ tool: "Bash" }, { tool: "", input: {} }, { tool: "Bash", input: [] }],
+    ok({ decision: "allow" }, [{ tool: "Bash", input: {} }]),
+  ),
+  hostRow(
+    "vcs.detect",
+    VCS_PATH,
+    [{ path: 5 }],
+    ok(DETECTED, [{ path: "/repo" }], [{ path: "." }]),
+  ),
+  {
+    event: "vcs.diff",
+    rejected: [
+      ...reject(host("vcs.diff", VCS_PATH), ...FIVE),
+      ...reject(host("vcs.diff", VCS_DIFF), { path: "/repo", vcs: "git", base: "x" }, { path: "/repo" }),
+    ],
+    valid: [
+      ...ok({ base: "head", files: [] }, [{ path: "/repo", vcs: "git", base: "head" }]),
+      ...ok({ base: "head", files: [] }, [
+        { path: ".", vcs: "git", base: "default", paths: ["a"], isStatOnly: true },
+      ]),
+    ],
+  },
+  hostRow(
+    "vcs.isolate",
+    VCS_ISOLATE,
+    [
+      { name: "w", from: "repo", for: "session", base: "head" },
+      { name: "w", from: "/repo", for: "x", base: "head" },
+      { name: "w", from: "/repo", for: "session", base: "y" },
+    ],
+    ok(
+      { path: "/w", vcs: "git" },
+      [{ name: "w", from: "/repo", for: "session", base: "head" }],
+      [{ name: "w", from: "/repo", for: "agent", base: "fresh" }],
+    ),
+  ),
+  hostRow("vcs.list", VCS_PATH, [{ path: 5 }], ok([], [{ path: "/repo" }])),
+  hostRow(
+    "vcs.release",
+    VCS_RELEASE,
+    [
+      { path: "/w", name: "w", vcs: "git", isDiscard: "no", reason: "r" },
+      { path: "w", name: "w", vcs: "git", isDiscard: false, reason: "r" },
+    ],
+    ok({ isReleased: true }, [{ path: "/w", name: "w", vcs: "git", isDiscard: false, reason: "done" }]),
+  ),
+  hostRow(
+    "vcs.status",
+    VCS_STATUS,
+    [{ path: "repo" }, { path: "/repo", name: 5 }],
+    ok(
+      { changes: [], unpublished: 0 },
+      [{ path: "/repo" }],
+      [{ path: "/repo", name: "w", vcs: "git", since: "x" }],
+    ),
+  ),
+  {
+    event: "session.load",
+    from: "turn.complete",
+    rejected: reject(host("session.load", LOAD_TAKES), ...FIVE, { id: "" }, { messages: "x" }),
+    valid: [
+      ...ok({ skip: "on hold" }, [{ id: "s" }]),
+      ...ok({ skip: "on hold" }, [{ messages: [] }]),
+      ...ok({ skip: "on hold" }, [{ id: "s", messages: [] }]),
+    ],
+  },
+  {
+    event: "session.load",
+    rejected: reject(host("session.load", LOAD_HELD), { id: "s" }, {}, 5),
+    valid: [],
+  },
+  {
+    event: "session.compact",
+    from: "turn.complete",
+    rejected: reject(`${CALLER}: ${COMPACT_TAKES}`, 5, "s", null, { instructions: 5 }),
+    valid: ok({ skip: "off" }, [], [undefined], [{}], [{ instructions: "x" }]),
+  },
+  {
+    event: "session.compact",
+    rejected: [
+      ...reject(host("session.compact", COMPACT_HELD), undefined, {}, { instructions: "x" }),
+      { args: [], message: host("session.compact", COMPACT_HELD) },
+      ...reject(`${CALLER}: ${COMPACT_TAKES}`, 5, "s"),
+    ],
+    valid: [],
+  },
 ];
 
 const idle = (): void => undefined;
@@ -337,22 +505,41 @@ const TIMERS: ReadonlySet<string> = new Set(["clock.after", "clock.every"]);
 const show = (args: ReadonlyArray<unknown>): string =>
   args.map((a) => (a === undefined ? "undefined" : JSON.stringify(a))).join(", ");
 
-const caller = (event: string, args: ReadonlyArray<unknown>, out: Outcome): Plugin => ({
-  name: CALLER,
-  register(on) {
-    on("command.run", { command: "go" }, async ($) => {
-      const [ns = "", name = ""] = event.split(".");
+const caller = (
+  event: string,
+  args: ReadonlyArray<unknown>,
+  out: Outcome,
+  from?: "turn.complete",
+): Plugin => {
+  const run = async ($: RuntimeHookApi): Promise<{ text: string }> => {
+    const [ns = "", name = ""] = event.split(".");
 
-      try {
-        out.value = await $[ns][name](...args);
-      } catch (error) {
-        out.error = error instanceof Error ? error.message : String(error);
+    try {
+      out.value = await $[ns][name](...args);
+    } catch (error) {
+      out.error = error instanceof Error ? error.message : String(error);
+    }
+
+    return { text: "done" };
+  };
+
+  return {
+    name: CALLER,
+    register(on) {
+      if (from === "turn.complete") {
+        on("turn.complete", run);
+
+        return;
       }
 
-      return { text: "done" };
-    });
-  },
-});
+      on("command.run", { command: "go" }, run);
+    },
+  };
+};
+
+const trigger = async ($: TestApi, from?: "turn.complete"): Promise<void> => {
+  await (from === "turn.complete" ? $.turn.complete({ answer: "a" }) : $.command.run({ command: "go" }));
+};
 
 const timed = (kind: "after" | "every", out: Timed): Plugin => ({
   name: CALLER,
@@ -379,11 +566,13 @@ const timed = (kind: "after" | "every", out: Timed): Plugin => ({
 });
 
 for (const row of rows) {
+  const where = row.from ? ` from ${row.from}` : "";
+
   for (const bad of row.rejected) {
     const out: Outcome = { error: undefined, value: undefined };
 
-    test(`${row.event}(${show(bad.args)}) throws "${bad.message}" before any stub runs`, {
-      plugins: [caller(row.event, bad.args, out)],
+    test(`${row.event}(${show(bad.args)}) throws "${bad.message}" before any stub runs${where}`, {
+      plugins: [caller(row.event, bad.args, out, row.from)],
     }, async ($, on) => {
       const seen: Array<number> = [];
 
@@ -392,7 +581,7 @@ for (const row of rows) {
         () => (seen.push(1), TIMERS.has(row.event) ? new Promise<never>(idle) : { value: undefined }),
       );
 
-      await $.command.run({ command: "go" });
+      await trigger($, row.from);
 
       expect(out.error).toBe(bad.message);
 
@@ -403,12 +592,12 @@ for (const row of rows) {
   for (const good of row.valid) {
     const out: Outcome = { error: undefined, value: undefined };
 
-    test(`${row.event}(${show(good.args)}) still resolves with the stub's answer`, {
-      plugins: [caller(row.event, good.args, out)],
+    test(`${row.event}(${show(good.args)}) still resolves with the stub's answer${where}`, {
+      plugins: [caller(row.event, good.args, out, row.from)],
     }, async ($, on) => {
-      on(row.event, () => ({ value: good.answer }));
+      on(row.event, () => (OWN_SHAPE.has(row.event) ? good.answer : { value: good.answer }));
 
-      await $.command.run({ command: "go" });
+      await trigger($, row.from);
 
       expect(out.error).toBeUndefined();
 

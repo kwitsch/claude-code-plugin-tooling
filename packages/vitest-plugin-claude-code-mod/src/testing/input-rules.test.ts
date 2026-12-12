@@ -226,7 +226,7 @@ test("an event outside the table is not checked", async ($, on) => {
   expect(await $.tool.run({})).toEqual({ result: "x" });
 });
 
-test("a mod's own call with a missing key is not checked on the mod side", async ($, on) => {
+test("a mod's own call with a missing key is refused by the mod side with the engine's message", async ($, on) => {
   on("session.send", () => ({ isDelivered: true }));
 
   const answer = await $.command.run({
@@ -234,7 +234,12 @@ test("a mod's own call with a missing key is not checked on the mod side", async
     args: JSON.stringify({ event: "session.send", input: {} }),
   });
 
-  expect(answer).toEqual({ text: JSON.stringify({ ok: { isDelivered: true } }) });
+  expect(answer).toEqual({
+    text: JSON.stringify({
+      rejected:
+        "probe: $.session.send takes { to, text }: to a name, an agent id or an address (a non-empty string), { sessionId } or { agentId }; text a non-empty string",
+    }),
+  });
 });
 
 test("a ui.mount without props draws with props {}", async ($, on) => {

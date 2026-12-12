@@ -1,8 +1,9 @@
 /* oxlint-disable quality/no-known-value-widening -- the table is indexed by event name */
+import { isAbsolute } from "node:path";
 import type { Data } from "./payload.js";
 import { isData } from "./payload.js";
 
-type ArgRule = (args: ReadonlyArray<unknown>, plugin: string) => string | undefined;
+type ArgRule = (args: ReadonlyArray<unknown>, plugin: string, held: boolean) => string | undefined;
 
 const isString = (v: unknown): v is string => typeof v === "string";
 
@@ -136,6 +137,112 @@ const theme: ArgRule = (args, plugin) => {
     : undefined;
 };
 
+type Accepts = (args: ReadonlyArray<unknown>) => boolean;
+
+const isName = (v: unknown): v is string => isString(v) && v !== "";
+
+const isAbs = (v: unknown): v is string => isString(v) && isAbsolute(v);
+
+const isOptionalString = (v: unknown): boolean => v === undefined || isString(v);
+
+const isConfigValue = (v: unknown): boolean =>
+  typeof v === "boolean" || typeof v === "number" || isString(v) || isArgv(v);
+
+const isAddress = (v: unknown): boolean => isName(v) || (isObject(v) && (isString(v.sessionId) || isString(v.agentId)));
+
+const CONFIG_SET =
+  "$.config.set takes { key, value } (the key as $.config.list names it; the value a boolean, a string, a number or a list of strings)";
+
+const SEND =
+  "$.session.send takes { to, text }: to a name, an agent id or an address (a non-empty string), { sessionId } or { agentId }; text a non-empty string";
+
+const TOOL_CHECK = "$.tool.check takes { tool, input }: the tool's name and its arguments, an object";
+
+const VCS_DIFF = "takes { path, vcs, base: \"head\" or \"default\", paths?, isStatOnly? }";
+
+const VCS_ISOLATE =
+  "takes { name, from, for, base } (from absolute, for \"agent\" or \"session\", base \"fresh\" or \"head\")";
+
+const VCS_RELEASE =
+  "takes { path, name, vcs, isDiscard, reason } (path absolute, isDiscard a boolean, the rest strings)";
+
+const VCS_STATUS = "takes { path, name?, vcs?, since? } (strings, path absolute)";
+
+const suggest: ArgRule = (args, plugin) => {
+  const [first] = args;
+
+  if (!isObject(first) || !isString(first.text)) {
+    return `${plugin}: $.prompt.suggest takes { text } (a string)`;
+  }
+
+  return first.text === "" ? host(plugin, "prompt.suggest", "takes a non-empty suggestion") : undefined;
+};
+
+const hasPath: Accepts = ([first]) => isObject(first) && isString(first.path);
+
+const diffs: Accepts = ([first]) =>
+  isObject(first)
+  && isString(first.path)
+  && isString(first.vcs)
+  && (first.base === "head" || first.base === "default")
+  && (first.paths === undefined || isArgv(first.paths))
+  && (first.isStatOnly === undefined || typeof first.isStatOnly === "boolean");
+
+const diffRule = hostRule("vcs.diff", VCS_DIFF, diffs);
+
+const vcsDiff: ArgRule = (args, plugin, held) =>
+  hasPath(args) ? diffRule(args, plugin, held) : host(plugin, "vcs.diff", "takes a path");
+
+const isolates: Accepts = ([first]) =>
+  isObject(first)
+  && isString(first.name)
+  && isAbs(first.from)
+  && (first.for === "agent" || first.for === "session")
+  && (first.base === "fresh" || first.base === "head");
+
+const releases: Accepts = ([first]) =>
+  isObject(first)
+  && isAbs(first.path)
+  && isString(first.name)
+  && isString(first.vcs)
+  && isString(first.reason)
+  && typeof first.isDiscard === "boolean";
+
+const statuses: Accepts = ([first]) =>
+  isObject(first)
+  && isAbs(first.path)
+  && isOptionalString(first.name)
+  && isOptionalString(first.vcs)
+  && isOptionalString(first.since);
+
+const LOAD_TAKES = "takes { id }, { messages } or both (a session id, a list of rows)";
+
+const LOAD_HELD =
+  "called from a command.run hook, it would swap the conversation that hook is holding; call it from a later event (turn.complete)";
+
+const COMPACT_TAKES = "$.session.compact takes { instructions } (a string) or nothing";
+
+const COMPACT_HELD =
+  "called from a command.run hook, it would compact under the turn this hook is holding; call it from a later event (turn.complete)";
+
+const loadTakes: ArgRule = hostRule(
+  "session.load",
+  LOAD_TAKES,
+  ([first]) => isObject(first) && (isName(first.id) || Array.isArray(first.messages)),
+);
+
+const compactTakes: ArgRule = plainRule(
+  COMPACT_TAKES,
+  ([first]) =>
+    first === undefined || (isObject(first) && (first.instructions === undefined || isString(first.instructions))),
+);
+
+const load: ArgRule = (args, plugin, held) =>
+  held ? host(plugin, "session.load", LOAD_HELD) : loadTakes(args, plugin, held);
+
+const compact: ArgRule = (args, plugin, held) =>
+  compactTakes(args, plugin, held) ?? (held ? host(plugin, "session.compact", COMPACT_HELD) : undefined);
+
 const ARG_RULES: Record<string, ArgRule | undefined> = {
   "fs.read": pathRule("fs.read"),
   "fs.remove": pathRule("fs.remove"),
@@ -250,7 +357,32 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
     "takes { text } (a string)",
     (args) => isString(args[0]) || (isObject(args[0]) && isString(args[0].text)),
   ),
+  "config.set": plainRule(
+    CONFIG_SET,
+    ([first]) => isObject(first) && isName(first.key) && isConfigValue(first.value),
+  ),
+  "prompt.suggest": suggest,
+  "session.send": plainRule(
+    SEND,
+    ([first]) => isObject(first) && isName(first.text) && isAddress(first.to),
+  ),
+  "session.load": load,
+  "session.compact": compact,
+  "tool.check": plainRule(
+    TOOL_CHECK,
+    ([first]) => isObject(first) && isName(first.tool) && isObject(first.input),
+  ),
+  "vcs.detect": hostRule("vcs.detect", "takes a path", hasPath),
+  "vcs.diff": vcsDiff,
+  "vcs.isolate": hostRule("vcs.isolate", VCS_ISOLATE, isolates),
+  "vcs.list": hostRule("vcs.list", "takes a path", hasPath),
+  "vcs.release": hostRule("vcs.release", VCS_RELEASE, releases),
+  "vcs.status": hostRule("vcs.status", VCS_STATUS, statuses),
 };
 
-export const argError = (event: string, args: ReadonlyArray<unknown>, plugin: string): string | undefined =>
-  ARG_RULES[event]?.(args, plugin);
+export const argError = (
+  event: string,
+  args: ReadonlyArray<unknown>,
+  plugin: string,
+  held: boolean,
+): string | undefined => ARG_RULES[event]?.(args, plugin, held);

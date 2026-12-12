@@ -363,7 +363,7 @@ describe("README checked inputs", () => {
 });
 
 describe("README checked mod-side arguments", () => {
-  it("lists the 46 checked events with their messages under a Checked mod-side arguments heading", async () => {
+  it("lists the 58 checked events with their messages under a Checked mod-side arguments heading", async () => {
     const text = await readme();
 
     expect(text).toContain("### Checked mod-side arguments");
@@ -421,6 +421,18 @@ describe("README checked mod-side arguments", () => {
         "`session.messages`",
         "`session.usage`",
         "`session.redact`",
+        "`config.set`",
+        "`prompt.suggest`",
+        "`session.send`",
+        "`session.load`",
+        "`session.compact`",
+        "`tool.check`",
+        "`vcs.detect`",
+        "`vcs.diff`",
+        "`vcs.isolate`",
+        "`vcs.list`",
+        "`vcs.release`",
+        "`vcs.status`",
       ]
     ) {
       expect(section).toContain(event);
@@ -462,6 +474,22 @@ describe("README checked mod-side arguments", () => {
         "`<plugin>: $.session.messages takes { id }, { agentId, as, last, after, name } or nothing`",
         "`<plugin>: $.session.usage takes { breakdown, columns } or nothing`",
         "`<plugin>: session.redact: takes { text } (a string) (host check)`",
+        "`<plugin>: $.config.set takes { key, value } (the key as $.config.list names it; the value a boolean, a string, a number or a list of strings)`",
+        "`<plugin>: $.prompt.suggest takes { text } (a string)`",
+        "`<plugin>: prompt.suggest: takes a non-empty suggestion (host check)`",
+        "`<plugin>: $.session.send takes { to, text }: to a name, an agent id or an address (a non-empty string), { sessionId } or { agentId }; text a non-empty string`",
+        "`<plugin>: session.load: called from a command.run hook, it would swap the conversation that hook is holding; call it from a later event (turn.complete) (host check)`",
+        "`<plugin>: session.load: takes { id }, { messages } or both (a session id, a list of rows) (host check)`",
+        "`<plugin>: $.session.compact takes { instructions } (a string) or nothing`",
+        "`<plugin>: session.compact: called from a command.run hook, it would compact under the turn this hook is holding; call it from a later event (turn.complete) (host check)`",
+        "`<plugin>: $.tool.check takes { tool, input }: the tool's name and its arguments, an object`",
+        "`<plugin>: vcs.detect: takes a path (host check)`",
+        "`<plugin>: vcs.diff: takes a path (host check)`",
+        "`<plugin>: vcs.diff: takes { path, vcs, base: \"head\" or \"default\", paths?, isStatOnly? } (host check)`",
+        "`<plugin>: vcs.isolate: takes { name, from, for, base } (from absolute, for \"agent\" or \"session\", base \"fresh\" or \"head\") (host check)`",
+        "`<plugin>: vcs.list: takes a path (host check)`",
+        "`<plugin>: vcs.release: takes { path, name, vcs, isDiscard, reason } (path absolute, isDiscard a boolean, the rest strings) (host check)`",
+        "`<plugin>: vcs.status: takes { path, name?, vcs?, since? } (strings, path absolute) (host check)`",
       ]
     ) {
       expect(section).toContain(message);
@@ -470,13 +498,19 @@ describe("README checked mod-side arguments", () => {
     expect(section).toContain("`claude plugin test` 2.1.345");
 
     expect(section).toContain("throw synchronously");
+
+    expect(section).toContain(
+      "`$.session.load` and `$.session.compact` called from a `command.run` hook are refused (host check). `$.vcs.detect`, `$.vcs.diff` and `$.vcs.list` take an object with `path`, not a bare string.",
+    );
+
+    expect(section).toContain("whether a `$.config.set` key exists in `$.config.list`");
   });
 
   it("names the checked families in the Deviations list", async () => {
     const text = await readme();
 
     expect(text).toContain(
-      "and the arguments of a mod's own calls only for `$.fs.*`, `$.store.get`, `$.store.set`, `$.store.delete`, `$.http.fetch`, `$.clock.sleep`, `$.clock.after`, `$.clock.every`, `$.model.complete`, `$.model.classify`, `$.model.fork`, `$.mcp.call`, `$.mcp.connect`, `$.process.run`, `$.process.open`, `$.process.send`, `$.process.end`, `$.process.read`, `$.process.signal`, `$.process.close`, `$.agent.call`, `$.agent.register`, `$.tool.register`, `$.command.register`, `$.ui.open`, `$.ui.close`, `$.ui.place`, `$.ui.copy`, `$.ui.view`, `$.ui.notify`, `$.ui.cancelNotify`, `$.ui.blit`, `$.theme.set`, `$.prompt.paint`, `$.turn.abort`, `$.session.messages`, `$.session.usage` and `$.session.redact` ([Checked mod-side arguments](#checked-mod-side-arguments)); the inputs and results of other events pass through unchecked.",
+      "and the arguments of a mod's own calls only for `$.fs.*`, `$.store.get`, `$.store.set`, `$.store.delete`, `$.http.fetch`, `$.clock.sleep`, `$.clock.after`, `$.clock.every`, `$.model.complete`, `$.model.classify`, `$.model.fork`, `$.mcp.call`, `$.mcp.connect`, `$.process.run`, `$.process.open`, `$.process.send`, `$.process.end`, `$.process.read`, `$.process.signal`, `$.process.close`, `$.agent.call`, `$.agent.register`, `$.tool.register`, `$.command.register`, `$.ui.open`, `$.ui.close`, `$.ui.place`, `$.ui.copy`, `$.ui.view`, `$.ui.notify`, `$.ui.cancelNotify`, `$.ui.blit`, `$.theme.set`, `$.prompt.paint`, `$.turn.abort`, `$.session.messages`, `$.session.usage`, `$.session.redact`, `$.config.set`, `$.prompt.suggest`, `$.session.send`, `$.session.load`, `$.session.compact`, `$.tool.check`, `$.vcs.detect`, `$.vcs.diff`, `$.vcs.isolate`, `$.vcs.list`, `$.vcs.release` and `$.vcs.status` ([Checked mod-side arguments](#checked-mod-side-arguments)); the inputs and results of other events pass through unchecked.",
     );
   });
 });
