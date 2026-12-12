@@ -281,6 +281,16 @@ describe("README checked results", () => {
 
     expect(text).not.toContain("No shape checks on event inputs and results, except that a `tool.call` hook's answer");
   });
+
+  it("pins the ui.tip rule text and its unchecked label", async () => {
+    const TIP =
+      "a tip that is not { text, id, label? } (a text that is not blank, of at most 500 characters, an id of 1 to 64 letters, digits, \".\", \"_\" or \"-\")";
+    const text = await readme();
+
+    expect(text).toContain(TIP);
+
+    expect(text).toContain("the `label` is not checked");
+  });
 });
 
 describe("README checked inputs", () => {

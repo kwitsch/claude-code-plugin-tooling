@@ -18,6 +18,8 @@ const answered = (r: unknown): boolean => isData(r) && ("result" in r || r.deny 
 const NEITHER = "neither { result } nor { deny }";
 const UNREADABLE = "a result the site cannot read";
 const NOT_OBJECT = "something that is not a result object";
+const TIP =
+  "a tip that is not { text, id, label? } (a text that is not blank, of at most 500 characters, an id of 1 to 64 letters, digits, \".\", \"_\" or \"-\")";
 const DECISIONS: ReadonlySet<unknown> = new Set(["allow", "ask", "deny"]);
 
 const decided = (r: unknown): string | undefined =>
@@ -67,6 +69,7 @@ const textOf = shape((r) => typeof r.text === "string", "no { text } (a string)"
 const reported = shape((r) => "text" in r || r.consumed !== undefined, "neither { text } nor { consumed }");
 
 const VCS_SLUG = /^[a-z][a-z0-9._-]{0,31}$/;
+const TIP_ID = /^[A-Za-z0-9._-]{1,64}$/;
 const CHANGE_STATES: ReadonlySet<unknown> = new Set(["modified", "added", "deleted", "untracked", "conflict"]);
 
 const NO_VCS = "no { vcs } (a short lowercase slug)";
@@ -86,6 +89,10 @@ const isDiffFiles = (v: unknown): boolean => listOf(v, ["path"]) && new Set(v.ma
 const detected = shape((r) => typeof r.vcs === "string" && VCS_SLUG.test(r.vcs), NO_VCS);
 
 const isString = (v: unknown): boolean => typeof v === "string";
+
+const isTip = (r: Data): boolean =>
+  typeof r.text === "string" && r.text.trim() !== "" && r.text.length <= 500 && typeof r.id === "string"
+  && TIP_ID.test(r.id);
 
 const field = (name: string, ok: (v: unknown) => boolean): (r: unknown) => string | undefined =>
   shape((r) => ok(r[name]), `no { ${name} }`);
@@ -109,7 +116,14 @@ const RESULT_RULES: Record<string, Rule | undefined> = {
     !isData(r) ? NOT_OBJECT : "model" in r || r.deny !== undefined ? undefined : "neither { model } nor { deny }",
   "agent.report": reported,
   "ui.render": (r) => isElement(r) ? undefined : "something that is not a tree element",
-  "ui.tip": (r) => !isData(r) ? NOT_OBJECT : r.id === null || typeof r.id === "string" ? undefined : UNREADABLE,
+  "ui.tip": (r) =>
+    !isData(r)
+      ? NOT_OBJECT
+      : r.text !== undefined
+      ? (isTip(r) ? undefined : TIP)
+      : r.id === null || typeof r.id === "string"
+      ? undefined
+      : UNREADABLE,
   "ui.offer": boolField("isShown"),
   "ui.scroll": objectOnly,
   "ui.focus": objectOnly,
