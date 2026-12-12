@@ -225,7 +225,7 @@ test("a hook that settles before its next abandons the rest of the chain: next.s
       release = () => r({ drop: true });
     })));
 
-  expect(await $.prompt.submit({ text: "x" })).toEqual({ drop: true });
+  expect(await $.prompt.submit({ text: "x", wait: false })).toEqual({ drop: true });
 
   expect(seen.above?.aborted).toBe(false);
   expect(seen.below?.aborted).toBe(true);
@@ -261,7 +261,7 @@ test("a hook dispatched after its chain was abandoned passes the abort on", {
     on("prompt.submit", (_$, _e, next) => (resolve(next.signal), { drop: true }));
   });
 
-  expect(await $.prompt.submit({ text: "x" })).toEqual({ drop: true });
+  expect(await $.prompt.submit({ text: "x", wait: false })).toEqual({ drop: true });
 
   open();
 
@@ -383,7 +383,7 @@ test("a prompt.edit hook past its 50 ms budget is abandoned and its .catch sees 
     },
   }],
 }, async ($) => {
-  expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({
+  expect(await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 })).toEqual({
     text: "timeout undefined 15000 15000",
     cursor: 0,
   });
@@ -403,7 +403,10 @@ vitest("a hook past its budget is skipped and listed under the engine reported",
   }, async ($, on) => {
     on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
-    expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "stub", cursor: 0 });
+    expect(await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 })).toEqual({
+      text: "stub",
+      cursor: 0,
+    });
 
     expect(1).toBe(2);
   });
@@ -427,7 +430,10 @@ vitest("a hook past its budget whose .catch answers lists both engine lines", as
       },
     }],
   }, async ($) => {
-    expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "caught", cursor: 0 });
+    expect(await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 })).toEqual({
+      text: "caught",
+      cursor: 0,
+    });
 
     expect(1).toBe(2);
   });
@@ -465,7 +471,10 @@ vitest("a hook past its budget without a .catch does not fail a test that otherw
   }, async ($, on) => {
     on("prompt.edit", () => ({ text: "stub", cursor: 0 }));
 
-    expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "stub", cursor: 0 });
+    expect(await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 })).toEqual({
+      text: "stub",
+      cursor: 0,
+    });
   });
 
   if (!body) {
@@ -483,7 +492,7 @@ test("next.budget holds the hook's whole budget and what is left of it", {
     },
   }],
 }, async ($) => {
-  const budget = JSON.parse(await text($.prompt.edit({ text: "x", inputText: "" })));
+  const budget = JSON.parse(await text($.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 })));
 
   expect(budget.ms).toBe(50);
   expect(budget.remainingMs).toBeGreaterThan(0);
@@ -497,7 +506,7 @@ vitest("a stub past its 50 ms prompt.edit budget is skipped and listed under the
   capture("x", async ($, on) => {
     on("prompt.edit", () => new Promise(() => {}));
 
-    await $.prompt.edit({ text: "x", inputText: "" }).catch(() => undefined);
+    await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 }).catch(() => undefined);
 
     expect(1).toBe(2);
   });
@@ -534,7 +543,10 @@ test("a hook's budget stands still while its next is in flight", {
     return { text: "slow", cursor: 0 };
   });
 
-  expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "slow", cursor: 0 });
+  expect(await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 })).toEqual({
+    text: "slow",
+    cursor: 0,
+  });
 });
 
 test("a streaming hook's next.budget reports the budget without counting down", async ($, on) => {
@@ -570,7 +582,7 @@ test("a .catch handler past its 15 s budget is skipped with its hook", {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
   try {
-    const answer = $.prompt.edit({ text: "x", inputText: "" });
+    const answer = $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 });
 
     for (let i = 0; !caught && i < 100; i++) {
       await new Promise<void>((resolve) => {

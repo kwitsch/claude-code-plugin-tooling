@@ -252,7 +252,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "prompt.edit",
-    call: ($) => $.prompt.edit({ text: "x", inputText: "" }),
+    call: ($) => $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 }),
     valid: [{ text: "t", cursor: 0 }, { text: "", cursor: 3 }],
     violating: [
       [{}, EDIT],
@@ -356,7 +356,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "prompt.submit",
-    call: ($) => $.prompt.submit({ text: "x" }),
+    call: ($) => $.prompt.submit({ text: "x", wait: false }),
     valid: [{ text: "t" }, { drop: true }],
     violating: [
       [{}, SUBMIT],
@@ -590,7 +590,7 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "session.send",
-    call: ($) => $.session.send({ to: "s" }),
+    call: ($) => $.session.send({ to: "s", text: "t" }),
     valid: [{ isDelivered: true }, { isDelivered: false, reason: "no" }],
     violating: [...unanswered(SEND), [{ isDelivered: "yes" }, SEND]],
   },
@@ -862,7 +862,7 @@ vitest("a catch handler answering a malformed prompt.edit result does not hide t
       throw new Error("boom");
     }).catch(() => ({ text: "t" }));
 
-    await $.prompt.edit({ text: "x", inputText: "" });
+    await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 });
   });
 
   await expect(body()).rejects.toThrow(
@@ -875,7 +875,10 @@ test("a catch handler answering a valid prompt.edit result is accepted", async (
     throw new Error("boom");
   }).catch(() => ({ text: "t", cursor: 0 }));
 
-  expect(await $.prompt.edit({ text: "x", inputText: "" })).toEqual({ text: "t", cursor: 0 });
+  expect(await $.prompt.edit({ text: "x", inputText: "", cursor: 0, start: 0, end: 0 })).toEqual({
+    text: "t",
+    cursor: 0,
+  });
 });
 
 const mountOf = (plugin: string) => ({

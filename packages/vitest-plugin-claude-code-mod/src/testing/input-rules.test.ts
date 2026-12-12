@@ -31,7 +31,7 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "agent.offer",
     reason: "no { agent }",
-    valid: { agent: "Explore" },
+    valid: { agent: "Explore", description: "d", source: "built-in" },
     answer: { isOffered: true },
     violating: [{}, { agent: undefined }],
   },
@@ -45,7 +45,7 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "prompt.submit",
     reason: "no { text }",
-    valid: { text: "x" },
+    valid: { text: "x", wait: false },
     answer: { text: "t" },
     violating: [{}, { text: undefined }],
   },
@@ -66,7 +66,7 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "prompt.edit",
     reason: "no { text, inputText } (strings)",
-    valid: { text: "x", inputText: "" },
+    valid: { text: "x", inputText: "", cursor: 0, start: 0, end: 0 },
     answer: { text: "t", cursor: 0 },
     violating: [{}, { text: "x" }, { inputText: "" }, { text: 1, inputText: "" }],
   },
@@ -101,14 +101,14 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "tool.describe",
     reason: "no { tool }",
-    valid: { tool: "Bash" },
+    valid: { tool: "Bash", description: "d" },
     answer: { description: "d" },
     violating: [{}],
   },
   {
     event: "command.describe",
     reason: "no { description } (a string)",
-    valid: { description: "d" },
+    valid: { command: "go", description: "d", immediate: false, isHidden: false },
     answer: { description: "d" },
     violating: [{}, { description: 1 }],
   },
@@ -122,21 +122,21 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "config.describe",
     reason: "no { label } (a non-empty string)",
-    valid: { label: "L" },
+    valid: { key: "verbose", label: "L", isHidden: false },
     answer: { label: "L" },
     violating: [{}, { label: "" }, { label: 1 }],
   },
   {
     event: "skill.prompt",
     reason: "no { skill }",
-    valid: { skill: "commit" },
+    valid: { skill: "commit", text: "t" },
     answer: { text: "t" },
     violating: [{}],
   },
   {
     event: "attribution.text",
     reason: "no { kind }",
-    valid: { kind: "commit" },
+    valid: { kind: "commit", text: "t" },
     answer: { text: "t" },
     violating: [{}],
   },
@@ -157,7 +157,7 @@ const rows: ReadonlyArray<Row> = [
   {
     event: "session.send",
     reason: "no { to } (a non-empty string)",
-    valid: { to: "s" },
+    valid: { to: "s", text: "t" },
     answer: { isDelivered: true },
     violating: [{}, { to: "" }, { to: 1 }],
   },
@@ -286,6 +286,16 @@ const capture = (opts: TestOptions, build: Body): () => Promise<void> => {
   return body;
 };
 
+const forwardingFrom = (event: string, change: (e: Data) => Data): TestOptions => ({
+  plugins: [{
+    name: "badnext",
+    tier: "prepend",
+    register(on) {
+      on(event, (_$, e, next) => next(change(e)));
+    },
+  }],
+});
+
 const forwarding = (event: string, argument: unknown, to?: "core"): TestOptions => ({
   plugins: [{
     name: "badnext",
@@ -325,7 +335,7 @@ for (const row of rows) {
 
 vitest("a hook passing an invalid argument to next.to is skipped the same way", async () => {
   const body = capture(forwarding("agent.offer", {}, "core"), async ($) => {
-    await $.agent.offer({ agent: "Explore" }).catch(() => undefined);
+    await $.agent.offer({ agent: "Explore", description: "d", source: "built-in" }).catch(() => undefined);
   });
 
   await expect(body()).rejects.toThrow(skippedNext("badnext", "agent.offer", "no { agent }"));
@@ -342,7 +352,7 @@ vitest("a next.to tier error is reported instead of the argument skip", async ()
       }],
     },
     async ($) => {
-      await $.agent.offer({ agent: "Explore" }).catch(() => undefined);
+      await $.agent.offer({ agent: "Explore", description: "d", source: "built-in" }).catch(() => undefined);
 
       throw new Error("done");
     },
@@ -365,7 +375,7 @@ vitest("a skipped hook lets the stub beneath answer, and the violation is still 
   const body = capture(forwarding("agent.offer", {}), async ($, on) => {
     on("agent.offer", () => ({ isOffered: true }));
 
-    got = await $.agent.offer({ agent: "Explore" });
+    got = await $.agent.offer({ agent: "Explore", description: "d", source: "built-in" });
   });
 
   await expect(body()).rejects.toThrow(skippedNext("badnext", "agent.offer", "no { agent }"));
@@ -393,3 +403,163 @@ test("a hook's next(bad) rejects, so a .catch handler on the returned promise ru
 
   expect(await $.agent.report({ text: "a" })).toEqual({ text: "handler" });
 });
+
+const ENVELOPE =
+  "the envelope is the engine's; a rewrite keeps agentId, parentAgentId, copiedTo, subagentType, provider, status";
+
+interface Member {
+  event: string;
+  full: Data;
+  cases: ReadonlyArray<readonly [string, (e: Data) => Data, string]>;
+  accepted?: ReadonlyArray<readonly [string, (e: Data) => Data]>;
+  answer?: Data;
+}
+
+const without = (key: string): (e: Data) => Data => (e) =>
+  Object.fromEntries(Object.entries(e).filter(([k]) => k !== key));
+
+const set = (key: string, value: unknown): (e: Data) => Data => (e) => ({ ...e, [key]: value });
+
+const members: ReadonlyArray<Member> = [
+  {
+    event: "agent.offer",
+    full: { agent: "Explore", description: "d", source: "built-in" },
+    cases: [
+      ["no description", without("description"), "no { description }"],
+      ["a changed source", set("source", "other"), "a changed source (the hooks beneath match on it)"],
+      ["no source", without("source"), "a changed source (the hooks beneath match on it)"],
+    ],
+  },
+  {
+    event: "agent.report",
+    full: { agentId: "a", subagentType: "Explore", status: "completed", text: "t" },
+    cases: [
+      ["a changed agentId", set("agentId", "b"), `a changed agentId (${ENVELOPE})`],
+      ["no status", without("status"), `a changed status (${ENVELOPE})`],
+      ["a changed subagentType", set("subagentType", "Plan"), `a changed subagentType (${ENVELOPE})`],
+    ],
+  },
+  {
+    event: "attribution.text",
+    full: { kind: "commit", text: "t" },
+    cases: [["no text", without("text"), "no { text }"]],
+  },
+  {
+    event: "command.describe",
+    full: { command: "go", description: "d", immediate: false, isHidden: false },
+    cases: [
+      ["a changed command", set("command", "stop"), "a changed command (the engine lists and caches by it)"],
+      [
+        "a changed immediate",
+        set("immediate", true),
+        "a changed immediate (read only: the command declares whether it runs mid-turn; next(e) passes it on)",
+      ],
+      ["no isHidden", without("isHidden"), "no { isHidden } (a boolean)"],
+    ],
+  },
+  {
+    event: "config.describe",
+    full: { key: "verbose", label: "L", isHidden: false },
+    cases: [
+      ["no isHidden", without("isHidden"), "no { isHidden } (a boolean)"],
+      ["a changed key", set("key", "other"), "a changed key (pinned)"],
+    ],
+  },
+  {
+    event: "prompt.compose",
+    full: { promptModel: "m", model: "m" },
+    answer: { sections: [] },
+    cases: [["a changed model", set("model", "other"), "a changed model (pinned)"]],
+    accepted: [["no model", without("model")]],
+  },
+  {
+    event: "prompt.edit",
+    full: { text: "hello", inputText: "", cursor: 2, start: 1, end: 3 },
+    answer: { text: "t", cursor: 0 },
+    cases: [
+      ["no cursor", without("cursor"), "a { cursor, start, end } outside the text (whole offsets, ordered)"],
+      ["a fractional cursor", set("cursor", 1.5), "a { cursor, start, end } outside the text (whole offsets, ordered)"],
+      [
+        "a cursor past the text",
+        set("cursor", 9),
+        "a { cursor, start, end } outside the text (whole offsets, ordered)",
+      ],
+      ["a negative start", set("start", -1), "a { cursor, start, end } outside the text (whole offsets, ordered)"],
+      ["start after end", set("start", 4), "a { cursor, start, end } outside the text (whole offsets, ordered)"],
+      ["an end past the text", set("end", 9), "a { cursor, start, end } outside the text (whole offsets, ordered)"],
+    ],
+    accepted: [["a cursor before start", set("cursor", 0)], ["a cursor after end", set("cursor", 4)]],
+  },
+  {
+    event: "prompt.fill",
+    full: { text: "x", mode: "insert" },
+    answer: { isFilled: true },
+    cases: [],
+    accepted: [["no mode", without("mode")]],
+  },
+  {
+    event: "prompt.submit",
+    full: { text: "x", wait: false },
+    cases: [["no wait", without("wait"), "no { wait }"]],
+  },
+  {
+    event: "session.send",
+    full: { to: "s", text: "t" },
+    cases: [["no text", without("text"), "no { text } (a non-empty string)"]],
+  },
+  {
+    event: "session.start",
+    full: { cwd: "/p", surface: "terminal", isInteractive: true },
+    answer: { cwd: "/p" },
+    cases: [],
+    accepted: [["no isInteractive", without("isInteractive")]],
+  },
+  {
+    event: "skill.prompt",
+    full: { skill: "commit", text: "t" },
+    cases: [["no text", without("text"), "no { text }"]],
+  },
+  {
+    event: "tool.describe",
+    full: { tool: "Bash", description: "d" },
+    cases: [["no description", without("description"), "no { description }"]],
+  },
+  {
+    event: "turn.start",
+    full: { text: "x", turnId: "t" },
+    answer: { turnId: "t" },
+    cases: [],
+    accepted: [["no text", without("text")]],
+  },
+];
+
+for (const member of members) {
+  for (const [label, change, reason] of member.cases) {
+    vitest(`${member.event}: a hook passing an argument with ${label} to next is skipped`, async () => {
+      const body = capture(forwardingFrom(member.event, change), async ($, on) => {
+        on(member.event, () => ({}));
+
+        await fire($, member.event, member.full).catch(() => undefined);
+      });
+
+      await expect(body()).rejects.toThrow(skippedNext("badnext", member.event, reason));
+    });
+  }
+
+  for (const [label, change] of member.accepted ?? []) {
+    test(`${member.event}: a hook passing an argument with ${label} to next is not skipped`, {
+      plugins: [{
+        name: "fwd",
+        register(on) {
+          on(member.event, (_$, e, next) => next(change(e)));
+        },
+      }],
+    }, async ($, on) => {
+      const answer = member.answer ?? {};
+
+      on(member.event, () => answer);
+
+      expect(await fire($, member.event, member.full)).toEqual(answer);
+    });
+  }
+}
