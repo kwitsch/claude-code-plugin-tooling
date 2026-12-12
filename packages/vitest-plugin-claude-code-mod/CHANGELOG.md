@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.42.1
+
+### Patch Changes
+
+- 691cb75: Move the hook result and input rules and the module loader out of the engine core into their own modules, with no change in behaviour.
+
 ## 0.42.0
 
 ### Minor Changes
