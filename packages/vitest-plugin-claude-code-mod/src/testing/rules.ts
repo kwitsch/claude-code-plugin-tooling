@@ -95,7 +95,7 @@ export interface Relay {
 
 type Rule = (r: unknown, relay: Relay) => string | undefined;
 
-const RESULT_RULES: Record<string, Rule | undefined> = {
+export const RESULT_RULES: Record<string, Rule | undefined> = {
   "tool.call": needsAnswer,
   "tool.run": needsAnswer,
   "tool.check": decided,
@@ -204,7 +204,7 @@ const stringKey = (key: string): InputRule => inputShape(`no { ${key} } (a strin
 const namedKey = (key: string): InputRule =>
   inputShape(`no { ${key} } (a non-empty string)`, (i) => isString(i[key]) && i[key] !== "");
 
-const INPUT_RULES: Record<string, InputRule | undefined> = {
+export const INPUT_RULES: Record<string, InputRule | undefined> = {
   "ui.render": inputShape("no { props } (an object)", (i) => isData(i.props)),
   "agent.offer": given("agent"),
   "agent.report": stringKey("text"),
