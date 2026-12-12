@@ -259,10 +259,6 @@ export abstract class EngineCore extends EngineBottom {
     };
 
     const argumentCheck = (h: Hook, original: Data, e2: unknown) => {
-      if (ctx.origin.plugin !== ENGINE.plugin) {
-        return;
-      }
-
       const reason = inputInvalid(event, e2, original);
 
       if (reason !== undefined) {
