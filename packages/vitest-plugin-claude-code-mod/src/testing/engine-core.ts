@@ -336,6 +336,16 @@ export abstract class EngineCore extends EngineBottom {
             return held;
           };
 
+          const refusal = (e2: unknown): Promise<never> | undefined => {
+            try {
+              checked(e2);
+            } catch (error) {
+              return Promise.reject(error);
+            }
+
+            return undefined;
+          };
+
           const nextOf = (ph: ReturnType<typeof phase>, extra: Pick<RuntimeNext, "error" | "called"> = {}) => {
             const live = () => {
               if (ph.out) {
@@ -345,7 +355,19 @@ export abstract class EngineCore extends EngineBottom {
 
             return withBudget(
               Object.assign(
-                (e2: Data) => (live(), checked(e2), called.value = true, track(ph.m, step(i + 1, e2, ph.below))),
+                (e2: Data) => {
+                  live();
+
+                  const refused = refusal(e2);
+
+                  if (refused) {
+                    return refused;
+                  }
+
+                  called.value = true;
+
+                  return track(ph.m, step(i + 1, e2, ph.below));
+                },
                 {
                   origin: ctx.origin,
                   event,
@@ -355,7 +377,11 @@ export abstract class EngineCore extends EngineBottom {
 
                     const j = skip(i, tier);
 
-                    checked(e2);
+                    const refused = refusal(e2);
+
+                    if (refused) {
+                      return refused;
+                    }
 
                     called.value = true;
 
