@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.50.0
+
+### Minor Changes
+
+- 0ccaf1c: BREAKING: a plugin's hook that is skipped for a malformed result or `next()` argument no longer fails the test; the skip is only listed in the engine report, as under `claude plugin test`, and the chain beneath answers. A hook the test registers itself that breaks a rule still fails the test.
+
 ## 0.49.0
 
 ### Minor Changes
