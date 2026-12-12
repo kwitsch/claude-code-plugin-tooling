@@ -645,3 +645,17 @@ test("an event outside the table is not checked", { plugins: [caller("env.get", 
 
   expect(other.value).toBe("v");
 });
+
+for (const event of ["fs.rename", "fs.copy"]) {
+  test(`${event}("a", "b") reaches a stub as { from, to }`, {
+    plugins: [caller(event, ["a", "b"], { error: undefined, value: undefined })],
+  }, async ($, on) => {
+    const seen: Array<unknown> = [];
+
+    on(event, (_$, e) => (seen.push({ ...e }), { value: true }));
+
+    await $.command.run({ command: "go" });
+
+    expect(seen).toEqual([{ from: "a", to: "b" }]);
+  });
+}

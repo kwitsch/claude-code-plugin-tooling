@@ -54,6 +54,8 @@ export const POSITIONAL: Record<string, Array<string> | undefined> = {
   "fs.write": ["path", "text"],
   "fs.list": ["path"],
   "fs.exists": ["path"],
+  "fs.rename": ["from", "to"],
+  "fs.copy": ["from", "to"],
   "fs.stat": ["path"],
   "store.get": ["key"],
   "store.set": ["key", "value"],
