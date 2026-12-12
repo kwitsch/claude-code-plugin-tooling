@@ -71,6 +71,7 @@ const NO_RELEASE = "neither { isReleased: true } nor { kept }";
 const NO_NEXT = "an answer without next (the row is kept; next(e) keeps it)";
 const DENIED_ROW = "a deny of a row the engine appends (only a plugin's own append is refused)";
 const DENY_AFTER_NEXT = "a deny after next stored the row (refuse in place of next)";
+const NO_STUB_ANSWER = "neither { value } nor { deny }";
 const NO_STEP_RESULT = "no result (and read no next() stream to its end)";
 const OTHER_STEP = "a { turnId, index } other than the step it answers for";
 const NO_ANSWER = "no { answer, toolUses }";
@@ -95,6 +96,7 @@ export interface Relay {
   called: boolean;
   own: boolean;
   input?: Data;
+  stub?: boolean;
 }
 
 type Rule = (r: unknown, relay: Relay) => string | undefined;
@@ -202,8 +204,29 @@ export const RESULT_RULES: Record<string, Rule | undefined> = {
       : isString(r.answer) && Array.isArray(r.toolUses)
       ? undefined
       : NO_ANSWER,
+  "process.spawn": (r, relay) =>
+    !relay.stub
+      ? undefined
+      : r === undefined
+      ? (relay.called ? undefined : NO_STEP_RESULT)
+      : !isData(r)
+      ? NOT_OBJECT
+      : "value" in r || r.deny !== undefined
+      ? undefined
+      : NO_STUB_ANSWER,
   "turn.complete": field("text", isString),
 };
+
+export const chunkInvalid = (event: string, chunk: unknown): string | undefined =>
+  event !== "process.spawn"
+    ? undefined
+    : !isData(chunk)
+    ? "yielded a chunk with no { stream, text } (not an object)"
+    : chunk.stream !== "stdout" && chunk.stream !== "stderr"
+    ? "yielded a chunk with a stream that is neither \"stdout\" nor \"stderr\""
+    : isString(chunk.text) && chunk.text !== ""
+    ? undefined
+    : "yielded a chunk with a text that is not a non-empty string";
 
 export const invalid = (event: string, r: unknown, relay: Relay): string | undefined => RESULT_RULES[event]?.(r, relay);
 

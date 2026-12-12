@@ -7,7 +7,7 @@ import type { RuntimeNext, TargetTier } from "../next.js";
 import type { Data } from "../payload.js";
 import { isAssertion, isData } from "../payload.js";
 import type { Relay } from "../rules.js";
-import { inputInvalid, invalid } from "../rules.js";
+import { chunkInvalid, inputInvalid, invalid } from "../rules.js";
 import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, ENGINE, RANKS, SKIPS, STREAMING } from "../tables.js";
 import { EngineBottom } from "./bottom.js";
 import { chainOf } from "./chain.js";
@@ -196,9 +196,29 @@ export abstract class EngineCore extends EngineBottom {
       const { $, end } = this.api(h, [...path, h], [...events, event], () => shown, ctx.site ?? ctx.caller?.site);
 
       try {
-        const r = yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
+        const body = h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
+        let next = await body.next();
 
-        const reason = invalid(event, r, { called: called.value, own: ctx.origin.plugin !== ENGINE.plugin, input: e });
+        while (!next.done) {
+          const bad = chunkInvalid(event, next.value);
+
+          if (bad !== undefined) {
+            throw new Skipped(`${h.plugin}: ${bad}`);
+          }
+
+          yield next.value;
+
+          next = await body.next();
+        }
+
+        const r = next.value;
+
+        const reason = invalid(event, r, {
+          called: called.value,
+          own: ctx.origin.plugin !== ENGINE.plugin,
+          input: e,
+          stub: h.plugin === "test",
+        });
 
         if (reason !== undefined) {
           throw new Skipped(`${h.plugin}: returned ${reason}`);

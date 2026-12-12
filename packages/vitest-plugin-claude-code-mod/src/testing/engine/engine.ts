@@ -10,6 +10,19 @@ import { ENGINE, NOT_CALLABLE, OPS, OWN_SHAPE, STORE_LIMIT, STREAMING, SURFACES 
 import { elements, forwarded, found, handle, hasEscape, inputOf, matches, nodes } from "../ui-tree.js";
 import { EngineCore } from "./core.js";
 
+const answered = async function*(
+  stream: AsyncGenerator<unknown, unknown>,
+  refuse: (reason: unknown) => Error,
+): AsyncGenerator<unknown, unknown> {
+  const r = yield* stream;
+
+  if (isData(r) && r.deny !== undefined) {
+    throw refuse(r.deny);
+  }
+
+  return isData(r) && "value" in r ? (r.value ?? undefined) : r;
+};
+
 export class Engine extends EngineCore {
   engine(): TestApi {
     const fire = (event: string, input: Data) => {
@@ -222,8 +235,8 @@ export class Engine extends EngineCore {
                 }
 
                 if (STREAMING.has(event)) {
-                  return (...args: Array<unknown>) =>
-                    async function*(this: Engine) {
+                  return (...args: Array<unknown>) => {
+                    const stream = async function*(this: Engine) {
                       await this.load();
 
                       return yield* this.dispatch(event, inputOf(event, args), { origin, caller }) as AsyncGenerator<
@@ -231,6 +244,11 @@ export class Engine extends EngineCore {
                         unknown
                       >;
                     }.call(this);
+
+                    return event === "process.spawn"
+                      ? answered(stream, (reason) => new Error(`${hook.plugin}: $.${event}: ${message(reason)}`))
+                      : stream;
+                  };
                 }
 
                 return (...args: Array<unknown>) => {
