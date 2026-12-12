@@ -1,4 +1,3 @@
-import { stripTypeScriptTypes } from "node:module";
 import { parseModule } from "meriyah";
 import { isRecord } from "../json-guards.js";
 import type { AstNode } from "./ast.js";
@@ -115,13 +114,11 @@ const exportOf = (node: AstNode): StaticExport | undefined => {
  * @param code - JavaScript source.
  * @returns The program with the static module information, or the parser's message when the source is not an ES module.
  */
-export const parse = (code: string, file = "mod.js"): Parsed => {
+export const parse = (code: string): Parsed => {
   let program: unknown;
 
   try {
-    const source = /\.[cm]?tsx?$/.test(file) ? stripTypeScriptTypes(code) : code;
-
-    program = parseModule(source, { ranges: true, next: true, preserveParens: true });
+    program = parseModule(code, { ranges: true, next: true, preserveParens: true });
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }

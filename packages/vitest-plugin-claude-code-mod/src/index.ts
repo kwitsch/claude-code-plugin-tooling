@@ -370,7 +370,6 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       }
     },
     transform: {
-      order: "pre",
       async handler(code, id) {
         const path = toKey(id);
 

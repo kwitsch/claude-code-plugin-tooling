@@ -1075,3 +1075,69 @@ describe("claudeCodeMod imports rule in a real Vitest run", () => {
     expect(run?.messages).toContainEqual(expect.stringMatching(/import "node:fs" is not allowed/));
   });
 });
+
+const writeTypeScriptProject = async (dir: string, body: string): Promise<void> => {
+  await mkdir(join(dir, "hooks"), { recursive: true });
+
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "ts-run" }));
+
+  await writeFile(join(dir, "hooks/register.ts"), body);
+
+  await writeFile(
+    join(dir, "mod.test.js"),
+    [
+      "import { expect, test } from \"claude-code/testing\";",
+      "test(\"loads the mod\", async ($) => {",
+      "  expect((await $.command.run({ command: \"go\" })).text).toBe(\"go 1\");",
+      "});",
+      "",
+    ].join("\n"),
+  );
+};
+
+const TYPESCRIPT_MOD = [
+  "enum Level { Low, High }",
+  "namespace Local { export const n: number = 1; }",
+  "export function register(on: (event: string, filter: object, fn: () => object) => void): void {",
+  "  on(\"command.run\", { command: \"go\" }, () => ({ text: `go ${Level.High * Local.n}` }));",
+  "}",
+  "",
+].join("\n");
+
+describe("claudeCodeMod with a TypeScript mod", () => {
+  const runs = new Map<string, Run>();
+
+  beforeAll(async () => {
+    runs.set(
+      "clean",
+      await runProject(undefined, { mod: "hooks/register.ts" }, (dir) => writeTypeScriptProject(dir, TYPESCRIPT_MOD)),
+    );
+
+    runs.set(
+      "forbidden",
+      await runProject(
+        undefined,
+        { mod: "hooks/register.ts" },
+        (dir) =>
+          writeTypeScriptProject(
+            dir,
+            `import { readFileSync } from "node:fs";\n${TYPESCRIPT_MOD}export { readFileSync };\n`,
+          ),
+      ),
+    );
+  }, 120_000);
+
+  it("checks a mod that uses enums and namespaces after it is transpiled and loads it", () => {
+    expect(runs.get("clean")?.messages).toEqual([]);
+
+    expect(runs.get("clean")?.state).toBe("passed");
+  });
+
+  it("reports a forbidden import of a TypeScript mod with its file", () => {
+    expect(runs.get("forbidden")?.state).toBe("failed");
+
+    expect(runs.get("forbidden")?.messages.join("\n")).toMatch(
+      /hooks\/register\.ts:\d+: import "node:fs" is not allowed/,
+    );
+  });
+});

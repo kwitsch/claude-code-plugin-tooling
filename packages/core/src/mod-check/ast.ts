@@ -9,7 +9,7 @@ export const isRelativeSpecifier: (id: string) => boolean = (id) => id.startsWit
 export const isNode = (value: unknown): value is AstNode =>
   isRecord(value) && typeof value["type"] === "string" && typeof value["start"] === "number";
 
-const VISITOR_KEYS: Readonly<Record<string, ReadonlyArray<string> | undefined>> = {
+const VISITOR_KEYS: ReadonlyMap<string, ReadonlyArray<string>> = new Map(Object.entries({
   AccessorProperty: ["key", "value"],
   ArrayExpression: ["elements"],
   ArrayPattern: ["elements"],
@@ -76,10 +76,10 @@ const VISITOR_KEYS: Readonly<Record<string, ReadonlyArray<string> | undefined>> 
   WhileStatement: ["test", "body"],
   WithStatement: ["object", "body"],
   YieldExpression: ["argument"],
-};
+}));
 
 export const childrenOf = (node: AstNode): ReadonlyArray<readonly [string, AstNode]> =>
-  (VISITOR_KEYS[node.type] ?? []).flatMap((key) => {
+  (VISITOR_KEYS.get(node.type) ?? []).flatMap((key) => {
     const value = node[key];
     const list: ReadonlyArray<unknown> = Array.isArray(value) ? value : [value];
 

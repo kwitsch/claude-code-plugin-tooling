@@ -147,7 +147,7 @@ export function checkMod(code: string, file: string, options?: ModCheckOptions):
     return result();
   }
 
-  const parsed = parse(code, file);
+  const parsed = parse(code);
 
   if ("error" in parsed) {
     add("syntax", `cannot be read as an ES module: ${parsed.error}`);

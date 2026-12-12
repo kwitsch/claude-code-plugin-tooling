@@ -88,7 +88,7 @@ Before Vitest runs a module of the mod, the plugin checks its source against wha
 | `globals`        | The globals `process`, `Buffer`, `fetch` and `require`                                                                                                                                                                                                                                                                                                               |
 | `timers`         | `setTimeout` and `setInterval`; use `$.clock` instead                                                                                                                                                                                                                                                                                                                |
 
-A module that starts with a shebang or cannot be parsed fails too. Type-only imports and exports are ignored, and `.ts` modules are checked as TypeScript source.
+A module that starts with a shebang or cannot be parsed fails too. A `.ts` module is checked after Vite has transpiled it to JavaScript, so type-only imports and exports are gone, enums and namespaces are read as the JavaScript they become, and the line of a message is a line of that JavaScript.
 
 `strictSandbox: true` (the default) fails the test that loads a violating module, with every violation of that module as `<file>:<line>: <message>`:
 
