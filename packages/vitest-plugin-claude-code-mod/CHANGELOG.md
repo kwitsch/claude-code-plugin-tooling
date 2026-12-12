@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.46.2
+
+### Patch Changes
+
+- 9712262: refactor: move the drift test that reads the pinned declaration into a `.contract.test.ts` file; no behavior change.
+
 ## 0.46.1
 
 ### Patch Changes
