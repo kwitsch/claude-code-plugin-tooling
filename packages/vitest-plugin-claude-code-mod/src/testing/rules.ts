@@ -226,6 +226,22 @@ const inOrder = (i: Data): boolean => {
     && Number(cursor) <= String(text).length;
 };
 
+const namesKey = (key: string): InputRule =>
+  inputShape(
+    `no { ${key} } (a list of names)`,
+    (i) => Array.isArray(i[key]) && i[key].every((name) => isString(name)),
+  );
+
+const OUTPUT_STYLE = "no { outputStyle } (null, or { name, isKeepingCodingInstructions })";
+
+const outputStyle = inputShape(
+  OUTPUT_STYLE,
+  (i) =>
+    i.outputStyle === null
+    || (isData(i.outputStyle) && isString(i.outputStyle.name)
+      && typeof i.outputStyle.isKeepingCodingInstructions === "boolean"),
+);
+
 const OFFSETS = "a { cursor, start, end } outside the text (whole offsets, ordered)";
 
 const chain = (...rules: ReadonlyArray<InputRule>): InputRule => (input, original) => {
@@ -261,6 +277,10 @@ export const INPUT_RULES: Record<string, InputRule | undefined> = {
   "prompt.compose": chain(
     inputShape("no { promptModel } (a model id)", (i) => isString(i.promptModel) && i.promptModel !== ""),
     pinned("model", "pinned", true),
+    outputStyle,
+    namesKey("tools"),
+    namesKey("traits"),
+    namesKey("surfaces"),
   ),
   "prompt.attachment": stringKey("text"),
   "tool.describe": chain(given("tool"), given("description")),

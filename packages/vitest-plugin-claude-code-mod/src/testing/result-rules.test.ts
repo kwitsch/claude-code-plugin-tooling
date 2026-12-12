@@ -319,7 +319,8 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     event: "prompt.compose",
-    call: ($) => $.prompt.compose({ promptModel: "m" }),
+    call: ($) =>
+      $.prompt.compose({ promptModel: "m", model: "m", outputStyle: null, tools: [], traits: [], surfaces: [] }),
     valid: [{ sections: [] }, { sections: [{ id: "a:b", text: "t", scope: "session" }] }],
     violating: [
       [{}, COMPOSE],

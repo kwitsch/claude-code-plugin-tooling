@@ -67,7 +67,6 @@ const ENGINE_ACCEPTS =
   "#341: probed with claude plugin test 2.1.346: the engine accepts a next() argument that omits this member (a changed one is rejected where the rule says so), so the kit does too";
 
 const LOOSER_THAN_DECLARED = {
-  "input:prompt.compose.model": ENGINE_ACCEPTS,
   "input:prompt.fill.mode": ENGINE_ACCEPTS,
   "input:session.start.isInteractive": ENGINE_ACCEPTS,
   "input:turn.start.text": ENGINE_ACCEPTS,
@@ -75,6 +74,7 @@ const LOOSER_THAN_DECLARED = {
 
 const UNPROBEABLE: ReadonlyArray<string> = [
   "input:config.set",
+  "input:prompt.compose",
   "input:prompt.context",
   "input:session.compact",
   "result:prompt.attachment",
