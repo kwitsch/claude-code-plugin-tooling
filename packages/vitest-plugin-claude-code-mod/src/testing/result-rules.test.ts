@@ -50,6 +50,7 @@ const NO_COPY = "neither { path, vcs } nor { deny }";
 const NO_RELEASE = "neither { isReleased: true } nor { kept }";
 const START = "no { cwd }";
 const NO_NEXT = "an answer without next (the row is kept; next(e) keeps it)";
+const DENY_AFTER_NEXT = "a deny after next stored the row (refuse in place of next)";
 const DENIED_ROW = "a deny of a row the engine appends (only a plugin's own append is refused)";
 const SEND = "no { isDelivered } (true or false)";
 const COMPACT = "neither { messages } nor { skip }";
@@ -758,6 +759,27 @@ vitest("a skipped violating hook lets the hook beneath answer, and the violation
 
   expect(got).toEqual({ decision: "allow" });
 });
+
+for (const [door, kind] of [["prompt", "user"], ["plugin", "plugin"]]) {
+  vitest(`a session.append hook answering { deny } after next is skipped (door ${door})`, async () => {
+    const body = capture({}, async ($, on) => {
+      on("session.append", async (_$, e, next) => {
+        await next(e);
+
+        return { deny: "late" };
+      });
+
+      await $.session.append({
+        message: { role: "user", content: "hi" },
+        door,
+        origin: { kind },
+        uuid: "u",
+      });
+    });
+
+    await expect(body()).rejects.toThrow(skipped("test", "session.append", DENY_AFTER_NEXT));
+  });
+}
 
 vitest("a catch handler answering a malformed tool.check result does not hide the failure", async () => {
   const body = capture({}, async ($, on) => {
