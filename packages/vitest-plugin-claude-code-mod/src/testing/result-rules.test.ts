@@ -643,6 +643,18 @@ const skipped = (plugin: string, event: string, reason: string): RegExp =>
     }: returned ${escaped(reason)}`,
   );
 
+const failedClosed = (plugin: string, event: string, reason: string): RegExp => {
+  const chars = `returned ${reason}`.length;
+
+  return new RegExp(
+    `the engine reported:\\n(?: {2}.*\\n)* {2}hook failed closed: ${
+      escaped(plugin)
+    }: errorKind=HooksError errorChars=${chars} \\(${escaped(event)}; its \\.catch answered\\)\\n {2}${
+      escaped(plugin)
+    }'s ${escaped(event)} hook: ${escaped(plugin)}: returned ${escaped(reason)}`,
+  );
+};
+
 const capture = (opts: TestOptions, build: Body): () => Promise<void> => {
   let body: (() => Promise<void>) | undefined;
   const { test: run } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (body = fn) });
@@ -746,6 +758,59 @@ test("a catch handler answering a valid tool.check result is accepted", async ($
   }).catch(() => ({ decision: "allow" }));
 
   expect(await $.tool.check({ tool: "Bash", input: {} })).toEqual({ decision: "allow" });
+});
+
+interface CaughtRow {
+  event: string;
+  call: ($: Api) => Promise<unknown>;
+  malformed: unknown;
+  catches: unknown;
+  reason: string;
+}
+
+const caughtRows: ReadonlyArray<CaughtRow> = [
+  {
+    event: "tool.check",
+    call: ($) => $.tool.check({ tool: "Bash", input: {} }),
+    malformed: {},
+    catches: { decision: "allow" },
+    reason: DECISION,
+  },
+  {
+    event: "tool.call",
+    call: ($) => $.tool.call({ tool: "Grep" }),
+    malformed: { value: "x" },
+    catches: { result: "y" },
+    reason: NEITHER,
+  },
+];
+
+for (const row of caughtRows) {
+  vitest(`a valid catch answer resolves a malformed ${row.event} answer but the test still fails`, async () => {
+    let got: unknown;
+    const body = capture({}, async ($, on) => {
+      on(row.event, () => row.malformed).catch(() => row.catches);
+
+      got = await row.call($);
+    });
+
+    await expect(body()).rejects.toThrow(failedClosed("test", row.event, row.reason));
+    await expect(body()).rejects.not.toThrow(/was skipped/);
+
+    expect(got).toEqual(row.catches);
+  });
+}
+
+vitest("the tool.check failed-closed report counts 50 error characters", async () => {
+  const body = capture({}, async ($, on) => {
+    on("tool.check", () => ({})).catch(() => ({ decision: "allow" }));
+
+    await $.tool.check({ tool: "Bash", input: {} });
+  });
+
+  await expect(body()).rejects.toThrow(
+    /hook failed closed: test: errorKind=HooksError errorChars=50 \(tool\.check; its \.catch answered\)/,
+  );
 });
 
 vitest("a catch handler answering a malformed prompt.edit result does not hide the failure", async () => {

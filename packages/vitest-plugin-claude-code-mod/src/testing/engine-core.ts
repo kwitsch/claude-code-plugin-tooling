@@ -392,11 +392,23 @@ export abstract class EngineCore extends EngineBottom {
 
   caught(hook: Hook, err: unknown): void {
     if (Timeout.is(err)) {
-      this.reported.push(
-        `hook failed closed: ${hook.plugin}: errorKind=HooksError errorChars=${err.message.length} (${hook.event}; its .catch answered)`,
-        `${hook.plugin}'s ${hook.event} hook: ${hook.plugin}: ${err.message}`,
-      );
+      this.failedClosed(hook, err.message);
+
+      return;
     }
+
+    if (isData(err) && err.constructor === Skipped) {
+      this.failedClosed(hook, message(err).replace(`${hook.plugin}: `, ""));
+
+      this.fatal.push(err);
+    }
+  }
+
+  failedClosed(hook: Hook, detail: string): void {
+    this.reported.push(
+      `hook failed closed: ${hook.plugin}: errorKind=HooksError errorChars=${detail.length} (${hook.event}; its .catch answered)`,
+      `${hook.plugin}'s ${hook.event} hook: ${hook.plugin}: ${detail}`,
+    );
   }
 
   chain(event: string, e: Data, caller?: Caller): Array<Hook> {
