@@ -372,3 +372,24 @@ vitest("a skipped hook lets the stub beneath answer, and the violation is still 
 
   expect(got).toEqual({ isOffered: true });
 });
+
+test("a hook's next(bad) rejects, so a .catch handler on the returned promise runs", {
+  plugins: [{
+    name: "promised",
+    register(on) {
+      on("agent.report", async (_$, _e, next) => {
+        let reached = "no-handler";
+
+        await (next({}) as Promise<unknown>).catch(() => {
+          reached = "handler";
+        });
+
+        return { text: reached };
+      });
+    },
+  }],
+}, async ($, on) => {
+  on("agent.report", () => ({ text: "beneath" }));
+
+  expect(await $.agent.report({ text: "a" })).toEqual({ text: "handler" });
+});
