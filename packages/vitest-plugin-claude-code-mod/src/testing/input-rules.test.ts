@@ -277,7 +277,11 @@ const capture = (opts: TestOptions, build: Body): () => Promise<void> => {
   let body: (() => Promise<void>) | undefined;
   const { test: run } = createKit({ modules: [probe], plugin: "probe", runner: (_name, _opts, fn) => (body = fn) });
 
-  run("x", opts, build);
+  run("x", opts, async ($, on) => {
+    await build($, on);
+
+    throw new Error("end of test");
+  });
 
   if (!body) {
     throw new Error("runner not called");

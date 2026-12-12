@@ -2,18 +2,17 @@
 import type { Caller, Ctx, EngineConfig, Site } from "../api-types.js";
 import type { Hook, HookFn, RuntimeHookApi } from "../hooks.js";
 import { frozen, parseOn } from "../match.js";
-import { hookError, Meter, Timeout, withBudget, within } from "../meter.js";
+import { hookError, Meter, withBudget, within } from "../meter.js";
 import type { RuntimeNext, TargetTier } from "../next.js";
 import type { Data } from "../payload.js";
-import { isAssertion, isData, message } from "../payload.js";
+import { isAssertion, isData } from "../payload.js";
 import type { Relay } from "../rules.js";
 import { inputInvalid, invalid } from "../rules.js";
 import { BUDGET, CATCH_BUDGET, EDIT_BUDGET, ENGINE, RANKS, SKIPS, STREAMING } from "../tables.js";
 import { EngineBottom } from "./bottom.js";
 import { chainOf } from "./chain.js";
 import { loadModules } from "./load.js";
-
-class Skipped extends Error {}
+import { caughtHook, reportHook, Skipped } from "./report.js";
 
 const MAX_TIMER = 2 ** 31 - 1;
 
@@ -100,47 +99,11 @@ export abstract class EngineCore extends EngineBottom {
   }
 
   report(hook: Hook, err: unknown): void {
-    if (Timeout.is(err)) {
-      this.reported.push(`${hook.plugin}'s ${hook.event} hook was skipped: ${hook.plugin}: ${err.message}`);
-
-      return;
-    }
-
-    if (isData(err) && err.constructor === Skipped) {
-      this.reported.push(`${hook.plugin}'s ${hook.event} hook was skipped: ${message(err)}`);
-      this.fatal.push(err);
-
-      return;
-    }
-
-    const where = hook.plugin === "test" ? `the test's ${hook.event} hook` : `${hook.plugin}'s ${hook.event} hook`;
-
-    this.reported.push(`in ${where}: ${message(err)}`);
-
-    if (isAssertion(err)) {
-      this.fatal.push(err);
-    }
+    reportHook(this, hook, err);
   }
 
   caught(hook: Hook, err: unknown): void {
-    if (Timeout.is(err)) {
-      this.failedClosed(hook, err.message);
-
-      return;
-    }
-
-    if (isData(err) && err.constructor === Skipped) {
-      this.failedClosed(hook, message(err).replace(`${hook.plugin}: `, ""));
-
-      this.fatal.push(err);
-    }
-  }
-
-  failedClosed(hook: Hook, detail: string): void {
-    this.reported.push(
-      `hook failed closed: ${hook.plugin}: errorKind=HooksError errorChars=${detail.length} (${hook.event}; its .catch answered)`,
-      `${hook.plugin}'s ${hook.event} hook: ${hook.plugin}: ${detail}`,
-    );
+    caughtHook(this, hook, err);
   }
 
   chain(event: string, e: Data, caller?: Caller): Array<Hook> {
@@ -461,11 +424,10 @@ export abstract class EngineCore extends EngineBottom {
               if (isData(error) && error.constructor === Skipped) {
                 this.report(h, error);
               } else if (h.plugin !== "test") {
-                this.report(h, new Skipped(`${h.plugin}: ${String(error)}`));
+                const skipped = new Skipped(`${h.plugin}: ${String(error)}`);
 
-                if (isAssertion(error)) {
-                  this.fatal[this.fatal.length - 1] = error;
-                }
+                this.report(h, skipped);
+                this.fatal.push(isAssertion(error) ? error : skipped);
               } else if (isAssertion(error)) {
                 this.report(h, error);
               }
