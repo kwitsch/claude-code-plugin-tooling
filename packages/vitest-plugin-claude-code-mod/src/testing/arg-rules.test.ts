@@ -419,17 +419,19 @@ const rows: ReadonlyArray<Row> = [
     [{ path: 5 }],
     ok(DETECTED, [{ path: "/repo" }], [{ path: "." }]),
   ),
-  hostRow(
-    "vcs.diff",
-    VCS_DIFF,
-    [{ path: 5 }, { path: "/repo", vcs: "git", base: "x" }, { path: "/repo" }],
-    [
+  {
+    event: "vcs.diff",
+    rejected: [
+      ...reject(host("vcs.diff", VCS_PATH), ...FIVE),
+      ...reject(host("vcs.diff", VCS_DIFF), { path: "/repo", vcs: "git", base: "x" }, { path: "/repo" }),
+    ],
+    valid: [
       ...ok({ base: "head", files: [] }, [{ path: "/repo", vcs: "git", base: "head" }]),
       ...ok({ base: "head", files: [] }, [
         { path: ".", vcs: "git", base: "default", paths: ["a"], isStatOnly: true },
       ]),
     ],
-  ),
+  },
   hostRow(
     "vcs.isolate",
     VCS_ISOLATE,

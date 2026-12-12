@@ -188,6 +188,11 @@ const diffs: Accepts = ([first]) =>
   && (first.paths === undefined || isArgv(first.paths))
   && (first.isStatOnly === undefined || typeof first.isStatOnly === "boolean");
 
+const diffRule = hostRule("vcs.diff", VCS_DIFF, diffs);
+
+const vcsDiff: ArgRule = (args, plugin, held) =>
+  hasPath(args) ? diffRule(args, plugin, held) : host(plugin, "vcs.diff", "takes a path");
+
 const isolates: Accepts = ([first]) =>
   isObject(first)
   && isString(first.name)
@@ -368,7 +373,7 @@ const ARG_RULES: Record<string, ArgRule | undefined> = {
     ([first]) => isObject(first) && isName(first.tool) && isObject(first.input),
   ),
   "vcs.detect": hostRule("vcs.detect", "takes a path", hasPath),
-  "vcs.diff": hostRule("vcs.diff", VCS_DIFF, diffs),
+  "vcs.diff": vcsDiff,
   "vcs.isolate": hostRule("vcs.isolate", VCS_ISOLATE, isolates),
   "vcs.list": hostRule("vcs.list", "takes a path", hasPath),
   "vcs.release": hostRule("vcs.release", VCS_RELEASE, releases),

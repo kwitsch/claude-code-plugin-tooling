@@ -484,6 +484,7 @@ describe("README checked mod-side arguments", () => {
         "`<plugin>: session.compact: called from a command.run hook, it would compact under the turn this hook is holding; call it from a later event (turn.complete) (host check)`",
         "`<plugin>: $.tool.check takes { tool, input }: the tool's name and its arguments, an object`",
         "`<plugin>: vcs.detect: takes a path (host check)`",
+        "`<plugin>: vcs.diff: takes a path (host check)`",
         "`<plugin>: vcs.diff: takes { path, vcs, base: \"head\" or \"default\", paths?, isStatOnly? } (host check)`",
         "`<plugin>: vcs.isolate: takes { name, from, for, base } (from absolute, for \"agent\" or \"session\", base \"fresh\" or \"head\") (host check)`",
         "`<plugin>: vcs.list: takes a path (host check)`",
