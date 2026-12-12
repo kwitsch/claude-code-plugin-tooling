@@ -406,3 +406,16 @@ describe("rules against the pinned declaration", () => {
     }
   });
 });
+
+describe("the pinned declaration", () => {
+  it("names the Claude Code version that wrote it on its first line", () => {
+    expect(DTS.split("\n")[0]).toMatch(/^\/\/ Written by Claude Code \d+\.\d+\.\d+\.$/);
+  });
+
+  it("is the Claude Code version the README Compatibility table names", () => {
+    const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+    const section = readme.slice(readme.indexOf("## Compatibility"));
+
+    expect(section, `update the Compatibility table to Claude Code ${VERSION}`).toContain(`${VERSION} (Claude Code)`);
+  });
+});

@@ -524,3 +524,28 @@ describe("README checked mod-side arguments", () => {
     );
   });
 });
+
+describe("README declared shapes", () => {
+  it("documents the declaration check of the result and input rules, not of the argument rules", async () => {
+    const text = await readme();
+
+    expect(text).toContain("### Declared shapes");
+
+    const start = text.indexOf("### Declared shapes");
+    const section = text.slice(start, text.indexOf("## Environment", start));
+
+    expect(section).toContain("result rules");
+
+    expect(section).toContain("input rules");
+
+    expect(section).toContain("not the mod-side argument rules");
+
+    expect(section).toContain("`claude-code.d.ts`");
+
+    expect(section).toContain("Claude Code 2.1.345");
+
+    expect(section).toContain("`update-claude-code-types`");
+
+    expect(section).toContain("no runtime validation");
+  });
+});
