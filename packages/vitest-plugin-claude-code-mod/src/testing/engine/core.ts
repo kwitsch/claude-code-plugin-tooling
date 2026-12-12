@@ -213,12 +213,14 @@ export abstract class EngineCore extends EngineBottom {
 
       const nextOf = (extra: Pick<RuntimeNext, "error" | "called"> = {}, meter = shown) =>
         withBudget(
-          Object.assign((e2: Data) => (called.value = true, step(i + 1, e2)), {
+          Object.assign((e2: Data) => (argumentCheck(h, e, e2), called.value = true, step(i + 1, e2)), {
             origin: ctx.origin,
             event,
             signal,
             to: (e2: Data, tier: TargetTier) => {
               const j = skip(i, tier);
+
+              argumentCheck(h, e, e2);
 
               called.value = true;
 
@@ -231,7 +233,15 @@ export abstract class EngineCore extends EngineBottom {
       const { $, end } = this.api(h, [...path, h], [...events, event], () => shown, ctx.site ?? ctx.caller?.site);
 
       try {
-        return yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
+        const r = yield* h.fn($, frozen(e), nextOf()) as AsyncGenerator<unknown, unknown>;
+
+        const reason = invalid(event, r, { called: called.value, own: ctx.origin.plugin !== ENGINE.plugin, input: e });
+
+        if (reason !== undefined) {
+          throw new Skipped(`${h.plugin}: returned ${reason}`);
+        }
+
+        return r;
       } catch (error) {
         if (h.catcher) {
           try {
@@ -265,6 +275,18 @@ export abstract class EngineCore extends EngineBottom {
       }
     };
 
+    const argumentCheck = (h: Hook, original: Data, e2: unknown) => {
+      if (ctx.origin.plugin !== ENGINE.plugin) {
+        return;
+      }
+
+      const reason = inputInvalid(event, e2, original);
+
+      if (reason !== undefined) {
+        throw new Skipped(`${h.plugin}: next() passed an argument with ${reason}`);
+      }
+    };
+
     const step: (i: number, e: Data, sig?: AbortSignal) => Promise<unknown> | AsyncGenerator<unknown, unknown> =
       STREAMING.has(event)
         ? stream.bind(this)
@@ -285,17 +307,7 @@ export abstract class EngineCore extends EngineBottom {
 
           const called = { value: false };
 
-          const checked = (e2: unknown) => {
-            if (ctx.origin.plugin !== ENGINE.plugin) {
-              return;
-            }
-
-            const reason = inputInvalid(event, e2, e);
-
-            if (reason !== undefined) {
-              throw new Skipped(`${h.plugin}: next() passed an argument with ${reason}`);
-            }
-          };
+          const checked = (e2: unknown) => argumentCheck(h, e, e2);
 
           const relay = (): Relay => ({ called: called.value, own: ctx.origin.plugin !== ENGINE.plugin });
           let pending: unknown;

@@ -552,11 +552,13 @@ test("a hook's budget stands still while its next is in flight", {
 test("a streaming hook's next.budget reports the budget without counting down", async ($, on) => {
   on("turn.step", async function*(_$, _e, next) {
     yield next.budget.ms;
+
+    return { turnId: "t", index: 0, answer: "a", toolUses: [], stopReason: null, usage: null };
   });
 
   const seen: Array<unknown> = [];
 
-  for await (const x of $.turn.step({})) {
+  for await (const x of $.turn.step({ turnId: "t", index: 0, model: "m", messageCount: 1 })) {
     seen.push(x);
   }
 

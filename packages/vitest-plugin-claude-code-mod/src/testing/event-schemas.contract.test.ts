@@ -15,7 +15,6 @@ const EVENT_NAME = /^[a-z]+\.[a-zA-Z]+$/;
 
 const UNCHECKED_RESULTS: ReadonlyArray<string> = [
   "plugin.register",
-  "turn.step",
   "ui.input",
   "ui.press",
   "ui.select",
@@ -41,7 +40,6 @@ const UNCHECKED_INPUTS: ReadonlyArray<string> = [
   "tool.check",
   "tool.judge",
   "tool.offer",
-  "turn.step",
   "ui.fault",
   "ui.focus",
   "ui.input",
@@ -83,6 +81,7 @@ const UNPROBEABLE: ReadonlyArray<string> = [
   "result:prompt.context",
   "result:prompt.section",
   "result:session.state",
+  "result:turn.step",
 ];
 
 const RELAYS: ReadonlyArray<Relay> = [
