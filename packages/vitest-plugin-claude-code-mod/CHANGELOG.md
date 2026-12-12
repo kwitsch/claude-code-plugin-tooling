@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.46.1
+
+### Patch Changes
+
+- 541da31: Documents and tests that the result and input rules match the declarations of Claude Code 2.1.345, and refreshes the README Compatibility table.
+
 ## 0.46.0
 
 ### Minor Changes
