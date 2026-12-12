@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.44.2
+
+### Patch Changes
+
+- 0686495: refactor: move the engine modules of `src/testing` into `src/testing/engine/`; no behavior change.
+
 ## 0.44.1
 
 ### Patch Changes
