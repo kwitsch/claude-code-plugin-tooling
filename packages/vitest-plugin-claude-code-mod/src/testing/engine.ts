@@ -70,7 +70,7 @@ export class Engine extends EngineCore {
     const caller: Caller = { plugin: hook.plugin, idx: hook.idx, hook, path, active: () => running, site };
     const origin = Object.freeze({ plugin: hook.plugin, tier: hook.tier });
 
-    const held = (): boolean => path.some((h) => selects(h.event, "command.run"));
+    const held = (): boolean => running && path.some((h) => selects(h.event, "command.run"));
 
     const check = (event: string, args: ReadonlyArray<unknown>): void => {
       const bad = argError(event, args, hook.plugin, held());
