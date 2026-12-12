@@ -70,6 +70,7 @@ const NO_COPY = "neither { path, vcs } nor { deny }";
 const NO_RELEASE = "neither { isReleased: true } nor { kept }";
 const NO_NEXT = "an answer without next (the row is kept; next(e) keeps it)";
 const DENIED_ROW = "a deny of a row the engine appends (only a plugin's own append is refused)";
+const DENY_AFTER_NEXT = "a deny after next stored the row (refuse in place of next)";
 const NO_LOAD = "neither { skip } nor the { id } next() answered";
 
 const isChange = (x: unknown): boolean => isData(x) && typeof x.path === "string" && CHANGE_STATES.has(x.state);
@@ -172,7 +173,7 @@ const RESULT_RULES: Record<string, Rule | undefined> = {
     !isData(r)
       ? NOT_OBJECT
       : r.deny !== undefined
-      ? (relay.own ? undefined : DENIED_ROW)
+      ? (relay.called ? DENY_AFTER_NEXT : relay.own ? undefined : DENIED_ROW)
       : relay.called
       ? undefined
       : NO_NEXT,
