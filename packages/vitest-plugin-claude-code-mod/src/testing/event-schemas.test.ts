@@ -247,6 +247,18 @@ const LOOSER_THAN_DECLARED = {
   "input:turn.start.text": NOT_PROBED,
 } satisfies Readonly<Record<string, string>>;
 
+const UNPROBEABLE: ReadonlyArray<string> = [
+  "input:config.set",
+  "input:prompt.context",
+  "input:session.compact",
+  "result:prompt.attachment",
+  "result:prompt.autocomplete",
+  "result:prompt.compose",
+  "result:prompt.context",
+  "result:prompt.section",
+  "result:session.state",
+];
+
 const RELAYS: ReadonlyArray<Relay> = [
   { called: false, own: false },
   { called: false, own: true },
@@ -315,12 +327,25 @@ const stricter = (side: Side): ReadonlyArray<string> =>
     )
     .toSorted();
 
+const singleClosed = (side: Side, event: string): Alternative | undefined => {
+  const alts = alternativesOf(side, event);
+  const only = alts[0];
+
+  return alts.length === 1 && only !== undefined && !only.open ? only : undefined;
+};
+
+const unprobeable = (side: Side): ReadonlyArray<string> =>
+  [...side.ruled].flatMap((event) => {
+    const only = singleClosed(side, event);
+
+    return only !== undefined && !accepted(side, event, sampled(only)) ? [`${side.name}:${event}`] : [];
+  }).toSorted();
+
 const looser = (side: Side): ReadonlyArray<string> =>
   [...side.ruled].flatMap((event) => {
-    const alts = alternativesOf(side, event);
-    const only = alts[0];
+    const only = singleClosed(side, event);
 
-    if (alts.length !== 1 || only === undefined || only.open) {
+    if (only === undefined || !accepted(side, event, sampled(only))) {
       return [];
     }
 
@@ -385,6 +410,14 @@ describe("rules against the pinned declaration", () => {
           stricter(side),
           exempted(STRICTER_THAN_DECLARED, side),
           remedy(`rules stricter than the declaration (${side.name}): file an issue, then list "${side.name}:<event>"`),
+        );
+      });
+
+      it("every probed event accepts its own sample, except the listed ones", () => {
+        assert.deepEqual(
+          unprobeable(side),
+          UNPROBEABLE.filter((key) => key.startsWith(`${side.name}:`)),
+          remedy(`events whose sample the rule rejects, so no member can be probed (${side.name})`),
         );
       });
 

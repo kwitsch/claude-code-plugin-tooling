@@ -76,22 +76,6 @@ const hasArguments = (node: Data): boolean => isData(node.typeArguments) || isDa
 const referenceName = (node: Data): string | undefined =>
   isData(node.typeName) && node.typeName.type === "Identifier" ? nameOf(node.typeName) : undefined;
 
-const literalMember = (literal: unknown): Member => {
-  if (!isData(literal) || literal.type !== "Literal") {
-    return OTHER;
-  }
-
-  const value = literal.value;
-
-  return typeof value === "string"
-    ? { kind: "string", sample: value }
-    : typeof value === "number"
-    ? { kind: "number", sample: value }
-    : typeof value === "boolean"
-    ? { kind: "boolean", sample: value }
-    : OTHER;
-};
-
 const kindOf = (type: unknown, decls: Declarations, seen: ReadonlySet<string>): Member => {
   const node = unwrap(type);
 
@@ -111,9 +95,13 @@ const kindOf = (type: unknown, decls: Declarations, seen: ReadonlySet<string>): 
     case "TSTupleType":
       return { kind: "list", sample: [] };
     case "TSTypeLiteral":
-      return Object.keys(membersOf(node.members, decls)).length === 0 ? { kind: "object", sample: {} } : OTHER;
-    case "TSLiteralType":
-      return literalMember(node.literal);
+      return Object.keys(membersOf(node.members, decls, seen)).length === 0 ? { kind: "object", sample: {} } : OTHER;
+    case "TSLiteralType": {
+      const value = isData(node.literal) && node.literal.type === "Literal" ? node.literal.value : undefined;
+      const t = typeof value;
+
+      return t === "string" || t === "number" || t === "boolean" ? { kind: t, sample: value } : OTHER;
+    }
     case "TSUnionType": {
       const parts = listOf(node.types).map((part) => kindOf(part, decls, seen));
       const first = parts[0];
@@ -141,7 +129,7 @@ const kindOf = (type: unknown, decls: Declarations, seen: ReadonlySet<string>): 
   }
 };
 
-const membersOf = (list: unknown, decls: Declarations): Readonly<Record<string, Member>> => {
+const membersOf = (list: unknown, decls: Declarations, seen: ReadonlySet<string>): Readonly<Record<string, Member>> => {
   const required: Record<string, Member> = {};
 
   for (const member of listOf(list)) {
@@ -156,7 +144,7 @@ const membersOf = (list: unknown, decls: Declarations): Readonly<Record<string, 
       continue;
     }
 
-    required[key] = kindOf(type, decls, new Set());
+    required[key] = kindOf(type, decls, seen);
   }
 
   return required;
@@ -189,13 +177,13 @@ const referenceOf = (node: Data, decls: Declarations, seen: ReadonlySet<string>)
   const own: Alternative = {
     required: Object.fromEntries(
       declared.flatMap((declaration) =>
-        Object.entries(membersOf(isData(declaration.body) ? declaration.body.body : [], decls))
+        Object.entries(membersOf(isData(declaration.body) ? declaration.body.body : [], decls, inside))
       ),
     ),
     open: false,
   };
 
-  return declared
+  const parents = declared
     .flatMap((declaration) => listOf(declaration.extends))
     .reduce<ReadonlyArray<Alternative>>(
       (all, parent) =>
@@ -209,8 +197,10 @@ const referenceOf = (node: Data, decls: Declarations, seen: ReadonlySet<string>)
             )
             : [OPEN],
         ),
-      [own],
+      [{ required: {}, open: false }],
     );
+
+  return cross(parents, [own]);
 };
 
 const alternativesOf = (type: unknown, decls: Declarations, seen: ReadonlySet<string>): ReadonlyArray<Alternative> => {
@@ -222,7 +212,7 @@ const alternativesOf = (type: unknown, decls: Declarations, seen: ReadonlySet<st
 
   switch (node.type) {
     case "TSTypeLiteral":
-      return [{ required: membersOf(node.members, decls), open: false }];
+      return [{ required: membersOf(node.members, decls, seen), open: false }];
     case "TSTypeReference":
       return referenceOf(node, decls, seen);
     case "TSUnionType":
