@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.45.1
+
+### Patch Changes
+
+- 2c718f1: refactor: move the hook-chain selection out of the engine core module; no behavior change.
+
 ## 0.45.0
 
 ### Minor Changes
