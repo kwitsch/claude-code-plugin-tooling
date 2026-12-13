@@ -23,7 +23,7 @@ export interface ClaudeCodeModOptions {
   readonly userConfig?: Readonly<Record<string, unknown>>;
   /** The `userConfig` entries (`type`, `default`, `min`, `max`, `required`, ...) of a project that does not declare them in package.json, for example through the `manifest` option of the Rolldown plugin or the tsdown preset; merged over the package.json entries per key. A test's `options` are checked against them, and their `default` values start the `options`. */
   readonly declared?: Readonly<Record<string, unknown>>;
-  /** Maps the `claude-code/testing` import to this package's kit (default true). */
+  /** Maps the `claude-code/testing` import to this package's kit and the `claude-code` import to its state helpers (`atom`, `derive`, `memberOf`, `read`, `update`) (default true). */
   readonly alias?: boolean;
   /** Checks the mod's modules against the Claude Code mod sandbox (default true); `false`, or `false` for a single rule, reports violations as warnings instead of failing the run. */
   readonly strictSandbox?:
@@ -40,6 +40,10 @@ interface HookContext {
 
 const TESTING_ENTRY = fileURLToPath(
   new URL(import.meta.url.endsWith(".ts") ? "./testing/index.ts" : "./testing.mjs", import.meta.url),
+);
+
+const ATOMS_ENTRY = fileURLToPath(
+  new URL(import.meta.url.endsWith(".ts") ? "./testing/atoms.ts" : "./atoms.mjs", import.meta.url),
 );
 
 const SANDBOX_RULES = ["imports", "computedImport", "globals", "timers", "size"] as const;
@@ -85,7 +89,7 @@ const toKey = (id: string): string => {
 /**
  * The Vite plugin that runs `claude-code/testing` tests of a Claude Code mod under Vitest.
  *
- * @param options - The mod under test, its `userConfig`, whether to alias `claude-code/testing` and how strictly to check the sandbox.
+ * @param options - The mod under test, its `userConfig`, whether to alias `claude-code/testing` and `claude-code` and how strictly to check the sandbox.
  * @returns The Vite plugin.
  */
 export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options) => {
@@ -328,7 +332,12 @@ export const claudeCodeMod: (options: ClaudeCodeModOptions) => Plugin = (options
       };
 
       if (options.alias !== false) {
-        resolved.resolve = { alias: [{ find: /^claude-code\/testing$/, replacement: TESTING_ENTRY }] };
+        resolved.resolve = {
+          alias: [
+            { find: /^claude-code\/testing$/, replacement: TESTING_ENTRY },
+            { find: /^claude-code$/, replacement: ATOMS_ENTRY },
+          ],
+        };
       }
 
       return resolved;
