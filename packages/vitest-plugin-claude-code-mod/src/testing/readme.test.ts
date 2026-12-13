@@ -542,7 +542,7 @@ describe("README declared shapes", () => {
 
     expect(section).toContain("`claude-code.d.ts`");
 
-    expect(section).toContain("Claude Code 2.1.345");
+    expect(section).toContain("Claude Code 2.1.346");
 
     expect(section).toContain("`update-claude-code-types`");
 
