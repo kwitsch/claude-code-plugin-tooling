@@ -1,0 +1,206 @@
+/* oxlint-disable quality/no-unknown-returns, typescript/no-unsafe-type-assertion -- the runtime values of the official claude-code module live together in the one file the alias targets; they carry arbitrary plugin state (unknown), and one untyped body implements each official overloaded function type */
+import type {
+  Atom,
+  AtomFunction,
+  Derived,
+  DeriveFunction,
+  MemberOfFunction,
+  ReadFunction,
+  StateAddress,
+  StateDollar,
+  StateRead,
+  StateSetOptions,
+  StateSetResult,
+  UpdateFunction,
+} from "claude-code";
+
+type RawState = {
+  readonly get: (ref: StateAddress) => Promise<StateRead>;
+  readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<StateSetResult>;
+};
+
+type Loaded = { readonly value: unknown; readonly versions: ReadonlyArray<number> };
+
+type Entry = {
+  readonly versions: ReadonlyArray<number>;
+  readonly values: ReadonlyArray<unknown>;
+  readonly value: unknown;
+};
+
+const NOT_A_SOURCE = "read: the source is neither an atom, a derived value nor a state reference";
+
+const NOT_A_TARGET = "update: the target is neither an atom nor a state reference";
+
+const cache = new WeakMap<Derived<unknown>, Entry>();
+
+const stateOf = ($: StateDollar): RawState => $.state as never;
+
+const isAtom = (v: unknown): v is Atom<unknown> =>
+  typeof v === "object" && v !== null && Object.hasOwn(v, "initial") && Object.hasOwn(v, "ref") && "ref" in v
+  && typeof v.ref === "object" && v.ref !== null;
+
+const isDerived = (v: unknown): v is Derived<unknown> =>
+  typeof v === "object" && v !== null && "sources" in v && Array.isArray(v.sources) && "compute" in v
+  && typeof v.compute === "function";
+
+const isAddress = (v: unknown): v is StateAddress =>
+  typeof v === "object" && v !== null && "plugin" in v && typeof v.plugin === "string" && "key" in v
+  && typeof v.key === "string";
+
+const isSource = (v: unknown): boolean => isAtom(v) || isDerived(v) || isAddress(v);
+
+const addressOf = (plugin: string, key: string, id: string | undefined): StateAddress =>
+  Object.freeze(id === undefined ? { plugin, key } : { plugin, key, id });
+
+const atomOf = (ref: StateAddress, initial: unknown, shape: string | undefined): Atom<unknown> =>
+  Object.freeze(shape === undefined ? { ref, initial } : { ref, initial, shape });
+
+const shapeOf = (options: unknown): string | undefined => {
+  if (options === undefined) {
+    return undefined;
+  }
+
+  if (typeof options === "object" && options !== null && "shape" in options && typeof options.shape === "string") {
+    return options.shape;
+  }
+
+  throw new TypeError("atom: options.shape must be a string");
+};
+
+const same = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>): boolean =>
+  a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+
+const unwrap = (a: Atom<unknown>, r: StateRead): unknown => {
+  if (a.shape === undefined) {
+    return r.value === undefined ? a.initial : r.value;
+  }
+
+  const stored = r.value;
+
+  return typeof stored === "object" && stored !== null && "shape" in stored && stored.shape === a.shape
+      && "value" in stored
+    ? stored.value
+    : a.initial;
+};
+
+const load = async ($: StateDollar, source: unknown): Promise<Loaded> => {
+  if (isAtom(source)) {
+    const r = await stateOf($).get(source.ref);
+
+    return { value: unwrap(source, r), versions: [r.version] };
+  }
+
+  if (isDerived(source)) {
+    const values: Array<unknown> = [];
+    const versions: Array<number> = [];
+
+    for (const s of source.sources) {
+      const loaded = await load($, s);
+
+      values.push(loaded.value);
+
+      versions.push(...loaded.versions);
+    }
+
+    const hit = cache.get(source);
+
+    if (hit !== undefined && same(hit.versions, versions) && same(hit.values, values)) {
+      return { value: hit.value, versions };
+    }
+
+    const compute = source.compute as (...args: Array<unknown>) => unknown;
+    const value = compute(...values);
+
+    cache.set(source, { versions, values, value });
+
+    return { value, versions };
+  }
+
+  if (isAddress(source)) {
+    const r = await stateOf($).get(addressOf(source.plugin, source.key, source.id));
+
+    return { value: r.value, versions: [r.version] };
+  }
+
+  throw new TypeError(NOT_A_SOURCE);
+};
+
+/** `atom(ref, initial, options?)`: a frozen named value with its initial; given `{ shape }`, kept under that tag. Pure. */
+export const atom: AtomFunction = (ref: unknown, initial: unknown, options?: unknown): Atom<unknown> => {
+  if (!isAddress(ref)) {
+    throw new TypeError("atom: ref must be { plugin, key, id? } with a string plugin and key");
+  }
+
+  const id: unknown = ref.id;
+
+  if (id !== undefined && typeof id !== "string") {
+    throw new TypeError("atom: ref.id must be a string when given");
+  }
+
+  return atomOf(addressOf(ref.plugin, ref.key, id), initial, shapeOf(options));
+};
+
+/** `memberOf(family, e)`: the member of a family atom or family reference keyed by `e.requestId`. Pure. */
+export const memberOf: MemberOfFunction = ((family: unknown, e: unknown): Atom<unknown> | StateAddress => {
+  const requestId: unknown = typeof e === "object" && e !== null && "requestId" in e ? e.requestId : undefined;
+
+  if (typeof requestId !== "string" || requestId === "") {
+    throw new TypeError("memberOf: e.requestId must be a non-empty string");
+  }
+
+  if (isAtom(family)) {
+    return atomOf(addressOf(family.ref.plugin, family.ref.key, requestId), family.initial, family.shape);
+  }
+
+  if (isAddress(family)) {
+    return addressOf(family.plugin, family.key, requestId);
+  }
+
+  throw new TypeError("memberOf: the family is neither an atom nor a state reference");
+}) as never;
+
+/** `derive(sources, compute)`: a frozen description of a value computed from atoms, derived values and references. Pure. */
+export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Derived<unknown> => {
+  if (!Array.isArray(sources) || !sources.every(isSource)) {
+    throw new TypeError("derive: sources must be a list of atoms, derived values and state references");
+  }
+
+  if (typeof compute !== "function") {
+    throw new TypeError("derive: compute must be a function");
+  }
+
+  return Object.freeze({ sources: Object.freeze([...(sources as ReadonlyArray<unknown>)]), compute }) as never;
+}) as never;
+
+/** `read($, source)`: the value of an atom (its initial while absent), a derived value or a plain reference, one `$.state.get` per value. */
+export const read: ReadFunction = async ($: StateDollar, source: unknown): Promise<unknown> =>
+  (await load($, source)).value;
+
+/** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss; resolves what it wrote. */
+export const update: UpdateFunction = async (
+  $: StateDollar,
+  target: unknown,
+  change: (value: unknown) => unknown,
+  options?: Pick<StateSetOptions, "lasts">,
+): Promise<unknown> => {
+  if (!isAtom(target) && !isAddress(target)) {
+    throw new TypeError(NOT_A_TARGET);
+  }
+
+  const ref = isAtom(target) ? target.ref : addressOf(target.plugin, target.key, target.id);
+  const extra = options?.lasts === undefined ? {} : { lasts: options.lasts };
+  let next: unknown;
+  let written: StateSetResult;
+
+  do {
+    const r = await stateOf($).get(ref);
+
+    next = change(isAtom(target) ? unwrap(target, r) : r.value);
+
+    const stored = isAtom(target) && target.shape !== undefined ? { shape: target.shape, value: next } : next;
+
+    written = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
+  } while (!written.isSet);
+
+  return next;
+};

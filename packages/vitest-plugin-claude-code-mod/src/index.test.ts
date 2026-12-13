@@ -13,6 +13,7 @@ import claudeCodeModDefault, { claudeCodeMod } from "./index.js";
 import { inlinePattern } from "./inline-pattern.js";
 
 const TESTING = fileURLToPath(new URL("./testing/index.ts", import.meta.url));
+const ATOMS = fileURLToPath(new URL("./testing/atoms.ts", import.meta.url));
 let root = "";
 
 beforeEach(async () => {
@@ -50,14 +51,19 @@ const runConfig = async (plugin: Plugin, at = root) => {
 const escapeRegExp = (s: string) => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 describe("claudeCodeMod", () => {
-  it("aliases claude-code/testing and provides the plugin name, the mods and the userConfig defaults", async () => {
+  it("aliases claude-code/testing and claude-code and provides the plugin name, the mods and the userConfig defaults", async () => {
     await writeProject({
       name: "@scope/my-mod",
       userConfig: { greeting: { type: "string", default: "hi" }, flag: { type: "boolean" }, odd: "x" },
     });
 
     expect(await runConfig(claudeCodeMod({ mod: "hooks/register.js" }))).toMatchObject({
-      resolve: { alias: [{ find: /^claude-code\/testing$/, replacement: TESTING }] },
+      resolve: {
+        alias: [
+          { find: /^claude-code\/testing$/, replacement: TESTING },
+          { find: /^claude-code$/, replacement: ATOMS },
+        ],
+      },
       test: {
         provide: {
           claudeCodeMod: {

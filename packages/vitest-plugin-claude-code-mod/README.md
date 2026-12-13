@@ -71,7 +71,7 @@ For type checking, the kit's `claude-code/testing` entry is typed by Claude Code
 | `mod`           | required               | The mod's register module, relative to the Vite root or absolute. An array loads several modules in order, as one plugin.                                                                                                                                                                                    |
 | `declared`      | `package.json` entries | The `userConfig` entries of a project that declares them elsewhere, such as the `manifest` option; merged over the `package.json` entries per key, checked against a test's `options`, and their `default` values start the `options`. Must be JSON-serializable.                                            |
 | `userConfig`    | `userConfig` defaults  | The `options` handed to `register`, merged shallowly over the `package.json` defaults. Must be JSON-serializable.                                                                                                                                                                                            |
-| `alias`         | `true`                 | Map the `claude-code/testing` import to this package's kit.                                                                                                                                                                                                                                                  |
+| `alias`         | `true`                 | Map the `claude-code/testing` import to this package's kit and the `claude-code` import to its state helpers (`atom`, `derive`, `memberOf`, `read`, `update`); see [Atoms](#atoms). `false` leaves both imports to your own resolution.                                                                      |
 | `strictSandbox` | `true`                 | Check the mod's modules against the Claude Code mod sandbox and fail the test that loads a violating module. `false`, or `false` for a single rule (`{ timers: false }`; the rules are `imports`, `computedImport`, `globals`, `timers` and `size`), only warns. See [Sandbox check](#sandbox-check).        |
 | `portable`      | `false`                | Warns, with file and line, when a test calls an `expect` matcher that is not among the ones the official kit documents, and when an inline plugin's `register` uses a variable of the test file; `"error"` fails the test instead. The default `false` reports nothing. See [Portable mode](#portable-mode). |
 
@@ -176,6 +176,33 @@ Rules:
 - Runner globals (`vi`, `expect`, `describe`, `test`, `it`) used inside `register` are reported as an imported binding when the test file imports them. They are not detected when Vitest's `globals: true` puts them on `globalThis`.
 - A `register` whose source cannot be read (a bound or native function, a source the parser rejects, a source over the parser's size or nesting limit) is not checked and gets a "was not checked" warning in both modes; it never fails the test.
 - Under `coverage.provider: "istanbul"`, a `register` in an instrumented file carries istanbul's counter calls, which are reported as names from outside its source. Test files are excluded from coverage by default. For such coverage runs, use the v8 provider or leave `portable` off.
+
+## Atoms
+
+With the default `alias: true`, the plugin also maps the bare `claude-code` import to state helpers over the kit's `$.state`, so a mod that uses atoms runs under Vitest:
+
+```js
+import { atom, read, update } from "claude-code";
+
+const count = atom({ plugin: "counter", key: "count" }, 0);
+
+export function register(on) {
+  on("command.run", { command: "count" }, async ($) => {
+    await update($, count, (n) => n + 1);
+    return { text: String(await read($, count)) };
+  });
+}
+```
+
+The import provides the five values Claude Code's `claude-code` module declares: `atom`, `derive`, `memberOf`, `read` and `update`. They act only through `$.state.get` and `$.state.set`, so each test starts with empty state and the per-test store, its versions and its redraws stay the kit's:
+
+- `read` of an atom answers its initial while nothing is written; `read` of a plain reference answers `undefined` then.
+- An atom given `{ shape }` stores the `Shaped<T>` wrapper `{ shape, value }` and reads a value stored under another shape as absent.
+- `update` writes with `ifVersion` and applies its function again after a missed write; it hands `lasts` on to `$.state.set`.
+- A `ui.render` hook that `read`s a value is drawn again when it is written.
+- `derive` reuses its last result while every source stands at the same version with the same value, and computes again otherwise.
+
+Set `alias: false` if you resolve `claude-code` yourself, for example to another simulator; that also leaves `claude-code/testing` to you. Atoms are meant for mod modules: an inline plugin's `register` that uses an `atom` imported in the test file is reported as an imported binding in [Portable mode](#portable-mode), because `claude plugin test` serializes `register`.
 
 ## Kit
 
