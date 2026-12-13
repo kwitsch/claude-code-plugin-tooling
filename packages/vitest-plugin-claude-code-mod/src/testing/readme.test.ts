@@ -263,7 +263,7 @@ describe("README checked results", () => {
 
     expect(text).not.toContain("with `model` set to `\"inherit\"`");
 
-    expect(text).toContain("claude plugin test` 2.1.345");
+    expect(text).toContain("claude plugin test` 2.1.346");
   });
 
   it("words a malformed ui.render answer without an Error prefix and drops the old catch-all sentence", async () => {
@@ -366,7 +366,7 @@ describe("README checked inputs", () => {
       "`<plugin>'s <event> hook was skipped: <plugin>: next() passed an argument with <reason>`",
     );
 
-    expect(section).toContain("`claude plugin test` 2.1.345");
+    expect(section).toContain("`claude plugin test` 2.1.346");
 
     expect(section).toContain("`props: {}`");
   });
@@ -505,7 +505,7 @@ describe("README checked mod-side arguments", () => {
       expect(section).toContain(message);
     }
 
-    expect(section).toContain("`claude plugin test` 2.1.345");
+    expect(section).toContain("`claude plugin test` 2.1.346");
 
     expect(section).toContain("throw synchronously");
 
