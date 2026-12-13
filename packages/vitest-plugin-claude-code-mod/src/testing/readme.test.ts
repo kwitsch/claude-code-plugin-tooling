@@ -549,3 +549,26 @@ describe("README declared shapes", () => {
     expect(section).toContain("no runtime validation");
   });
 });
+
+describe("README atoms", () => {
+  it("documents the claude-code alias with an atom example and the alias option", async () => {
+    const text = await readme();
+
+    expect(text).toContain("## Atoms");
+
+    const start = text.indexOf("## Atoms");
+    const section = text.slice(start, text.indexOf("## Kit", start));
+
+    expect(section).toContain("import { atom, read, update } from \"claude-code\";");
+
+    expect(section).toContain("`alias: false`");
+
+    for (const name of ["`atom`", "`derive`", "`memberOf`", "`read`", "`update`"]) {
+      expect(section).toContain(name);
+    }
+
+    expect(text).toContain(
+      "Map the `claude-code/testing` import to this package's kit and the `claude-code` import to its state helpers",
+    );
+  });
+});
