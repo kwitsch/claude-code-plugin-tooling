@@ -169,7 +169,7 @@ export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Der
     throw new TypeError("derive: compute must be a function");
   }
 
-  return Object.freeze({ sources: Object.freeze([...sources]), compute }) as never;
+  return Object.freeze({ sources: Object.freeze([...(sources as ReadonlyArray<unknown>)]), compute }) as never;
 }) as never;
 
 /** `read($, source)`: the value of an atom (its initial while absent), a derived value or a plain reference, one `$.state.get` per value. */
