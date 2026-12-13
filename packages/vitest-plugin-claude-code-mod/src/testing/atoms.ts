@@ -161,13 +161,7 @@ export const memberOf: MemberOfFunction = ((family: unknown, e: unknown): Atom<u
 
 /** `derive(sources, compute)`: a frozen description of a value computed from atoms, derived values and references. Pure. */
 export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Derived<unknown> => {
-  if (!Array.isArray(sources)) {
-    throw new TypeError("derive: sources must be a list of atoms, derived values and state references");
-  }
-
-  const list: ReadonlyArray<unknown> = sources;
-
-  if (!list.every(isSource)) {
+  if (!Array.isArray(sources) || !sources.every(isSource)) {
     throw new TypeError("derive: sources must be a list of atoms, derived values and state references");
   }
 
@@ -175,7 +169,7 @@ export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Der
     throw new TypeError("derive: compute must be a function");
   }
 
-  return Object.freeze({ sources: Object.freeze([...list]), compute }) as never;
+  return Object.freeze({ sources: Object.freeze([...sources]), compute }) as never;
 }) as never;
 
 /** `read($, source)`: the value of an atom (its initial while absent), a derived value or a plain reference, one `$.state.get` per value. */
