@@ -47,6 +47,8 @@ it("Issue codes are exactly ISSUE_CODES, unique and kebab-case", () => {
     | "hook-types-stale"
     | "hook-placeholder-unknown"
     | "mod-invalid"
+    | "file-stray"
+    | "asset-redundant"
   >();
 
   expect(new Set(ISSUE_CODES).size).toBe(ISSUE_CODES.length);

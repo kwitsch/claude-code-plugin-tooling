@@ -1,18 +1,27 @@
-import { stat } from "node:fs/promises";
-import { join, posix } from "node:path";
+import { lstat, readdir, stat } from "node:fs/promises";
+import { join, posix, relative, sep } from "node:path";
 import type { BuildEntry } from "./build-entry.js";
-import { OUTPUT_DIRS } from "./issue-helpers.js";
-import type { Issue } from "./issue.js";
+import { invalid, OUTPUT_DIRS } from "./issue-helpers.js";
+import type { Issue, IssueCode } from "./issue.js";
 import type { ManifestPath } from "./manifest-paths.js";
 import { manifestPaths } from "./manifest-paths.js";
 import type { PluginManifest } from "./plugin-manifest.js";
+import { badPath } from "./source-path.js";
+import type { IssuePath } from "./validate-manifest.js";
 import { label, show } from "./validate-manifest.js";
 
 export interface LayoutInput {
   readonly outDir: string;
   readonly manifest: PluginManifest;
   readonly entries?: ReadonlyArray<BuildEntry>;
+  /** Enables the stray-file check: every file in outDir must be allowed, and test files, TypeScript sources, CLAUDE.md and symlinks are forbidden. `copies` are paths the build copies in (single files, relative to outDir); `allow` is the raw package.json `pluginBuild.assets` value, a list of extra allowed paths where a folder allows its subtree and an exact file entry also lifts the test/source/CLAUDE.md ban for that file. */
+  readonly stray?: {
+    readonly copies: ReadonlyArray<string>;
+    readonly allow?: unknown;
+  };
 }
+
+type StrayInput = NonNullable<LayoutInput["stray"]>;
 
 async function kindOf(target: string) {
   try {
@@ -44,6 +53,8 @@ function expectedKind({ field, path }: ManifestPath) {
 
 const relativeFile = (value: string) => posix.normalize(value.replaceAll("\\", "/")).replace(/(.)\/$/, "$1");
 
+const hasParentSegment = (value: string) => value.split(/[\\/]/).includes("..");
+
 const err = (code: Issue["code"], message: string, file: string, path?: Issue["path"]) => ({
   severity: "error",
   code,
@@ -52,8 +63,233 @@ const err = (code: Issue["code"], message: string, file: string, path?: Issue["p
   file,
 } satisfies Issue);
 
+const ASSETS_PATH = ["pluginBuild", "assets"] as const;
+
+const assetsIssue = (path: IssuePath, value: unknown, reason: string, code: IssueCode) =>
+  ({ ...invalid(path, value, reason, code), file: "package.json" }) satisfies Issue;
+
+const FIXED_FILES = [
+  ".claude-plugin/plugin.json",
+  "hooks/hooks.json",
+  ".mcp.json",
+  "README.md",
+  "LICENSE.md",
+  "LICENSE",
+  "LICENSE.txt",
+];
+
+function forbidden(rel: string) {
+  if (rel.includes(".test.") || /(^|\/)tests\//.test(rel)) {
+    return "a test file";
+  }
+
+  if (posix.basename(rel) === "CLAUDE.md") {
+    return "a CLAUDE.md file";
+  }
+
+  if (/\.(?:[cm]?ts|tsx)$/.test(rel) && !/\.d\.[cm]?ts$/.test(rel)) {
+    return "a TypeScript source file";
+  }
+
+  return undefined;
+}
+
+interface AllowRule {
+  readonly reason: string;
+  readonly test: (file: string) => boolean;
+}
+
+const exact = (path: string, reason: string): AllowRule => ({ reason, test: (file) => file === path });
+
+const subtree = (path: string, reason: string): AllowRule => ({
+  reason,
+  test: (file) => file === path || file.startsWith(`${path}/`),
+});
+
+interface ListedAsset {
+  readonly index: number;
+  readonly entry: string;
+  readonly path: string;
+}
+
+function readAllowList(allow: unknown) {
+  const issues: Array<Issue> = [];
+  const listed: Array<ListedAsset> = [];
+
+  if (allow === undefined) {
+    return { issues, listed };
+  }
+
+  if (!Array.isArray(allow)) {
+    issues.push(assetsIssue([...ASSETS_PATH], allow, "must be an array of strings", "field-type"));
+
+    return { issues, listed };
+  }
+
+  const list: ReadonlyArray<unknown> = allow;
+
+  for (const [index, entry] of list.entries()) {
+    const path = [...ASSETS_PATH, index];
+
+    if (typeof entry !== "string") {
+      issues.push(assetsIssue(path, entry, "must be a string", "field-type"));
+
+      continue;
+    }
+
+    const rel = relativeFile(entry);
+
+    if (badPath(entry) || rel === ".") {
+      issues.push(assetsIssue(path, entry, "must be a relative path without \"..\"", "path-invalid"));
+
+      continue;
+    }
+
+    listed.push({ index, entry, path: rel });
+  }
+
+  return { issues, listed };
+}
+
+function derivedRules(manifest: PluginManifest, entries: ReadonlyArray<BuildEntry>, copies: ReadonlyArray<string>) {
+  const rules: Array<AllowRule> = FIXED_FILES.map((file) => exact(file, "always allowed"));
+
+  for (const { path, value } of manifestPaths(new Map(Object.entries(manifest)))) {
+    if (!hasParentSegment(value)) {
+      rules.push(subtree(relativeFile(value), label(path)));
+    }
+  }
+
+  if (typeof manifest.icon === "string" && !hasParentSegment(manifest.icon)) {
+    rules.push(subtree(relativeFile(manifest.icon), "icon"));
+  }
+
+  for (const entry of entries) {
+    rules.push(exact(entry.output, "a build output"));
+
+    if (entry.kind === "bundle") {
+      rules.push(subtree(posix.dirname(entry.output), "a build output"));
+    }
+  }
+
+  const modDirs = new Set(entries.flatMap((entry) => entry.kind === "mod" ? [posix.dirname(entry.output)] : []));
+
+  rules.push({
+    reason: "a build output",
+    test: (file) => file.endsWith(".js") && modDirs.has(posix.dirname(file)),
+  });
+
+  for (const copy of copies) {
+    rules.push(exact(relativeFile(copy), "a copied file"));
+  }
+
+  return rules;
+}
+
+const byRel = (a: { readonly rel: string }, b: { readonly rel: string }) => {
+  if (a.rel < b.rel) {
+    return -1;
+  }
+
+  return a.rel > b.rel ? 1 : 0;
+};
+
+const notNamed = (rel: string) =>
+  err(
+    "file-stray",
+    `${show(rel)} is not named by the manifest, a copied file, a build output or pluginBuild.assets`,
+    rel,
+  );
+
+async function checkStray(
+  outDir: string,
+  manifest: PluginManifest,
+  entries: ReadonlyArray<BuildEntry>,
+  stray: StrayInput,
+) {
+  const { issues: listIssues, listed } = readAllowList(stray.allow);
+
+  const derived = derivedRules(manifest, entries, stray.copies);
+
+  const redundant: Array<Issue> = [];
+
+  for (const { index, entry, path } of listed) {
+    if (forbidden(path) !== undefined) {
+      continue;
+    }
+
+    const covering = derived.find((rule) => rule.test(path));
+
+    if (covering !== undefined) {
+      redundant.push({
+        ...assetsIssue([...ASSETS_PATH, index], entry, `already allowed by ${covering.reason}`, "asset-redundant"),
+        severity: "warning",
+      });
+    }
+  }
+
+  const head: Array<Issue> = [...listIssues, ...redundant];
+
+  if ((await lstat(outDir)).isSymbolicLink()) {
+    return [
+      ...head,
+      err("path-invalid", `outDir ${show(outDir)} is a symlink; the plugin output must be a real directory`, outDir),
+    ];
+  }
+
+  const rules: Array<AllowRule> = [...derived, ...listed.map(({ path }) => subtree(path, "pluginBuild.assets"))];
+
+  const found: Array<{ readonly rel: string; readonly issue: Issue }> = [];
+
+  for (const dirent of await readdir(outDir, { recursive: true, withFileTypes: true })) {
+    if (dirent.isDirectory()) {
+      continue;
+    }
+
+    const rel = relative(outDir, join(dirent.parentPath, dirent.name)).split(sep).join("/");
+
+    if (dirent.isSymbolicLink()) {
+      found.push({
+        rel,
+        issue: err("file-stray", `${show(rel)} is a symlink; symlinks are not allowed in the plugin`, rel),
+      });
+
+      continue;
+    }
+
+    if (!dirent.isFile()) {
+      found.push({ rel, issue: notNamed(rel) });
+
+      continue;
+    }
+
+    const reason = forbidden(rel);
+
+    if (reason !== undefined) {
+      if (!listed.some(({ path }) => path === rel)) {
+        found.push({
+          rel,
+          issue: err(
+            "file-stray",
+            `${show(rel)} is ${reason}; the plugin may not ship it unless pluginBuild.assets names this exact file`,
+            rel,
+          ),
+        });
+      }
+
+      continue;
+    }
+
+    if (!rules.some((rule) => rule.test(rel))) {
+      found.push({ rel, issue: notNamed(rel) });
+    }
+  }
+
+  return [...head, ...found.toSorted(byRel).map(({ issue }) => issue)];
+}
+
 export async function validateLayout(input: LayoutInput): Promise<ReadonlyArray<Issue>> {
-  const { outDir, manifest, entries = [] } = input;
+  const { outDir, manifest, entries = [], stray } = input;
 
   const root = await kindOf(outDir);
 
@@ -73,7 +309,7 @@ export async function validateLayout(input: LayoutInput): Promise<ReadonlyArray<
   const checkPath = async (item: ManifestPath) => {
     const { path, value } = item;
 
-    if (value.split(/[\\/]/).includes("..")) {
+    if (hasParentSegment(value)) {
       return undefined;
     }
 
@@ -107,5 +343,11 @@ export async function validateLayout(input: LayoutInput): Promise<ReadonlyArray<
     ),
   ];
 
-  return (await Promise.all(checks)).filter((issue) => issue !== undefined);
+  const issues = (await Promise.all(checks)).filter((issue) => issue !== undefined);
+
+  if (stray === undefined) {
+    return issues;
+  }
+
+  return [...issues, ...(await checkStray(outDir, manifest, entries, stray))];
 }
