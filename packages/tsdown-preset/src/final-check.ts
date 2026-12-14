@@ -3,7 +3,7 @@ import { validateLayout } from "@kwitsch/claude-code-plugin-core";
 import type { LoadedProject } from "@kwitsch/rolldown-plugin-claude-code";
 import { formatProblems, issueLine } from "@kwitsch/rolldown-plugin-claude-code";
 import { execFile } from "node:child_process";
-import { chmod } from "node:fs/promises";
+import { chmod, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Logger } from "tsdown";
@@ -163,7 +163,24 @@ export async function finalCheck(
   );
 
   if (project.manifest !== undefined) {
-    report(await validateLayout({ outDir, manifest: project.manifest, entries: project.entries }), strict, logger);
+    const pkg: unknown = JSON.parse(await readFile(join(project.root, "package.json"), "utf8"));
+    const pluginBuild: unknown = typeof pkg === "object" && pkg !== null && "pluginBuild" in pkg
+      ? pkg.pluginBuild
+      : undefined;
+    const allow: unknown = typeof pluginBuild === "object" && pluginBuild !== null && "assets" in pluginBuild
+      ? pluginBuild.assets
+      : undefined;
+
+    report(
+      await validateLayout({
+        outDir,
+        manifest: project.manifest,
+        entries: project.entries,
+        stray: { copies: [...project.files.map((file) => file.output), ...project.assets], allow },
+      }),
+      strict,
+      logger,
+    );
   }
 
   if (validate === false) {

@@ -1,6 +1,6 @@
 import { loadProject } from "@kwitsch/rolldown-plugin-claude-code";
-import { chmod, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { finalCheck } from "./final-check.js";
 import { project, tempDir, writeValidTree } from "./test-utils.js";
@@ -232,5 +232,110 @@ describe("validate", () => {
         /exited with code 1/,
       );
     });
+  });
+});
+
+async function setupWith(extra: Record<string, string>, files: Record<string, string>) {
+  const root = await project({ ...FILES, ...extra });
+
+  const loaded = await loadProject({ root, hooksTemplate: "hooks.template.json", files });
+
+  const outDir = join(root, "plugin");
+
+  await writeValidTree(outDir, loaded);
+
+  return { project: loaded, outDir, logger: { info: vi.fn<Log>(), warn: vi.fn<Log>() } };
+}
+
+async function put(outDir: string, file: string) {
+  await mkdir(dirname(join(outDir, file)), { recursive: true });
+
+  await writeFile(join(outDir, file), "");
+}
+
+async function writePackage(root: string, pluginBuild: unknown) {
+  await writeFile(join(root, "package.json"), JSON.stringify({ name: "demo", version: "1.0.0", pluginBuild }));
+}
+
+describe("layout allowlist", () => {
+  it("accepts files targets and assets-folder files", async () => {
+    const { project: loaded, outDir, logger } = await setupWith(
+      { "data.txt": "x\n", "assets/notes/guide.md": "# Guide\n" },
+      { "data/x.txt": "data.txt" },
+    );
+
+    expect(loaded.files.map((file) => file.output)).toEqual(["data/x.txt"]);
+    expect(loaded.assets).toEqual(["notes/guide.md"]);
+
+    await put(outDir, "data/x.txt");
+
+    await put(outDir, "notes/guide.md");
+
+    await expect(finalCheck(loaded, { outDir, strict: true, validate: false }, logger)).resolves.toBeUndefined();
+
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("rejects an undeclared file", async () => {
+    const { project: loaded, outDir, logger } = await setup();
+
+    await put(outDir, "notes.txt");
+
+    await expect(finalCheck(loaded, { outDir, strict: true, validate: false }, logger)).rejects.toThrow(
+      /file-stray[\s\S]*"notes.txt"/,
+    );
+  });
+
+  it("warns about a redundant pluginBuild.assets entry without strict", async () => {
+    const { project: loaded, outDir, logger } = await setup();
+
+    await writePackage(loaded.root, { assets: ["hooks/register.js"] });
+
+    await expect(finalCheck(loaded, { outDir, strict: false, validate: false }, logger)).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalledOnce();
+    expect(logger.warn.mock.calls[0]?.[0]).toEqual(expect.stringContaining("asset-redundant"));
+    expect(logger.warn.mock.calls[0]?.[0]).toEqual(expect.stringContaining("pluginBuild.assets[0]"));
+  });
+
+  it("rejects a redundant pluginBuild.assets entry under strict", async () => {
+    const { project: loaded, outDir, logger } = await setup();
+
+    await writePackage(loaded.root, { assets: ["hooks/register.js"] });
+
+    await expect(finalCheck(loaded, { outDir, strict: true, validate: false }, logger)).rejects.toThrow(
+      /asset-redundant/,
+    );
+  });
+
+  it("accepts a file named only by pluginBuild.assets", async () => {
+    const { project: loaded, outDir, logger } = await setup();
+
+    await writePackage(loaded.root, { assets: ["notes.txt"] });
+
+    await put(outDir, "notes.txt");
+
+    await expect(finalCheck(loaded, { outDir, strict: true, validate: false }, logger)).resolves.toBeUndefined();
+
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("rejects a test file from files unless pluginBuild.assets names it exactly", async () => {
+    const { project: loaded, outDir, logger } = await setupWith(
+      { "data.json": "{}\n" },
+      { "data/x.test.json": "data.json" },
+    );
+
+    await put(outDir, "data/x.test.json");
+
+    await expect(finalCheck(loaded, { outDir, strict: true, validate: false }, logger)).rejects.toThrow(
+      /file-stray[\s\S]*"data\/x.test.json"[\s\S]*a test file/,
+    );
+
+    await writePackage(loaded.root, { assets: ["data/x.test.json"] });
+
+    await expect(finalCheck(loaded, { outDir, strict: true, validate: false }, logger)).resolves.toBeUndefined();
+
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });
