@@ -1,5 +1,5 @@
 import { lstat, readdir, stat } from "node:fs/promises";
-import { join, posix, relative, sep } from "node:path";
+import { join, posix, relative, resolve, sep } from "node:path";
 import type { BuildEntry } from "./build-entry.js";
 import { invalid, OUTPUT_DIRS } from "./issue-helpers.js";
 import type { Issue, IssueCode } from "./issue.js";
@@ -186,12 +186,15 @@ function derivedRules(manifest: PluginManifest, entries: ReadonlyArray<BuildEntr
   return rules;
 }
 
-const byRel = (a: { readonly rel: string }, b: { readonly rel: string }) => {
-  if (a.rel < b.rel) {
+const byFile = (a: Issue, b: Issue) => {
+  const left = a.file ?? "";
+  const right = b.file ?? "";
+
+  if (left < right) {
     return -1;
   }
 
-  return a.rel > b.rel ? 1 : 0;
+  return left > right ? 1 : 0;
 };
 
 const notNamed = (rel: string) =>
@@ -230,7 +233,9 @@ async function checkStray(
 
   const head: Array<Issue> = [...listIssues, ...redundant];
 
-  if ((await lstat(outDir)).isSymbolicLink()) {
+  const root = resolve(outDir);
+
+  if ((await lstat(root)).isSymbolicLink()) {
     return [
       ...head,
       err("path-invalid", `outDir ${show(outDir)} is a symlink; the plugin output must be a real directory`, outDir),
@@ -239,53 +244,55 @@ async function checkStray(
 
   const rules: Array<AllowRule> = [...derived, ...listed.map(({ path }) => subtree(path, "pluginBuild.assets"))];
 
-  const found: Array<{ readonly rel: string; readonly issue: Issue }> = [];
+  const found: Array<Issue> = [];
 
-  for (const dirent of await readdir(outDir, { recursive: true, withFileTypes: true })) {
-    if (dirent.isDirectory()) {
-      continue;
-    }
+  const walk = async (dir: string): Promise<void> => {
+    for (const dirent of await readdir(dir, { withFileTypes: true })) {
+      const rel = relative(root, join(dir, dirent.name)).split(sep).join("/");
 
-    const rel = relative(outDir, join(dirent.parentPath, dirent.name)).split(sep).join("/");
+      if (dirent.isSymbolicLink()) {
+        found.push(err("file-stray", `${show(rel)} is a symlink; symlinks are not allowed in the plugin`, rel));
 
-    if (dirent.isSymbolicLink()) {
-      found.push({
-        rel,
-        issue: err("file-stray", `${show(rel)} is a symlink; symlinks are not allowed in the plugin`, rel),
-      });
-
-      continue;
-    }
-
-    if (!dirent.isFile()) {
-      found.push({ rel, issue: notNamed(rel) });
-
-      continue;
-    }
-
-    const reason = forbidden(rel);
-
-    if (reason !== undefined) {
-      if (!listed.some(({ path }) => path === rel)) {
-        found.push({
-          rel,
-          issue: err(
-            "file-stray",
-            `${show(rel)} is ${reason}; the plugin may not ship it unless pluginBuild.assets names this exact file`,
-            rel,
-          ),
-        });
+        continue;
       }
 
-      continue;
-    }
+      if (dirent.isDirectory()) {
+        await walk(join(dir, dirent.name));
 
-    if (!rules.some((rule) => rule.test(rel))) {
-      found.push({ rel, issue: notNamed(rel) });
-    }
-  }
+        continue;
+      }
 
-  return [...head, ...found.toSorted(byRel).map(({ issue }) => issue)];
+      if (!dirent.isFile()) {
+        found.push(notNamed(rel));
+
+        continue;
+      }
+
+      const reason = forbidden(rel);
+
+      if (reason !== undefined) {
+        if (!listed.some(({ path }) => path === rel)) {
+          found.push(
+            err(
+              "file-stray",
+              `${show(rel)} is ${reason}; the plugin may not ship it unless pluginBuild.assets names this exact file`,
+              rel,
+            ),
+          );
+        }
+
+        continue;
+      }
+
+      if (!rules.some((rule) => rule.test(rel))) {
+        found.push(notNamed(rel));
+      }
+    }
+  };
+
+  await walk(root);
+
+  return [...head, ...found.toSorted(byFile)];
 }
 
 export async function validateLayout(input: LayoutInput): Promise<ReadonlyArray<Issue>> {

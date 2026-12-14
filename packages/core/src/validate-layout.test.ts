@@ -689,3 +689,41 @@ it("stray check reports a symlinked outDir once and skips the walk", async () =>
 
   expect(await validateLayout({ outDir, manifest })).toEqual([]);
 });
+
+it("stray check reports a symlinked directory once and does not enter it", async () => {
+  await build([PLUGIN_JSON, "real/a.txt"]);
+
+  await symlink(join(dir, "real"), join(dir, "linkdir"));
+
+  expect(await strayCheck({}, { copies: [], allow: ["real"] })).toEqual([linked("linkdir")]);
+});
+
+it("stray check terminates on a symlink cycle", async () => {
+  await build([PLUGIN_JSON, "real/a.txt"]);
+
+  await symlink(dir, join(dir, "real", "loop"));
+
+  expect(await strayCheck({}, { copies: [], allow: ["real"] })).toEqual([linked("real/loop")]);
+});
+
+it.each(["link", "link/"])("stray check detects a symlinked outDir given as %s", async (name) => {
+  await build(["real/.claude-plugin/plugin.json"]);
+
+  await symlink(join(dir, "real"), join(dir, "link"));
+
+  const outDir = join(dir, name);
+
+  expect(await validateLayout({ outDir, manifest: { name: "demo" }, stray: { copies: [] } })).toEqual([
+    issue(
+      "path-invalid",
+      `outDir ${JSON.stringify(outDir)} is a symlink; the plugin output must be a real directory`,
+      outDir,
+    ),
+  ]);
+});
+
+it("stray check accepts a real outDir with a trailing separator", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await validateLayout({ outDir: `${dir}/`, manifest: { name: "demo" }, stray: { copies: [] } })).toEqual([]);
+});
