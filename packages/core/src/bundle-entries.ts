@@ -5,7 +5,7 @@ import { invalid } from "./issue-helpers.js";
 import type { Issue } from "./issue.js";
 import { isRecord } from "./json-guards.js";
 import { isScriptSource } from "./script-entries.js";
-import { isAbsolute } from "./source-path.js";
+import { badPath } from "./source-path.js";
 import { show } from "./validate-manifest.js";
 
 /** Specifiers a mod imports that the build leaves external (not inlined). */
@@ -34,9 +34,6 @@ export interface BundleEntriesResult {
   readonly files: ReadonlyArray<FileCopy>;
   readonly issues: ReadonlyArray<Issue>;
 }
-
-const badPath = (path: string) =>
-  path === "" || isAbsolute(path) || path.includes("\\") || path.split("/").includes("..");
 
 export function bundleEntries(config: { readonly bundles?: unknown; readonly files?: unknown }): BundleEntriesResult {
   const entries: Array<BuildEntry> = [];
