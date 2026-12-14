@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import type { BuildEntry, Issue, IssueCode, PluginManifest } from "./index.js";
+import type { BuildEntry, Issue, IssueCode, LayoutInput, PluginManifest } from "./index.js";
 import { validateLayout } from "./index.js";
 
 import type { IssuePath } from "./validate-manifest.js";
@@ -409,4 +409,321 @@ it("leaves the output directory unchanged", async () => {
   expect(result.length).toBeGreaterThan(0);
 
   expect(await snapshot()).toEqual(before);
+});
+
+type Stray = NonNullable<LayoutInput["stray"]>;
+
+const strayCheck = (manifest: ManifestFields, stray: Stray = { copies: [] }, entries?: ReadonlyArray<BuildEntry>) =>
+  validateLayout({ outDir: dir, manifest: { name: "demo", ...manifest }, entries, stray });
+
+const notNamed = (file: string) =>
+  issue(
+    "file-stray",
+    `${JSON.stringify(file)} is not named by the manifest, a copied file, a build output or pluginBuild.assets`,
+    file,
+  );
+
+const denied = (file: string, reason: string) =>
+  issue(
+    "file-stray",
+    `${JSON.stringify(file)} is ${reason}; the plugin may not ship it unless pluginBuild.assets names this exact file`,
+    file,
+  );
+
+const linked = (file: string) =>
+  issue("file-stray", `${JSON.stringify(file)} is a symlink; symlinks are not allowed in the plugin`, file);
+
+const listIssue = (code: IssueCode, message: string, path: IssuePath) => ({
+  severity: "error",
+  code,
+  message,
+  path,
+  file: "package.json",
+} satisfies Issue);
+
+const redundant = (index: number, entry: string, reason: string) => ({
+  severity: "warning",
+  code: "asset-redundant",
+  message: `pluginBuild.assets[${index}] ${JSON.stringify(entry)}: already allowed by ${reason}`,
+  path: ["pluginBuild", "assets", index],
+  file: "package.json",
+} satisfies Issue);
+
+it("stray check accepts files named by the manifest and copied files (acceptance a)", async () => {
+  await build([PLUGIN_JSON, "types/index.d.ts", "icon.png", "skills/a/SKILL.md", "data/x.bin"]);
+
+  expect(
+    await strayCheck(
+      { types: "./types/index.d.ts", icon: "./icon.png", skills: "./skills/" },
+      { copies: ["data/x.bin"] },
+    ),
+  ).toEqual([]);
+});
+
+it("stray check always allows README.md, LICENSE.md, LICENSE and LICENSE.txt (acceptance b)", async () => {
+  await build([PLUGIN_JSON, "README.md", "LICENSE.md", "LICENSE", "LICENSE.txt"]);
+
+  expect(await strayCheck({})).toEqual([]);
+});
+
+it("stray check warns about a pluginBuild.assets entry covered by types (acceptance c)", async () => {
+  await build([PLUGIN_JSON, "types/index.d.ts"]);
+
+  expect(await strayCheck({ types: "./types/index.d.ts" }, { copies: [], allow: ["types/index.d.ts"] })).toEqual([
+    {
+      severity: "warning",
+      code: "asset-redundant",
+      message: "pluginBuild.assets[0] \"types/index.d.ts\": already allowed by types",
+      path: ["pluginBuild", "assets", 0],
+      file: "package.json",
+    },
+  ]);
+});
+
+it("stray check warns about a pluginBuild.assets entry covered by icon", async () => {
+  await build([PLUGIN_JSON, "icon.png"]);
+
+  expect(await strayCheck({ icon: "./icon.png" }, { copies: [], allow: ["icon.png"] })).toEqual([
+    redundant(0, "icon.png", "icon"),
+  ]);
+});
+
+it("stray check reports an undeclared file by name (acceptance d)", async () => {
+  await build([PLUGIN_JSON, "notes.txt"]);
+
+  const result = await strayCheck({});
+
+  expect(result).toEqual([notNamed("notes.txt")]);
+  expect(result[0]?.message).toContain("\"notes.txt\"");
+});
+
+it("stray check accepts a file named by a pluginBuild.assets file entry", async () => {
+  await build([PLUGIN_JSON, "notes.txt"]);
+
+  expect(await strayCheck({}, { copies: [], allow: ["notes.txt"] })).toEqual([]);
+});
+
+it("stray check accepts files under a pluginBuild.assets folder entry", async () => {
+  await build([PLUGIN_JSON, "docs/a/b.txt"]);
+
+  expect(await strayCheck({}, { copies: [], allow: ["docs"] })).toEqual([]);
+});
+
+it("stray check reports a symlink even when pluginBuild.assets names it", async () => {
+  await build([PLUGIN_JSON, "real.txt"]);
+
+  await symlink(join(dir, "real.txt"), join(dir, "link.txt"));
+
+  expect(await strayCheck({}, { copies: [], allow: ["real.txt"] })).toEqual([linked("link.txt")]);
+
+  expect(await strayCheck({}, { copies: [], allow: ["real.txt", "link.txt"] })).toEqual([linked("link.txt")]);
+});
+
+it("stray check accepts entry outputs, bundle chunks and split-mod chunks", async () => {
+  await build([
+    PLUGIN_JSON,
+    HOOKS_JSON,
+    MOD.output,
+    SCRIPT.output,
+    MCP_BUNDLE.output,
+    "mcp/vendor/x-abc.mjs",
+    "hooks/register-part-x.js",
+    "hooks/rolldown-runtime-y.js",
+  ]);
+
+  expect(await strayCheck({}, { copies: [] }, [MOD, SCRIPT, MCP_BUNDLE])).toEqual([]);
+});
+
+it("stray check reports a pluginBuild.assets value that is not an array", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await strayCheck({}, { copies: [], allow: "x" })).toEqual([
+    listIssue("field-type", "pluginBuild.assets \"x\": must be an array of strings", ["pluginBuild", "assets"]),
+  ]);
+});
+
+it("stray check reports a pluginBuild.assets element that is not a string", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await strayCheck({}, { copies: [], allow: [1] })).toEqual([
+    listIssue("field-type", "pluginBuild.assets[0] 1: must be a string", ["pluginBuild", "assets", 0]),
+  ]);
+});
+
+it("stray check reports invalid pluginBuild.assets paths and does not allow them", async () => {
+  await build([PLUGIN_JSON]);
+
+  const entries = ["", "/abs", "../x", String.raw`a\b`];
+
+  expect(await strayCheck({}, { copies: [], allow: entries })).toEqual(
+    entries.map((entry, index) =>
+      listIssue(
+        "path-invalid",
+        `pluginBuild.assets[${index}] ${JSON.stringify(entry)}: must be a relative path without ".."`,
+        ["pluginBuild", "assets", index],
+      )
+    ),
+  );
+});
+
+it("stray check orders existing checks, list errors, redundancy warnings and stray files", async () => {
+  await build(["types/index.d.ts", "notes.txt"]);
+
+  expect(await strayCheck({ types: "./types/index.d.ts" }, { copies: [], allow: [1, "types/index.d.ts"] })).toEqual([
+    pluginJsonMissing,
+    listIssue("field-type", "pluginBuild.assets[0] 1: must be a string", ["pluginBuild", "assets", 0]),
+    redundant(1, "types/index.d.ts", "types"),
+    notNamed("notes.txt"),
+  ]);
+});
+
+it("does not scan for stray files without stray", async () => {
+  await build([PLUGIN_JSON, "notes.txt"]);
+
+  expect(await check({})).toEqual([]);
+});
+
+it("leaves the output directory unchanged with stray", async () => {
+  await build([PLUGIN_JSON, "agents/", "extra-skills", "notes.txt"]);
+
+  const before = await snapshot();
+
+  const result = await strayCheck(
+    { skills: "./extra-skills/", agents: "./agents/x.md" },
+    { copies: [], allow: ["x"] },
+    [MOD],
+  );
+
+  expect(result.length).toBeGreaterThan(0);
+
+  expect(await snapshot()).toEqual(before);
+});
+
+it.each([
+  ["skills/a/helper.test.ts", "a test file"],
+  ["skills/a/tests/case.md", "a test file"],
+  ["skills/a/x.ts", "a TypeScript source file"],
+  ["skills/a/x.mts", "a TypeScript source file"],
+  ["skills/a/x.cts", "a TypeScript source file"],
+  ["skills/a/x.tsx", "a TypeScript source file"],
+  ["skills/a/CLAUDE.md", "a CLAUDE.md file"],
+])("stray check forbids %s under a manifest folder as %s", async (file, reason) => {
+  await build([PLUGIN_JSON, "skills/a/SKILL.md", file]);
+
+  expect(await strayCheck({ skills: "./skills/" })).toEqual([denied(file, reason)]);
+});
+
+it("stray check forbids a test file inside a bundle folder", async () => {
+  await build([PLUGIN_JSON, MCP_BUNDLE.output, "mcp/vendor/foo.test.mjs"]);
+
+  expect(await strayCheck({}, { copies: [] }, [MCP_BUNDLE])).toEqual([
+    denied("mcp/vendor/foo.test.mjs", "a test file"),
+  ]);
+});
+
+it("stray check lets the deny rule beat copies and pluginBuild.assets folder entries", async () => {
+  await build([PLUGIN_JSON, "data/x.test.json", "src/a.mts"]);
+
+  expect(await strayCheck({}, { copies: ["data/x.test.json"], allow: ["src"] })).toEqual([
+    denied("data/x.test.json", "a test file"),
+    denied("src/a.mts", "a TypeScript source file"),
+  ]);
+});
+
+it("stray check lifts the deny rule for an exact pluginBuild.assets entry without a redundancy warning", async () => {
+  await build([PLUGIN_JSON, "skills/a/x.ts"]);
+
+  expect(await strayCheck({ skills: "./skills/" }, { copies: [], allow: ["skills/a/x.ts"] })).toEqual([]);
+});
+
+it("stray check forbids a present manifest-named TypeScript source", async () => {
+  await build([PLUGIN_JSON, "types/index.ts"]);
+
+  expect(await strayCheck({ types: "./types/index.ts" })).toEqual([
+    denied("types/index.ts", "a TypeScript source file"),
+  ]);
+});
+
+it("stray check accepts a manifest-named TypeScript source listed exactly in pluginBuild.assets", async () => {
+  await build([PLUGIN_JSON, "types/index.ts"]);
+
+  expect(await strayCheck({ types: "./types/index.ts" }, { copies: [], allow: ["types/index.ts"] })).toEqual([]);
+});
+
+it("stray check reports only path-missing for an absent manifest-named TypeScript source", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await strayCheck({ types: "./types/index.ts" })).toEqual([
+    missing("types", ["types"], "./types/index.ts", "types/index.ts"),
+  ]);
+});
+
+it.each([
+  "skills/a/api.d.ts",
+  "skills/a/api.d.mts",
+  "skills/a/api.d.cts",
+  "skills/a/api.spec.md",
+  "skills/a/x.spec.mjs",
+])("stray check does not forbid %s", async (file) => {
+  await build([PLUGIN_JSON, "skills/a/SKILL.md", file]);
+
+  expect(await strayCheck({ skills: "./skills/" })).toEqual([]);
+});
+
+it("stray check reports a symlinked outDir once and skips the walk", async () => {
+  await build(["real/.claude-plugin/plugin.json", "real/notes.txt"]);
+
+  const outDir = join(dir, "link");
+
+  await symlink(join(dir, "real"), outDir);
+
+  const manifest = { name: "demo" };
+
+  expect(await validateLayout({ outDir, manifest, stray: { copies: [] } })).toEqual([
+    issue(
+      "path-invalid",
+      `outDir ${JSON.stringify(outDir)} is a symlink; the plugin output must be a real directory`,
+      outDir,
+    ),
+  ]);
+
+  expect(await validateLayout({ outDir, manifest })).toEqual([]);
+});
+
+it("stray check reports a symlinked directory once and does not enter it", async () => {
+  await build([PLUGIN_JSON, "real/a.txt"]);
+
+  await symlink(join(dir, "real"), join(dir, "linkdir"));
+
+  expect(await strayCheck({}, { copies: [], allow: ["real"] })).toEqual([linked("linkdir")]);
+});
+
+it("stray check terminates on a symlink cycle", async () => {
+  await build([PLUGIN_JSON, "real/a.txt"]);
+
+  await symlink(dir, join(dir, "real", "loop"));
+
+  expect(await strayCheck({}, { copies: [], allow: ["real"] })).toEqual([linked("real/loop")]);
+});
+
+it.each(["link", "link/"])("stray check detects a symlinked outDir given as %s", async (name) => {
+  await build(["real/.claude-plugin/plugin.json"]);
+
+  await symlink(join(dir, "real"), join(dir, "link"));
+
+  const outDir = join(dir, name);
+
+  expect(await validateLayout({ outDir, manifest: { name: "demo" }, stray: { copies: [] } })).toEqual([
+    issue(
+      "path-invalid",
+      `outDir ${JSON.stringify(outDir)} is a symlink; the plugin output must be a real directory`,
+      outDir,
+    ),
+  ]);
+});
+
+it("stray check accepts a real outDir with a trailing separator", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await validateLayout({ outDir: `${dir}/`, manifest: { name: "demo" }, stray: { copies: [] } })).toEqual([]);
 });

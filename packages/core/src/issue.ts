@@ -18,6 +18,8 @@ export const ISSUE_CODES = [
   "hook-types-stale",
   "hook-placeholder-unknown",
   "mod-invalid",
+  "file-stray",
+  "asset-redundant",
 ] as const;
 
 export type IssueCode = (typeof ISSUE_CODES)[number];
