@@ -245,7 +245,12 @@ async function checkStray(
 
   const root = resolve(outDir);
 
-  const derived = [...derivedRules(manifest, entries, stray.copies), ...(await rootSkillRules(root, manifest))];
+  const linkedRoot = (await lstat(root)).isSymbolicLink();
+
+  const derived = [
+    ...derivedRules(manifest, entries, stray.copies),
+    ...(linkedRoot ? [] : await rootSkillRules(root, manifest)),
+  ];
 
   const redundant: Array<Issue> = [];
 
@@ -266,7 +271,7 @@ async function checkStray(
 
   const head: Array<Issue> = [...listIssues, ...redundant];
 
-  if ((await lstat(root)).isSymbolicLink()) {
+  if (linkedRoot) {
     return [
       ...head,
       err("path-invalid", `outDir ${show(outDir)} is a symlink; the plugin output must be a real directory`, outDir),

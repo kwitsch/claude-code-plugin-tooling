@@ -891,3 +891,21 @@ it("root skills: stray check leaves a root outputStyles value unchanged", async 
 
   expect(await strayCheck({ outputStyles: "./" })).toEqual([notNamed("s/SKILL.md")]);
 });
+
+it("root skills: stray check does not scan a symlinked outDir", async () => {
+  await build(["real/.claude-plugin/plugin.json", "real/s/SKILL.md"]);
+
+  const outDir = join(dir, "link");
+
+  await symlink(join(dir, "real"), outDir);
+
+  const manifest = { name: "demo", skills: "./" };
+
+  expect(await validateLayout({ outDir, manifest, stray: { copies: [], allow: ["s"] } })).toEqual([
+    issue(
+      "path-invalid",
+      `outDir ${JSON.stringify(outDir)} is a symlink; the plugin output must be a real directory`,
+      outDir,
+    ),
+  ]);
+});
