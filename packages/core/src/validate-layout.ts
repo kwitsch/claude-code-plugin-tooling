@@ -27,7 +27,11 @@ async function kindOf(target: string) {
   try {
     return (await stat(target)).isDirectory() ? "directory" : "file";
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) {
+    if (
+      error instanceof Error && "code" in error
+      && (error.code === "ENOENT" || error.code === "ENOTDIR" || error.code === "ENAMETOOLONG"
+        || error.code === "ERR_INVALID_ARG_VALUE")
+    ) {
       return undefined;
     }
 

@@ -365,6 +365,20 @@ it("reports an icon pointing to a directory", async () => {
   ]);
 });
 
+it("reports an overlong manifest path as missing", async () => {
+  await build([PLUGIN_JSON]);
+
+  const name = "a".repeat(5000);
+
+  expect(await check({ skills: `./${name}` })).toEqual([missing("skills", ["skills"], `./${name}`, name)]);
+});
+
+it("reports a manifest path with a null byte as missing", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await check({ icon: "a\u0000b" })).toEqual([missing("icon", ["icon"], "a\u0000b", "a\u0000b")]);
+});
+
 it("reports a missing mod output", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, SCRIPT.output]);
 
