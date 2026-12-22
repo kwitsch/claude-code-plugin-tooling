@@ -188,11 +188,11 @@ function nameIssues(value: unknown) {
 }
 
 function pathProblem(field: KnownField, path: string) {
-  if (field === "icon" || (field === "skills" && path === ".")) {
+  if (field === "skills" && path === ".") {
     return undefined;
   }
 
-  if (!path.startsWith("./")) {
+  if (field !== "icon" && !path.startsWith("./")) {
     return `must start with "./"`;
   }
 
