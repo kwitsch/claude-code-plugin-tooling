@@ -1,6 +1,6 @@
 {
   "name": "@kwitsch/claude-code-plugin-cli",
-  "version": "0.12.9",
+  "version": "0.12.10",
   "description": "Command-line tools for Claude Code plugin projects.",
   "keywords": ["claude-code", "claude-code-plugin", "plugin-builder"],
   "repository": {

@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.19.8
+
+### Patch Changes
+
+- dea4ef3: `validateManifest` now reports a wrong value type of `experimental.themes` or `experimental.monitors` as `field-type`, and an `experimental.monitors` path that does not end with `.json` as `path-invalid`.
+
 ## 0.19.7
 
 ### Patch Changes
