@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs";
 import { lstat, readdir, stat } from "node:fs/promises";
 import { join, posix, relative, resolve, sep } from "node:path";
 import type { BuildEntry } from "./build-entry.js";
@@ -188,6 +189,34 @@ function derivedRules(manifest: PluginManifest, entries: ReadonlyArray<BuildEntr
   return rules;
 }
 
+const holdsSkill = (dirents: ReadonlyArray<Dirent>) =>
+  dirents.some((dirent) => dirent.isFile() && dirent.name === "SKILL.md");
+
+async function rootSkillRules(root: string, manifest: PluginManifest): Promise<ReadonlyArray<AllowRule>> {
+  const named = manifestPaths(new Map(Object.entries(manifest))).find(({ field, value }) =>
+    field === "skills" && !hasParentSegment(value) && relativeFile(value) === "."
+  );
+
+  if (named === undefined) {
+    return [];
+  }
+
+  const reason = label(named.path);
+  const dirents = await readdir(root, { withFileTypes: true });
+
+  if (holdsSkill(dirents)) {
+    return [exact("SKILL.md", reason)];
+  }
+
+  const folders = await Promise.all(
+    dirents.filter((dirent) => dirent.isDirectory()).map(async ({ name }) =>
+      holdsSkill(await readdir(join(root, name), { withFileTypes: true })) ? [subtree(name, reason)] : []
+    ),
+  );
+
+  return folders.flat();
+}
+
 const byFile = (a: Issue, b: Issue) => {
   const left = a.file ?? "";
   const right = b.file ?? "";
@@ -214,7 +243,9 @@ async function checkStray(
 ) {
   const { issues: listIssues, listed } = readAllowList(stray.allow);
 
-  const derived = derivedRules(manifest, entries, stray.copies);
+  const root = resolve(outDir);
+
+  const derived = [...derivedRules(manifest, entries, stray.copies), ...(await rootSkillRules(root, manifest))];
 
   const redundant: Array<Issue> = [];
 
@@ -234,8 +265,6 @@ async function checkStray(
   }
 
   const head: Array<Issue> = [...listIssues, ...redundant];
-
-  const root = resolve(outDir);
 
   if ((await lstat(root)).isSymbolicLink()) {
     return [
