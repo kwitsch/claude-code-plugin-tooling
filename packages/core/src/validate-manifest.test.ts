@@ -220,8 +220,19 @@ it("requires agents entries to be .md files", () => {
   expect(validateManifest({ name: NAME, agents: "./agents/reviewer.md" })).toEqual([]);
 });
 
-it("applies no path form rules to icon", () => {
+it("applies no ./ prefix rule to icon", () => {
   expect(validateManifest({ name: NAME, icon: "assets/icon.png" })).toEqual([]);
+});
+
+it("reports a parent segment in icon", () => {
+  expect(validateManifest({ name: NAME, icon: "../icon.png" })).toEqual([
+    pathInvalid(`icon "../icon.png" must not contain a ".." segment`, ["icon"]),
+  ]);
+});
+
+it("skips an https icon URL", () => {
+  expect(validateManifest({ name: NAME, icon: "https://example.com/icon.png" })).toEqual([]);
+  expect(validateManifest({ name: NAME, icon: "https://example.com/a/../icon.png" })).toEqual([]);
 });
 
 it("warns about unknown fields in alphabetical order", () => {
