@@ -10,6 +10,7 @@ const PATH_FIELDS = [
   "mcpServers",
   "lspServers",
   "outputStyles",
+  "icon",
 ] as const;
 
 export type PathField = (typeof PATH_FIELDS)[number];

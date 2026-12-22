@@ -188,7 +188,7 @@ function nameIssues(value: unknown) {
 }
 
 function pathProblem(field: KnownField, path: string) {
-  if (field === "skills" && path === ".") {
+  if (field === "icon" || (field === "skills" && path === ".")) {
     return undefined;
   }
 

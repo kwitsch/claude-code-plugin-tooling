@@ -160,10 +160,6 @@ function derivedRules(manifest: PluginManifest, entries: ReadonlyArray<BuildEntr
     }
   }
 
-  if (typeof manifest.icon === "string" && !hasParentSegment(manifest.icon)) {
-    rules.push(subtree(relativeFile(manifest.icon), "icon"));
-  }
-
   for (const entry of entries) {
     rules.push(exact(entry.output, "a build output"));
 

@@ -337,6 +337,22 @@ it("reports the index of a missing array entry", async () => {
   ]);
 });
 
+it("reports a missing icon file", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await check({ icon: "assets/missing.png" })).toEqual([
+    missing("icon", ["icon"], "assets/missing.png", "assets/missing.png"),
+  ]);
+});
+
+it("reports an icon pointing to a directory", async () => {
+  await build([PLUGIN_JSON, "assets/icon.png/"]);
+
+  expect(await check({ icon: "assets/icon.png" })).toEqual([
+    wrongKind("icon", ["icon"], "assets/icon.png", "assets/icon.png", "file", "directory"),
+  ]);
+});
+
 it("reports a missing mod output", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, SCRIPT.output]);
 
