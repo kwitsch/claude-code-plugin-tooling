@@ -37,6 +37,17 @@ const cases: ReadonlyArray<Case> = [
     expected: "error",
   },
   {
+    name: "experimental monitors path without .json",
+    manifest: { ...base, experimental: { monitors: "./monitors.txt" } },
+    file: "monitors.txt",
+    expected: "error",
+  },
+  {
+    name: "experimental themes as an object",
+    manifest: { ...base, experimental: { themes: { name: "t" } } },
+    expected: "error",
+  },
+  {
     name: "commands path with backslash ..",
     manifest: { ...base, commands: String.raw`./..\x.md` },
     expected: "error",

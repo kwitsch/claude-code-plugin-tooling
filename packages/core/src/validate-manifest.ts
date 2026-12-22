@@ -1,4 +1,5 @@
 import type { Issue, IssueSeverity } from "./issue.js";
+import type { JsonRecord } from "./json-guards.js";
 import { isRecord, isStringArray } from "./json-guards.js";
 import type { ManifestPath } from "./manifest-paths.js";
 import { hasParentSegment, manifestPaths } from "./manifest-paths.js";
@@ -135,6 +136,14 @@ const FIELD_TYPES: Record<KnownField, FieldType> = {
   experimental: OBJECT,
 };
 
+const EXPERIMENTAL_TYPES: Readonly<Record<"themes" | "monitors", FieldType>> = {
+  themes: PATHS,
+  monitors: {
+    expected: "a string or an array of objects",
+    test: (value) => typeof value === "string" || (Array.isArray(value) && value.every(isRecord)),
+  },
+};
+
 const RESERVED_WORDS: ReadonlySet<string> = new Set(["claude", "anthropic", "anthropics"]);
 const RESERVED_NEXT_TO_OFFICIAL: ReadonlySet<string> = new Set(["claude", "anthropic"]);
 const RESERVED_EXACT: ReadonlySet<string> = new Set([...RESERVED_WORDS, "claude-code", "claude-mods"]);
@@ -187,7 +196,7 @@ function nameIssues(value: unknown) {
   return issues;
 }
 
-function pathProblem(field: KnownField, path: string) {
+function pathProblem(field: KnownField, path: string, at: IssuePath) {
   if (field === "skills" && path === ".") {
     return undefined;
   }
@@ -208,6 +217,10 @@ function pathProblem(field: KnownField, path: string) {
     return `must end with ".md"`;
   }
 
+  if (field === "experimental" && at[1] === "monitors" && !path.endsWith(".json")) {
+    return `must end with ".json"`;
+  }
+
   return undefined;
 }
 
@@ -215,10 +228,28 @@ function pathIssues(paths: ReadonlyArray<ManifestPath>) {
   const issues: Array<Issue> = [];
 
   for (const { field, path, value } of paths) {
-    const problem = pathProblem(field, value);
+    const problem = pathProblem(field, value, path);
 
     if (problem !== undefined) {
       issues.push(issue("error", "path-invalid", `${label(path)} ${show(value)} ${problem}`, path));
+    }
+  }
+
+  return issues;
+}
+
+function experimentalIssues(experimental: JsonRecord, paths: ReadonlyArray<ManifestPath>) {
+  const issues: Array<Issue> = [];
+
+  for (const [key, { expected, test }] of Object.entries(EXPERIMENTAL_TYPES)) {
+    const value = experimental[key];
+
+    if (value !== undefined && !test(value)) {
+      const path = ["experimental", key];
+
+      issues.push(issue("error", "field-type", `${label(path)} ${show(value)} must be ${expected}`, path));
+    } else {
+      issues.push(...pathIssues(paths.filter((entry) => entry.path[1] === key)));
     }
   }
 
@@ -266,7 +297,11 @@ export function validateManifest(manifest: object): ReadonlyArray<Issue> {
       issues.push(issue("error", "homepage-invalid", `homepage ${show(value)} is not a valid URL`, ["homepage"]));
     }
 
-    issues.push(...pathIssues(paths.filter((entry) => entry.field === field)));
+    const fieldPaths = paths.filter((entry) => entry.field === field);
+
+    issues.push(
+      ...(field === "experimental" && isRecord(value) ? experimentalIssues(value, fieldPaths) : pathIssues(fieldPaths)),
+    );
   }
 
   for (const key of [...fields.keys()].filter((key) => !KNOWN.has(key)).sort()) {

@@ -42,8 +42,20 @@ const homepageInvalid = (value: string) =>
 
 const pathInvalid = (message: string, path: IssuePath) => issue("error", "path-invalid", message, path);
 
-const fieldType = (field: string, value: unknown, expected: string) =>
-  issue("error", "field-type", `${field} ${JSON.stringify(value)} must be ${expected}`, [field]);
+const fieldType = (field: string, value: unknown, expected: string, path: IssuePath = [field]) =>
+  issue("error", "field-type", `${field} ${JSON.stringify(value)} must be ${expected}`, path);
+
+const themesType = (value: unknown) =>
+  fieldType("experimental.themes", value, "a string or an array of strings", ["experimental", "themes"]);
+
+const monitorsType = (value: unknown) =>
+  fieldType("experimental.monitors", value, "a string or an array of objects", ["experimental", "monitors"]);
+
+const jsonEnding = (value: string) =>
+  pathInvalid(`experimental.monitors ${JSON.stringify(value)} must end with ".json"`, ["experimental", "monitors"]);
+
+const dotSlash = (key: "themes" | "monitors") =>
+  pathInvalid(`experimental.${key} "" must start with "./"`, ["experimental", key]);
 
 const authorInvalid = (shown: string) =>
   issue("error", "author-invalid", `author name ${shown} is missing or empty`, ["author", "name"]);
@@ -227,13 +239,46 @@ it("checks the form of paths", () => {
       ],
     ],
     [{ experimental: { monitors: [{ name: "m" }] } }, []],
-    [{ experimental: { monitors: ["m.json"] } }, []],
     [{ experimental: { other: "x" } }, []],
   ];
 
   for (const [fields, expected] of cases) {
     expect(validateManifest({ name: NAME, ...fields })).toEqual(expected);
   }
+});
+
+it("checks the value types of experimental.themes and experimental.monitors", () => {
+  const cases: ReadonlyArray<readonly [object, ReadonlyArray<Issue>]> = [
+    [{ monitors: "./monitors.txt" }, [jsonEnding("./monitors.txt")]],
+    [{ monitors: ["./monitors.json"] }, [monitorsType(["./monitors.json"])]],
+    [{ monitors: { name: "m" } }, [monitorsType({ name: "m" })]],
+    [{ themes: { name: "t" } }, [themesType({ name: "t" })]],
+    [{ themes: [{ name: "t" }] }, [themesType([{ name: "t" }])]],
+    [{ monitors: null }, [monitorsType(null)]],
+    [{ monitors: 42 }, [monitorsType(42)]],
+    [{ monitors: [42] }, [monitorsType([42])]],
+    [{ monitors: [{ name: "m" }, "./monitors.json"] }, [monitorsType([{ name: "m" }, "./monitors.json"])]],
+    [{ themes: null }, [themesType(null)]],
+    [{ themes: 42 }, [themesType(42)]],
+    [{ themes: ["./th", 42] }, [themesType(["./th", 42])]],
+    [{ themes: ["./th", { name: "t" }] }, [themesType(["./th", { name: "t" }])]],
+    [{ themes: ["th", 42] }, [themesType(["th", 42])]],
+    [{ themes: "./themes/" }, []],
+    [{ themes: ["./themes/a.json"] }, []],
+    [{ themes: [] }, []],
+    [{ monitors: "./monitors.json" }, []],
+    [{ monitors: [{ name: "m" }] }, []],
+    [{ monitors: [] }, []],
+    [{ themes: "" }, [dotSlash("themes")]],
+    [{ monitors: "" }, [dotSlash("monitors")]],
+    [{ monitors: "./monitors.JSON" }, [jsonEnding("./monitors.JSON")]],
+  ];
+
+  for (const [experimental, expected] of cases) {
+    expect(validateManifest({ name: NAME, experimental })).toEqual(expected);
+  }
+
+  expect(validateManifest({ name: NAME, commands: { monitors: { source: "./x.md" } } })).toEqual([]);
 });
 
 it("requires agents entries to be .md files", () => {
