@@ -1,6 +1,6 @@
 // oxlint-disable-next-line import/no-namespace -- vi.spyOn needs the module namespace object to observe claudeCode calls
 import * as rolldownPlugin from "@kwitsch/rolldown-plugin-claude-code";
-import { access, chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { access, chmod, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { OutExtensionContext, TsdownHooks, UserConfig } from "tsdown";
 import { build } from "tsdown";
@@ -149,6 +149,28 @@ describe("config generation", () => {
     ).rejects.toThrow(/must not contain/);
 
     await expect(access(join(root, "data/greeting.txt"))).resolves.toBeUndefined();
+  });
+
+  it("refuses an outDir that holds a missing files source", async () => {
+    const root = await project({ ...MOD_ONLY, "data/keep.txt": "keep\n" });
+
+    await expect(
+      pluginConfig({ root, ...TEMPLATE, files: { "greeting.txt": "data/nope.txt" }, outDir: "data" }),
+    ).rejects.toThrow(/must not contain/);
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it("refuses an outDir that holds a looped files source", async () => {
+    const root = await project({ ...MOD_ONLY, "data/keep.txt": "keep\n" });
+
+    await symlink("loop.txt", join(root, "data/loop.txt"));
+
+    await expect(
+      pluginConfig({ root, ...TEMPLATE, files: { "greeting.txt": "data/loop.txt" }, outDir: "data" }),
+    ).rejects.toThrow(/must not contain/);
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
   });
 });
 

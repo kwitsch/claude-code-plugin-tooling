@@ -654,6 +654,37 @@ describe("loadProject bundles and files", () => {
     }]);
   });
 
+  it("reports a files source in a symbolic link loop as path-missing and drops it", async () => {
+    const root = await project({ "package.json": pkg() });
+
+    await symlink("loop.txt", join(root, "loop.txt"));
+
+    const result = await loadProject({ root, files: { "a.txt": "loop.txt" } });
+
+    expect(result.files).toEqual([]);
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: "file \"loop.txt\" for \"a.txt\" not found or not a file",
+    }]);
+  });
+
+  it("reports a files source with a too long name as path-missing and drops it", async () => {
+    const root = await project({ "package.json": pkg() });
+    const source = "x".repeat(5000);
+
+    const result = await loadProject({ root, files: { "a.txt": source } });
+
+    expect(result.files).toEqual([]);
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: `file "${source}" for "a.txt" not found or not a file`,
+    }]);
+  });
+
   it("reports a files target equal to a generated file as entry-conflict and drops it", async () => {
     const root = await project({ "package.json": pkg(), "data/plugin.json": "{}\n" });
 

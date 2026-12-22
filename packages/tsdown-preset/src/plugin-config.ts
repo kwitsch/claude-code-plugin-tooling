@@ -39,10 +39,13 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
 
   const out = resolve(project.root, outDir);
 
+  // WARNING: do not use `project.files`, it omits missing or unreadable sources and `rm` would delete their folder.
+  const fileSources = Object.values(projectOptions.files ?? {}).filter((source) => typeof source === "string");
+
   const protectedPaths = [
     project.root,
     ...project.entries.map((entry) => entry.sourcePath),
-    ...project.files.map((file) => file.source),
+    ...fileSources.map((source) => resolve(project.root, source)),
   ];
 
   const contains = (path: string) => {

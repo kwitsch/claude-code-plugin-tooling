@@ -42,6 +42,8 @@ export interface LoadedProject {
 
 const isErrno = (error: unknown, code: string) => error instanceof Error && "code" in error && error.code === code;
 
+const MISSING_SOURCE_CODES: ReadonlySet<unknown> = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG", "ELOOP"]);
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const withFile = (issues: ReadonlyArray<Issue>, file: string) => issues.map((issue) => ({ ...issue, file }));
@@ -404,7 +406,7 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
     const isFile = await stat(source).then(
       (info) => info.isFile(),
       (error: unknown) => {
-        if (isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR")) {
+        if (error instanceof Error && "code" in error && MISSING_SOURCE_CODES.has(error.code)) {
           return false;
         }
 
