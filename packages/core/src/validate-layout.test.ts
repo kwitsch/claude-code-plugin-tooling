@@ -317,6 +317,12 @@ it("skips https URLs in mcpServers", async () => {
   expect(await check({ mcpServers: "https://example.com/mcp" })).toEqual([]);
 });
 
+it("skips an https icon URL", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await check({ icon: "https://example.com/icon.png" })).toEqual([]);
+});
+
 it("skips inline objects in hooks", async () => {
   await build([PLUGIN_JSON]);
 
