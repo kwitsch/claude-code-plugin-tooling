@@ -18,6 +18,7 @@ interface Case {
   readonly name: string;
   readonly manifest: object;
   readonly expected: Level;
+  readonly cli?: Level;
 }
 
 const cases: ReadonlyArray<Case> = [
@@ -28,6 +29,7 @@ const cases: ReadonlyArray<Case> = [
   { name: "homepage without URL scheme", manifest: { ...base, homepage: "example.com" }, expected: "error" },
   { name: "agents path without ./", manifest: { ...base, agents: "agents/reviewer.md" }, expected: "error" },
   { name: "skills path with ..", manifest: { ...base, skills: "./../shared-skills/" }, expected: "error" },
+  { name: "icon path with ..", manifest: { ...base, icon: "../icon.png" }, expected: "error", cli: "none" },
 ];
 
 function coreLevel(issues: ReadonlyArray<Issue>) {
@@ -56,15 +58,18 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-it.each(cases.map((testCase, index) => ({ ...testCase, index })))("$name", ({ name, manifest, expected, index }) => {
-  const dir = join(root, String(index));
+it.each(cases.map((testCase, index) => ({ ...testCase, index })))(
+  "$name",
+  ({ name, manifest, expected, cli: expectedCli = expected, index }) => {
+    const dir = join(root, String(index));
 
-  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
+    mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
 
-  writeFileSync(join(dir, ".claude-plugin", "plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    writeFileSync(join(dir, ".claude-plugin", "plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
-  const core = coreLevel(validateManifest(manifest));
-  const cli = cliLevel(validatePlugin(dir).report);
+    const core = coreLevel(validateManifest(manifest));
+    const cli = cliLevel(validatePlugin(dir).report);
 
-  expect({ case: name, core, cli }).toEqual({ case: name, core: expected, cli: expected });
-});
+    expect({ case: name, core, cli }).toEqual({ case: name, core: expected, cli: expectedCli });
+  },
+);
