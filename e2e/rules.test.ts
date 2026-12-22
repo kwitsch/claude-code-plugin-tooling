@@ -2,7 +2,7 @@ import type { Issue } from "@kwitsch/claude-code-plugin-core";
 import { validateManifest } from "@kwitsch/claude-code-plugin-core";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Level, ValidateReport } from "./claude.js";
 import { validatePlugin } from "./claude.js";
@@ -19,6 +19,7 @@ interface Case {
   readonly manifest: object;
   readonly expected: Level;
   readonly cli?: Level;
+  readonly file?: string;
 }
 
 const cases: ReadonlyArray<Case> = [
@@ -38,7 +39,14 @@ const cases: ReadonlyArray<Case> = [
   {
     name: "commands path with backslash separator",
     manifest: { ...base, commands: String.raw`./a\b.md` },
+    file: "a/b.md",
     expected: "error",
+  },
+  {
+    name: "commands path with slash separator",
+    manifest: { ...base, commands: "./a/b.md" },
+    file: "a/b.md",
+    expected: "none",
   },
 ];
 
@@ -70,12 +78,18 @@ afterAll(() => {
 
 it.each(cases.map((testCase, index) => ({ ...testCase, index })))(
   "$name",
-  ({ name, manifest, expected, cli: expectedCli = expected, index }) => {
+  ({ name, manifest, expected, cli: expectedCli = expected, file, index }) => {
     const dir = join(root, String(index));
 
     mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
 
     writeFileSync(join(dir, ".claude-plugin", "plugin.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+
+    if (file !== undefined) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+
+      writeFileSync(join(dir, file), "---\ndescription: Test command.\n---\n\nSay hi.\n");
+    }
 
     const core = coreLevel(validateManifest(manifest));
     const cli = cliLevel(validatePlugin(dir).report);
