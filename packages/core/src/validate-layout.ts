@@ -4,7 +4,7 @@ import type { BuildEntry } from "./build-entry.js";
 import { invalid, OUTPUT_DIRS } from "./issue-helpers.js";
 import type { Issue, IssueCode } from "./issue.js";
 import type { ManifestPath } from "./manifest-paths.js";
-import { manifestPaths } from "./manifest-paths.js";
+import { hasParentSegment, manifestPaths } from "./manifest-paths.js";
 import type { PluginManifest } from "./plugin-manifest.js";
 import { badPath } from "./source-path.js";
 import type { IssuePath } from "./validate-manifest.js";
@@ -52,8 +52,6 @@ function expectedKind({ field, path }: ManifestPath) {
 }
 
 const relativeFile = (value: string) => posix.normalize(value.replaceAll("\\", "/")).replace(/(.)\/$/, "$1");
-
-const hasParentSegment = (value: string) => value.split(/[\\/]/).includes("..");
 
 const err = (code: Issue["code"], message: string, file: string, path?: Issue["path"]) => ({
   severity: "error",

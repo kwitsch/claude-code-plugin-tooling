@@ -335,6 +335,12 @@ it("skips paths with a .. segment", async () => {
   expect(await check({ agents: ["../outside.md"] })).toEqual([]);
 });
 
+it("skips paths with a .. segment written with a backslash", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await check({ agents: [String.raw`./..\outside.md`] })).toEqual([]);
+});
+
 it("reports the index of a missing array entry", async () => {
   await build([PLUGIN_JSON, "agents/a.md"]);
 
