@@ -32,6 +32,11 @@ const cases: ReadonlyArray<Case> = [
   { name: "skills path with ..", manifest: { ...base, skills: "./../shared-skills/" }, expected: "error" },
   { name: "icon path with ..", manifest: { ...base, icon: "../icon.png" }, expected: "error", cli: "none" },
   {
+    name: "experimental themes path with ..",
+    manifest: { ...base, experimental: { themes: "./../t" } },
+    expected: "error",
+  },
+  {
     name: "commands path with backslash ..",
     manifest: { ...base, commands: String.raw`./..\x.md` },
     expected: "error",
