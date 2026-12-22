@@ -230,6 +230,23 @@ it("reports a parent segment in icon", () => {
   ]);
 });
 
+it("reports a parent segment written with a backslash", () => {
+  const command = String.raw`./..\x.md`;
+  const icon = String.raw`..\icon.png`;
+  const rule = `must not contain a ".." segment`;
+
+  expect.soft(validateManifest({ name: NAME, commands: command })).toEqual([
+    pathInvalid(`commands ${JSON.stringify(command)} ${rule}`, ["commands"]),
+  ]);
+
+  expect.soft(validateManifest({ name: NAME, icon })).toEqual([
+    pathInvalid(`icon ${JSON.stringify(icon)} ${rule}`, ["icon"]),
+  ]);
+
+  expect(validateManifest({ name: NAME, commands: String.raw`./a\b.md` })).toEqual([]);
+  expect(validateManifest({ name: NAME, icon: String.raw`assets\icon.png` })).toEqual([]);
+});
+
 it("skips an https icon URL", () => {
   expect(validateManifest({ name: NAME, icon: "https://example.com/icon.png" })).toEqual([]);
   expect(validateManifest({ name: NAME, icon: "https://example.com/a/../icon.png" })).toEqual([]);

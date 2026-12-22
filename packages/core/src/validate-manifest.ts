@@ -1,7 +1,7 @@
 import type { Issue, IssueSeverity } from "./issue.js";
 import { isRecord, isStringArray } from "./json-guards.js";
 import type { ManifestPath } from "./manifest-paths.js";
-import { manifestPaths } from "./manifest-paths.js";
+import { hasParentSegment, manifestPaths } from "./manifest-paths.js";
 
 export const KNOWN_FIELDS = [
   "$schema",
@@ -196,7 +196,7 @@ function pathProblem(field: KnownField, path: string) {
     return `must start with "./"`;
   }
 
-  if (path.split("/").includes("..")) {
+  if (hasParentSegment(path)) {
     return `must not contain a ".." segment`;
   }
 

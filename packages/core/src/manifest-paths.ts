@@ -21,6 +21,10 @@ export interface ManifestPath {
   readonly value: string;
 }
 
+export function hasParentSegment(value: string): boolean {
+  return value.split(/[\\/]/).includes("..");
+}
+
 export function manifestPaths(fields: ReadonlyMap<string, unknown>): ReadonlyArray<ManifestPath> {
   const paths: Array<ManifestPath> = [];
 
