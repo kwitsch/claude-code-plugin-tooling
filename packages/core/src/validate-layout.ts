@@ -48,7 +48,7 @@ function expectedKind({ field, path }: ManifestPath) {
     return path.length === 3 ? "file" : "either";
   }
 
-  if (field === "outputStyles") {
+  if (field === "outputStyles" || (field === "experimental" && path[1] === "themes")) {
     return "either";
   }
 

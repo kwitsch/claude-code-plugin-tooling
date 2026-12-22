@@ -205,6 +205,30 @@ it("checks the form of paths", () => {
     [{ mcpServers: [{ server: { command: "node" } }] }, []],
     [{ mcpServers: { server: { command: "node" } } }, []],
     [{ commands: { deploy: { source: "./commands/deploy.md" } } }, []],
+    [
+      { experimental: { themes: "./../t" } },
+      [pathInvalid(`experimental.themes "./../t" must not contain a ".." segment`, ["experimental", "themes"])],
+    ],
+    [
+      { experimental: { monitors: "m.json" } },
+      [pathInvalid(`experimental.monitors "m.json" must start with "./"`, ["experimental", "monitors"])],
+    ],
+    [
+      { experimental: { themes: ["./t", "t"] } },
+      [pathInvalid(`experimental.themes[1] "t" must start with "./"`, ["experimental", "themes", 1])],
+    ],
+    [
+      { experimental: { themes: String.raw`./a\b` } },
+      [
+        pathInvalid(`experimental.themes ${JSON.stringify(String.raw`./a\b`)} must use "/" as separator`, [
+          "experimental",
+          "themes",
+        ]),
+      ],
+    ],
+    [{ experimental: { monitors: [{ name: "m" }] } }, []],
+    [{ experimental: { monitors: ["m.json"] } }, []],
+    [{ experimental: { other: "x" } }, []],
   ];
 
   for (const [fields, expected] of cases) {
@@ -282,6 +306,7 @@ it("checks the runtime type of known fields", () => {
     ["hooks", [1], "a string, an object or an array of strings and objects"],
     ["homepage", 42, "a string"],
     ["agents", 42, "a string or an array of strings"],
+    ["experimental", "./x", "an object"],
   ];
 
   for (const [field, value, expected] of cases) {
