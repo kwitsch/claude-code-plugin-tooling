@@ -1,5 +1,13 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.15.10
+
+### Patch Changes
+
+- 7af56fd: `pluginConfig` now refuses an `outDir` that holds a configured `files` source even when that source is missing or cannot be read, instead of deleting the folder.
+- Updated dependencies [929790b]
+  - @kwitsch/rolldown-plugin-claude-code@0.15.11
+
 ## 0.15.9
 
 ### Patch Changes
