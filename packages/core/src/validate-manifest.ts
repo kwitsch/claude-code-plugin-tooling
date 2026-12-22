@@ -200,6 +200,10 @@ function pathProblem(field: KnownField, path: string) {
     return `must not contain a ".." segment`;
   }
 
+  if (path.includes("\\")) {
+    return `must use "/" as separator`;
+  }
+
   if (field === "agents" && !path.endsWith(".md")) {
     return `must end with ".md"`;
   }
