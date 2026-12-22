@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.19.6
+
+### Patch Changes
+
+- 120d34d: `validateManifest` and `validateLayout` now check the paths in `experimental.themes` and `experimental.monitors`, and the stray-file check accepts the files they name. A `pluginBuild.assets` entry that lists such a path is now reported as `asset-redundant`; remove it.
+
 ## 0.19.5
 
 ### Patch Changes
