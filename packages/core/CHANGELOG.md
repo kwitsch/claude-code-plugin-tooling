@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.19.2
+
+### Patch Changes
+
+- da12def: `validateManifest` now reports a manifest `icon` path that contains a `..` segment as `path-invalid`.
+
 ## 0.19.1
 
 ### Patch Changes
