@@ -1,5 +1,12 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.53.11
+
+### Patch Changes
+
+- Updated dependencies [bbfbf02]
+  - @kwitsch/claude-code-plugin-core@0.19.9
+
 ## 0.53.10
 
 ### Patch Changes
