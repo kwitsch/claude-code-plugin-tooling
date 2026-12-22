@@ -1,5 +1,12 @@
 # @kwitsch/claude-code-plugin-cli
 
+## 0.12.7
+
+### Patch Changes
+
+- Updated dependencies [00f23b6]
+  - @kwitsch/claude-code-plugin-core@0.19.5
+
 ## 0.12.6
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.19.5
+
+### Patch Changes
+
+- 00f23b6: `validateLayout` now reports a manifest path, `outDir` or build output that is too long or contains a null byte as `path-missing` instead of rejecting.
+
 ## 0.19.4
 
 ### Patch Changes
