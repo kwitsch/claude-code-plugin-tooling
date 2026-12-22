@@ -379,6 +379,23 @@ it("reports a manifest path with a null byte as missing", async () => {
   expect(await check({ icon: "a\u0000b" })).toEqual([missing("icon", ["icon"], "a\u0000b", "a\u0000b")]);
 });
 
+it("reports an unusable outDir as missing", async () => {
+  for (const outDir of [join(dir, "a".repeat(5000)), join(dir, "a\u0000b")]) {
+    expect(await validateLayout({ outDir, manifest: { name: "demo" } })).toEqual([
+      issue("path-missing", `outDir ${JSON.stringify(outDir)} does not exist`, outDir),
+    ]);
+  }
+});
+
+it("reports an unusable build output as missing", async () => {
+  await build([PLUGIN_JSON]);
+
+  const overlong: BuildEntry = { ...HOOKS_BUNDLE, output: `lib/${"a".repeat(5000)}` };
+  const nullByte: BuildEntry = { ...HOOKS_BUNDLE, output: "lib/a\u0000b" };
+
+  expect(await check({}, [overlong, nullByte])).toEqual([entryMissing(overlong), entryMissing(nullByte)]);
+});
+
 it("reports a missing mod output", async () => {
   await build([PLUGIN_JSON, HOOKS_JSON, SCRIPT.output]);
 
