@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.19.3
+
+### Patch Changes
+
+- 85f19ac: `validateManifest` now reports a `..` segment written with a backslash in a manifest path as `path-invalid`.
+
 ## 0.19.2
 
 ### Patch Changes
