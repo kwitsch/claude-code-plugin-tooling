@@ -251,6 +251,24 @@ const PATH_CASES: ReadonlyArray<PathCase> = [
     value: "./styles/",
     file: "styles",
   },
+  {
+    name: "experimental.themes",
+    manifest: { experimental: { themes: "./themes/" } },
+    present: "themes/",
+    label: "experimental.themes",
+    path: ["experimental", "themes"],
+    value: "./themes/",
+    file: "themes",
+  },
+  {
+    name: "experimental.monitors",
+    manifest: { experimental: { monitors: "./monitors.json" } },
+    present: "monitors.json",
+    label: "experimental.monitors",
+    path: ["experimental", "monitors"],
+    value: "./monitors.json",
+    file: "monitors.json",
+  },
 ];
 
 for (const pathCase of PATH_CASES) {
@@ -295,6 +313,27 @@ it("accepts outputStyles as a file or a directory", async () => {
   await build([PLUGIN_JSON, "styles/terse.md", "more-styles/"]);
 
   expect(await check({ outputStyles: ["./styles/terse.md", "./more-styles"] })).toEqual([]);
+});
+
+it("accepts experimental.themes as a file or a directory", async () => {
+  await build([PLUGIN_JSON, "themes/a.json", "more-themes/"]);
+
+  expect(await check({ experimental: { themes: ["./themes/a.json", "./more-themes"] } })).toEqual([]);
+});
+
+it("reports experimental.monitors pointing to a directory", async () => {
+  await build([PLUGIN_JSON, "monitors.json/"]);
+
+  expect(await check({ experimental: { monitors: "./monitors.json" } })).toEqual([
+    wrongKind(
+      "experimental.monitors",
+      ["experimental", "monitors"],
+      "./monitors.json",
+      "monitors.json",
+      "file",
+      "directory",
+    ),
+  ]);
 });
 
 it("reports a path below a file as missing", async () => {
@@ -517,6 +556,12 @@ it("stray check accepts files named by the manifest and copied files (acceptance
       { copies: ["data/x.bin"] },
     ),
   ).toEqual([]);
+});
+
+it("stray check accepts files named by experimental paths", async () => {
+  await build([PLUGIN_JSON, "themes/a.json", "monitors.json"]);
+
+  expect(await strayCheck({ experimental: { themes: "./themes/", monitors: "./monitors.json" } })).toEqual([]);
 });
 
 it("stray check always allows README.md, LICENSE.md, LICENSE and LICENSE.txt (acceptance b)", async () => {

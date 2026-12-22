@@ -13,7 +13,7 @@ const PATH_FIELDS = [
   "icon",
 ] as const;
 
-export type PathField = (typeof PATH_FIELDS)[number];
+export type PathField = (typeof PATH_FIELDS)[number] | "experimental";
 
 export interface ManifestPath {
   readonly field: PathField;
@@ -25,26 +25,48 @@ export function hasParentSegment(value: string): boolean {
   return value.split(/[\\/]/).includes("..");
 }
 
+function stringPaths(field: PathField, path: IssuePath, value: unknown) {
+  const paths: Array<ManifestPath> = [];
+
+  if (typeof value === "string") {
+    paths.push({ field, path, value });
+  } else if (Array.isArray(value)) {
+    for (const [index, item] of value.entries()) {
+      if (typeof item === "string") {
+        paths.push({ field, path: [...path, index], value: item });
+      }
+    }
+  }
+
+  return paths;
+}
+
 export function manifestPaths(fields: ReadonlyMap<string, unknown>): ReadonlyArray<ManifestPath> {
   const paths: Array<ManifestPath> = [];
 
   for (const field of PATH_FIELDS) {
     const value = fields.get(field);
 
-    if (typeof value === "string") {
-      paths.push({ field, path: [field], value });
-    } else if (Array.isArray(value)) {
-      for (const [index, item] of value.entries()) {
-        if (typeof item === "string") {
-          paths.push({ field, path: [field, index], value: item });
-        }
-      }
-    } else if (field === "commands" && isRecord(value)) {
+    paths.push(...stringPaths(field, [field], value));
+
+    if (field === "commands" && isRecord(value)) {
       for (const [name, entry] of Object.entries(value)) {
         if (isRecord(entry) && typeof entry["source"] === "string") {
           paths.push({ field, path: [field, name, "source"], value: entry["source"] });
         }
       }
+    }
+  }
+
+  const experimental = fields.get("experimental");
+
+  if (isRecord(experimental)) {
+    const { themes, monitors } = experimental;
+
+    paths.push(...stringPaths("experimental", ["experimental", "themes"], themes));
+
+    if (typeof monitors === "string") {
+      paths.push({ field: "experimental", path: ["experimental", "monitors"], value: monitors });
     }
   }
 
