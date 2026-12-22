@@ -35,6 +35,11 @@ const cases: ReadonlyArray<Case> = [
     manifest: { ...base, commands: String.raw`./..\x.md` },
     expected: "error",
   },
+  {
+    name: "commands path with backslash separator",
+    manifest: { ...base, commands: String.raw`./a\b.md` },
+    expected: "error",
+  },
 ];
 
 function coreLevel(issues: ReadonlyArray<Issue>) {
