@@ -30,6 +30,11 @@ const cases: ReadonlyArray<Case> = [
   { name: "agents path without ./", manifest: { ...base, agents: "agents/reviewer.md" }, expected: "error" },
   { name: "skills path with ..", manifest: { ...base, skills: "./../shared-skills/" }, expected: "error" },
   { name: "icon path with ..", manifest: { ...base, icon: "../icon.png" }, expected: "error", cli: "none" },
+  {
+    name: "commands path with backslash ..",
+    manifest: { ...base, commands: String.raw`./..\x.md` },
+    expected: "error",
+  },
 ];
 
 function coreLevel(issues: ReadonlyArray<Issue>) {
