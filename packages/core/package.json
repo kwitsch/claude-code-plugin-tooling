@@ -1,6 +1,6 @@
 {
   "name": "@kwitsch/claude-code-plugin-core",
-  "version": "0.19.3",
+  "version": "0.19.4",
   "description": "Bundler-neutral core for building Claude Code plugins.",
   "keywords": [
     "claude-code",
