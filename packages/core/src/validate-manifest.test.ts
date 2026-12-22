@@ -242,9 +242,16 @@ it("reports a parent segment written with a backslash", () => {
   expect.soft(validateManifest({ name: NAME, icon })).toEqual([
     pathInvalid(`icon ${JSON.stringify(icon)} ${rule}`, ["icon"]),
   ]);
+});
 
-  expect(validateManifest({ name: NAME, commands: String.raw`./a\b.md` })).toEqual([]);
-  expect(validateManifest({ name: NAME, icon: String.raw`assets\icon.png` })).toEqual([]);
+it("reports a backslash used as a separator", () => {
+  expect.soft(validateManifest({ name: NAME, commands: String.raw`./a\b.md` })).toEqual([
+    pathInvalid(`commands ${JSON.stringify(String.raw`./a\b.md`)} must use "/" as separator`, ["commands"]),
+  ]);
+
+  expect.soft(validateManifest({ name: NAME, icon: String.raw`assets\icon.png` })).toEqual([
+    pathInvalid(`icon ${JSON.stringify(String.raw`assets\icon.png`)} must use "/" as separator`, ["icon"]),
+  ]);
 });
 
 it("skips an https icon URL", () => {
