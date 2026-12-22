@@ -227,6 +227,7 @@ it("checks the form of paths", () => {
       ],
     ],
     [{ experimental: { monitors: [{ name: "m" }] } }, []],
+    [{ experimental: { monitors: ["m.json"] } }, []],
     [{ experimental: { other: "x" } }, []],
   ];
 
