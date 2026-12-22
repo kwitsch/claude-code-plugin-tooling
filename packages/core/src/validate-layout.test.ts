@@ -317,6 +317,12 @@ it("skips https URLs in mcpServers", async () => {
   expect(await check({ mcpServers: "https://example.com/mcp" })).toEqual([]);
 });
 
+it("skips an https icon URL", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await check({ icon: "https://example.com/icon.png" })).toEqual([]);
+});
+
 it("skips inline objects in hooks", async () => {
   await build([PLUGIN_JSON]);
 
@@ -334,6 +340,22 @@ it("reports the index of a missing array entry", async () => {
 
   expect(await check({ agents: ["./agents/a.md", "./agents/b.md"] })).toEqual([
     missing("agents[1]", ["agents", 1], "./agents/b.md", "agents/b.md"),
+  ]);
+});
+
+it("reports a missing icon file", async () => {
+  await build([PLUGIN_JSON]);
+
+  expect(await check({ icon: "assets/missing.png" })).toEqual([
+    missing("icon", ["icon"], "assets/missing.png", "assets/missing.png"),
+  ]);
+});
+
+it("reports an icon pointing to a directory", async () => {
+  await build([PLUGIN_JSON, "assets/icon.png/"]);
+
+  expect(await check({ icon: "assets/icon.png" })).toEqual([
+    wrongKind("icon", ["icon"], "assets/icon.png", "assets/icon.png", "file", "directory"),
   ]);
 });
 

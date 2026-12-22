@@ -220,6 +220,10 @@ it("requires agents entries to be .md files", () => {
   expect(validateManifest({ name: NAME, agents: "./agents/reviewer.md" })).toEqual([]);
 });
 
+it("applies no path form rules to icon", () => {
+  expect(validateManifest({ name: NAME, icon: "assets/icon.png" })).toEqual([]);
+});
+
 it("warns about unknown fields in alphabetical order", () => {
   expect(validateManifest({ name: NAME, foo: 1 })).toEqual([fieldUnknown("foo")]);
   expect(validateManifest({ name: NAME, zeta: 1, alpha: 2 })).toEqual([fieldUnknown("alpha"), fieldUnknown("zeta")]);

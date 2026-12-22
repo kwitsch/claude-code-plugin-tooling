@@ -10,6 +10,7 @@ const PATH_FIELDS = [
   "mcpServers",
   "lspServers",
   "outputStyles",
+  "icon",
 ] as const;
 
 export type PathField = (typeof PATH_FIELDS)[number];
@@ -43,5 +44,7 @@ export function manifestPaths(fields: ReadonlyMap<string, unknown>): ReadonlyArr
     }
   }
 
-  return paths.filter(({ field, value }) => !(field === "mcpServers" && value.startsWith("https://")));
+  return paths.filter(
+    ({ field, value }) => !((field === "mcpServers" || field === "icon") && value.startsWith("https://")),
+  );
 }
