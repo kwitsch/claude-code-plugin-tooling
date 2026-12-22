@@ -810,6 +810,17 @@ it("stray check terminates on a symlink cycle", async () => {
   expect(await strayCheck({}, { copies: [], allow: ["real"] })).toEqual([linked("real/loop")]);
 });
 
+it("reports a manifest path in a symlink loop as missing", async () => {
+  await build([PLUGIN_JSON]);
+
+  await symlink("loop", join(dir, "loop"));
+
+  const loopMissing = missing("skills", ["skills"], "./loop", "loop");
+
+  expect(await check({ skills: "./loop" })).toEqual([loopMissing]);
+  expect(await strayCheck({ skills: "./loop" })).toEqual([loopMissing, linked("loop")]);
+});
+
 it.each(["link", "link/"])("stray check detects a symlinked outDir given as %s", async (name) => {
   await build(["real/.claude-plugin/plugin.json"]);
 
