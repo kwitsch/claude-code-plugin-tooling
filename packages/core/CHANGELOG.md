@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.19.7
+
+### Patch Changes
+
+- 92f2b5e: `validateLayout` now reports a path that runs into a symbolic link loop as `path-missing` instead of rejecting with `ELOOP`.
+
 ## 0.19.6
 
 ### Patch Changes

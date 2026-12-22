@@ -1,5 +1,12 @@
 # @kwitsch/rolldown-plugin-claude-code
 
+## 0.15.8
+
+### Patch Changes
+
+- Updated dependencies [92f2b5e]
+  - @kwitsch/claude-code-plugin-core@0.19.7
+
 ## 0.15.7
 
 ### Patch Changes
