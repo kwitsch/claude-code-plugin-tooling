@@ -1,5 +1,31 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.16.0
+
+### Minor Changes
+
+- de60c36: BREAKING: the `globals` and `timers` rules of `checkMod` now also report a `for ... of` head over a wrapped array literal holding `globalThis` (parentheses, a comma expression, `as`, `satisfies`, `!` or a type assertion), so mods using these forms are now rejected.
+
+### Patch Changes
+
+- Updated dependencies [de60c36]
+  - @kwitsch/claude-code-plugin-core@0.20.0
+  - @kwitsch/rolldown-plugin-claude-code@0.16.0
+
+## 0.15.14
+
+### Patch Changes
+
+- f99440e: The README now says that the stray-file check also allows skills that Claude Code loads without a manifest entry.
+
+## 0.15.13
+
+### Patch Changes
+
+- Updated dependencies [1171aab]
+  - @kwitsch/claude-code-plugin-core@0.19.10
+  - @kwitsch/rolldown-plugin-claude-code@0.15.13
+
 ## 0.15.12
 
 ### Patch Changes

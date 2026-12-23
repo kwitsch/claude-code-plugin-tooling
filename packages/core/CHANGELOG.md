@@ -1,5 +1,17 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.20.0
+
+### Minor Changes
+
+- de60c36: BREAKING: the `globals` and `timers` rules of `checkMod` now also report a `for ... of` head over a wrapped array literal holding `globalThis` (parentheses, a comma expression, `as`, `satisfies`, `!` or a type assertion), so mods using these forms are now rejected.
+
+## 0.19.10
+
+### Patch Changes
+
+- 1171aab: The `validateLayout` stray-file check no longer reports skills that Claude Code loads without a manifest entry (the default `skills/` folder and an un-named root `SKILL.md`), so a `pluginBuild.assets` entry that lists such a skill is now reported as `asset-redundant`: remove the entry, because the warning fails a tsdown preset build under its default `strict`.
+
 ## 0.19.9
 
 ### Patch Changes
