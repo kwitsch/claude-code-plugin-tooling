@@ -67,7 +67,7 @@ function validateError(headline: string, output: ReadonlyArray<string>) {
   return new Error(`${formatProblems([headline])}\n${details.join("\n")}`);
 }
 
-function report(issues: ReadonlyArray<Issue>, strict: boolean, logger: Pick<Logger, "warn">) {
+export function report(issues: ReadonlyArray<Issue>, strict: boolean, logger: Pick<Logger, "warn">): void {
   if (!strict) {
     for (const issue of issues) {
       if (issue.severity === "warning") {

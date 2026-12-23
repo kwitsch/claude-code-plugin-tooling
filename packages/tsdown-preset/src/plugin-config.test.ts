@@ -243,6 +243,52 @@ describe("config generation", () => {
 
     loadSpy.mockRestore();
   });
+
+  it.each<{ name: string; files: Record<string, string>; options: PresetOptions; survivor: string; problem: RegExp }>([
+    {
+      name: "an unusable hookTypes path inside outDir",
+      files: {
+        ...MOD_ONLY,
+        "hooks.template.json": JSON.stringify({ mod: "./src/register.ts", hookTypes: "data/types.d.ts", hooks: {} }),
+        "data/types.d.ts/keep.txt": "keep\n",
+      },
+      options: TEMPLATE,
+      survivor: "data/types.d.ts/keep.txt",
+      problem: /hook-types-stale +hooks\.template\.json: hook types file "data\/types\.d\.ts" not found/,
+    },
+    {
+      name: "a source known only to an unusable template",
+      files: {
+        "package.json": PKG,
+        "templates/x.txt": "x\n",
+        "src/bin/doctor.ts": "console.log(1);\n",
+        "data/register.ts": "export function register(): void {}\n",
+      },
+      options: { hooksTemplate: "templates", scripts: { bin: ["src/bin/doctor.ts"] } },
+      survivor: "data/register.ts",
+      problem: /hooks template "templates" not found or not a file/,
+    },
+  ])("keeps outDir when the project has an error: $name", async ({ files, options, survivor, problem }) => {
+    const root = await project(files);
+
+    await expect(pluginConfig({ root, ...options, outDir: "data" })).rejects.toThrow(problem);
+
+    await expect(access(join(root, survivor))).resolves.toBeUndefined();
+  });
+
+  it("an unusable template that is the only source of entries is named in the error", async () => {
+    const root = await project({ "package.json": PKG, "templates/x.txt": "x\n" });
+
+    const error: unknown = await pluginConfig({ root, hooksTemplate: "templates" }).then(
+      () => undefined,
+      (error_: unknown) => error_,
+    );
+
+    const message = error instanceof Error ? error.message : "";
+
+    expect(message).toContain("hooks template \"templates\" not found or not a file");
+    expect(message).not.toContain("nothing to build");
+  });
 });
 
 describe("minify matrix", () => {
