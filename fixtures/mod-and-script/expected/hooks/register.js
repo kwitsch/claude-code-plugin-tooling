@@ -1,1 +1,2 @@
-function markerContent(label,input){return`${label}\n${input}`}function register(_on,_options){console.error(markerContent(`register`,``))}export{register};
+function register(_on,_options){console.error(`register
+`)}export{register};
