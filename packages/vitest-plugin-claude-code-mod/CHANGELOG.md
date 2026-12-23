@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.53.13
+
+### Patch Changes
+
+- 8ffeb29: `update` now throws after 1000 missed writes instead of looping forever, and throws on a `$.state.set` answer that is not `{ isSet: boolean, version: number }`.
+
 ## 0.53.12
 
 ### Patch Changes
