@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.20.0
+
+### Minor Changes
+
+- de60c36: BREAKING: the `globals` and `timers` rules of `checkMod` now also report a `for ... of` head over a wrapped array literal holding `globalThis` (parentheses, a comma expression, `as`, `satisfies`, `!` or a type assertion), so mods using these forms are now rejected.
+
 ## 0.19.10
 
 ### Patch Changes
