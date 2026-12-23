@@ -33,6 +33,10 @@ jobs:
         run: node .claude/skills/file-issue/render.mjs selftest
       - name: "Skill self-check: issue-loop"
         run: node .claude/skills/issue-loop/issue-loop.mjs selftest
+      - name: "Skill self-check: update-claude-code-types"
+        run: node --test .claude/skills/update-claude-code-types/scripts/update-types.test.ts
+      - name: "Skill type check: update-claude-code-types"
+        run: pnpm --dir e2e exec tsc --noEmit -p ../.claude/skills/update-claude-code-types/tsconfig.json
       - name: "Build"
         run: pnpm build
       - name: "Hook types check"
