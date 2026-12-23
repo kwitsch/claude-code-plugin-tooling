@@ -243,6 +243,73 @@ describe("config generation", () => {
 
     loadSpy.mockRestore();
   });
+
+  it.each<{ name: string; files: Record<string, string>; options: PresetOptions; survivor: string }>([
+    {
+      name: "an unusable hookTypes path inside outDir",
+      files: {
+        ...MOD_ONLY,
+        "hooks.template.json": JSON.stringify({ mod: "./src/register.ts", hookTypes: "data/types.d.ts", hooks: {} }),
+        "data/types.d.ts/keep.txt": "keep\n",
+      },
+      options: TEMPLATE,
+      survivor: "data/types.d.ts/keep.txt",
+    },
+    {
+      name: "a source known only to an unusable template",
+      files: {
+        "package.json": PKG,
+        "templates/x.txt": "x\n",
+        "src/bin/doctor.ts": "console.log(1);\n",
+        "data/register.ts": "export function register(): void {}\n",
+      },
+      options: { hooksTemplate: "templates", scripts: { bin: ["src/bin/doctor.ts"] } },
+      survivor: "data/register.ts",
+    },
+  ])("keeps outDir when the project has an error: $name", async ({ files, options, survivor }) => {
+    const root = await project(files);
+
+    await expect(pluginConfig({ root, ...options, outDir: "data" })).resolves.not.toHaveLength(0);
+
+    await expect(access(join(root, survivor))).resolves.toBeUndefined();
+  });
+
+  it("fails the build and keeps outDir when the project has an error", async () => {
+    const root = await project({
+      "package.json": PKG,
+      "templates/x.txt": "x\n",
+      "src/bin/doctor.ts": "console.log(1);\n",
+      "data/keep.txt": "keep\n",
+    });
+
+    const [config] = await pluginConfig({
+      root,
+      hooksTemplate: "templates",
+      scripts: { bin: ["src/bin/doctor.ts"] },
+      outDir: "data",
+      validate: false,
+    });
+
+    await expect(build({ ...config, config: false, logLevel: "silent" })).rejects.toThrow(
+      /\[claude-code\] 1 problem[\s\S]*hooks template "templates" not found or not a file/,
+    );
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it("an unusable template that is the only source of entries is named in the error", async () => {
+    const root = await project({ "package.json": PKG, "templates/x.txt": "x\n" });
+
+    const error: unknown = await pluginConfig({ root, hooksTemplate: "templates" }).then(
+      () => undefined,
+      (error_: unknown) => error_,
+    );
+
+    const message = error instanceof Error ? error.message : "";
+
+    expect(message).toContain("hooks template \"templates\" not found or not a file");
+    expect(message).not.toContain("nothing to build");
+  });
 });
 
 describe("minify matrix", () => {

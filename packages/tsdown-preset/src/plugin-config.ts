@@ -4,7 +4,7 @@ import { claudeCode, formatProblems, loadProject } from "@kwitsch/rolldown-plugi
 import { readFile, rm } from "node:fs/promises";
 import { extname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import type { TsdownHooks, UserConfig } from "tsdown";
-import { finalCheck } from "./final-check.js";
+import { finalCheck, report } from "./final-check.js";
 
 export interface PresetOptions extends PluginConfig {
   /** Project root containing package.json (default process.cwd()). */
@@ -35,7 +35,11 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
 
   const project = await loadProject(projectOptions);
 
+  const errors = project.issues.filter((issue) => issue.severity === "error");
+
   if (project.entries.length === 0) {
+    report(errors, true, console);
+
     throw new Error(
       formatProblems([
         "error  the project defines no mod, command scripts, MCP servers, bin scripts, skill scripts or bundles; nothing to build",
@@ -65,7 +69,10 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
     throw new Error(formatProblems([`error  outDir "${outDir}" must not contain the project root or its sources`]));
   }
 
-  await rm(out, { recursive: true, force: true });
+  // WARNING: no `rm` on errors; sources behind an error are not in `project`, so the guard above cannot protect them.
+  if (errors.length === 0) {
+    await rm(out, { recursive: true, force: true });
+  }
 
   const banners = await Promise.all(project.entries.map(async (entry) => {
     if (entry.kind !== "script") {

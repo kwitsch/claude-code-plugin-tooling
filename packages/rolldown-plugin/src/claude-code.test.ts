@@ -1,5 +1,5 @@
 import { checkMod } from "@kwitsch/claude-code-plugin-core";
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import type { InputOptions, OutputOptions, RolldownWatcherEvent } from "rolldown";
@@ -412,6 +412,18 @@ describe("error output", () => {
 
     await expect(build(root, {}, PLAIN_INPUT, { dir: undefined, file: join(root, "out.js") })).rejects.toThrow(
       /output\.dir is required \(output\.file is not supported\)/,
+    );
+  });
+
+  it("reports unusable paths as problems instead of a file system error", async () => {
+    const root = await project(MOD_FILES);
+
+    await symlink("loop", join(root, "loop"));
+
+    await expect(build(root, { hooksTemplate: "loop", assets: "a\u0000b" })).rejects.toThrow(
+      "[claude-code] 2 problems\n"
+        + "  error    path-missing  loop: hooks template \"loop\" not found or not a file\n"
+        + "  error    path-missing  a\u0000b: assets folder \"a\u0000b\" not found or not a folder",
     );
   });
 });
