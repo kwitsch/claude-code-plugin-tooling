@@ -68,7 +68,7 @@ jobs:
 
   extract:
     name: "Extract the types"
-    # Runs the downloaded claude binary, so it gets no secret, no token and no saved cache.
+    # Runs the downloaded claude binary, so it gets no secret and no token, and pnpm/setup no `cache: true`.
     needs: plan
     if: needs.plan.outputs.version != ''
     runs-on: ubuntu-slim
