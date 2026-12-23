@@ -1,5 +1,11 @@
 # @kwitsch/rolldown-plugin-claude-code
 
+## 0.15.12
+
+### Patch Changes
+
+- 27c81b2: `loadProject` now reports a `hooksTemplate`, `mcpTemplate`, `assets`, `hookTypes` or `files` path that cannot be used as `path-missing` or `hook-types-stale` instead of rejecting.
+
 ## 0.15.11
 
 ### Patch Changes

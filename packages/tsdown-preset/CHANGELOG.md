@@ -1,5 +1,13 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.15.12
+
+### Patch Changes
+
+- 47706e5: `pluginConfig` now keeps `outDir` when the project has an error, and the build reports the errors as before.
+- Updated dependencies [27c81b2]
+  - @kwitsch/rolldown-plugin-claude-code@0.15.12
+
 ## 0.15.11
 
 ### Patch Changes
