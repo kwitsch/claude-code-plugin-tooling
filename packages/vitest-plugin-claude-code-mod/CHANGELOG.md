@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.53.12
+
+### Patch Changes
+
+- 5cbd5bc: `read` now loads a source shared by several derived values once per call, so a diamond-shaped `derive` graph no longer makes exponentially many `$.state.get` calls.
+
 ## 0.53.11
 
 ### Patch Changes
