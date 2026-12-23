@@ -16,7 +16,7 @@ import type {
 
 type RawState = {
   readonly get: (ref: StateAddress) => Promise<StateRead>;
-  readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<StateSetResult>;
+  readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<unknown>;
 };
 
 type Loaded = { readonly value: unknown; readonly token: number };
@@ -29,6 +29,8 @@ type Entry = Loaded & {
 const NOT_A_SOURCE = "read: the source is neither an atom, a derived value nor a state reference";
 
 const NOT_A_TARGET = "update: the target is neither an atom nor a state reference";
+
+const MAX_WRITES = 1000;
 
 const cache = new WeakMap<Derived<unknown>, Entry>();
 
@@ -45,6 +47,10 @@ const isDerived = (v: unknown): v is Derived<unknown> =>
 const isAddress = (v: unknown): v is StateAddress =>
   typeof v === "object" && v !== null && "plugin" in v && typeof v.plugin === "string" && "key" in v
   && typeof v.key === "string";
+
+const isSetResult = (v: unknown): v is StateSetResult =>
+  typeof v === "object" && v !== null && "isSet" in v && typeof v.isSet === "boolean" && "version" in v
+  && typeof v.version === "number";
 
 const isSource = (v: unknown): boolean => isAtom(v) || isDerived(v) || isAddress(v);
 
@@ -183,7 +189,7 @@ export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Der
 export const read: ReadFunction = async ($: StateDollar, source: unknown): Promise<unknown> =>
   (await load($, source, new Map())).value;
 
-/** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss; resolves what it wrote. */
+/** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss, at most 1000 writes; resolves what it wrote. */
 export const update: UpdateFunction = async (
   $: StateDollar,
   target: unknown,
@@ -196,18 +202,25 @@ export const update: UpdateFunction = async (
 
   const ref = isAtom(target) ? target.ref : addressOf(target.plugin, target.key, target.id);
   const extra = options?.lasts === undefined ? {} : { lasts: options.lasts };
-  let next: unknown;
-  let written: StateSetResult;
+  const address = JSON.stringify({ plugin: ref.plugin, key: ref.key, id: ref.id });
 
-  do {
+  for (let writes = 1; writes <= MAX_WRITES; writes++) {
     const r = await stateOf($).get(ref);
 
-    next = change(isAtom(target) ? unwrap(target, r) : r.value);
+    const next = change(isAtom(target) ? unwrap(target, r) : r.value);
 
     const stored = isAtom(target) && target.shape !== undefined ? { shape: target.shape, value: next } : next;
 
-    written = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
-  } while (!written.isSet);
+    const answer = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
 
-  return next;
+    if (!isSetResult(answer)) {
+      throw new Error(`update: $.state.set of ${address} did not answer { isSet: boolean, version: number }`);
+    }
+
+    if (answer.isSet) {
+      return next;
+    }
+  }
+
+  throw new Error(`update: ${address} was not written after ${MAX_WRITES} attempts`);
 };
