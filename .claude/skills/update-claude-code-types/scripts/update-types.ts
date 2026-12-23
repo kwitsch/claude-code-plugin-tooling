@@ -50,12 +50,8 @@ function owned(path: string): number | undefined {
   }
 }
 
-function escaped(text: string): string {
-  return text.replaceAll(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`);
-}
-
 function versionPattern(version: string, before = "", after = ""): RegExp {
-  return new RegExp(String.raw`${escaped(before)}${escaped(version)}(?!\d)${escaped(after)}`, "g");
+  return new RegExp(String.raw`${RegExp.escape(before)}${RegExp.escape(version)}(?!\d)${RegExp.escape(after)}`, "g");
 }
 
 function changesetPath(root: string, version: string): string {
