@@ -1,5 +1,11 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.15.11
+
+### Patch Changes
+
+- 82f23f7: `pluginConfig` now refuses an `outDir` that contains the assets folder, the hooks template or the MCP template, or lies inside the assets folder, instead of deleting it.
+
 ## 0.15.10
 
 ### Patch Changes
