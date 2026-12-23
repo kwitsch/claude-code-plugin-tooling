@@ -30,6 +30,8 @@ const NOT_A_SOURCE = "read: the source is neither an atom, a derived value nor a
 
 const NOT_A_TARGET = "update: the target is neither an atom nor a state reference";
 
+const MAX_WRITES = 1000;
+
 const cache = new WeakMap<Derived<unknown>, Entry>();
 
 const stateOf = ($: StateDollar): RawState => $.state as never;
@@ -187,7 +189,7 @@ export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Der
 export const read: ReadFunction = async ($: StateDollar, source: unknown): Promise<unknown> =>
   (await load($, source, new Map())).value;
 
-/** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss; resolves what it wrote. */
+/** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss, at most 1000 writes; resolves what it wrote. */
 export const update: UpdateFunction = async (
   $: StateDollar,
   target: unknown,
@@ -201,23 +203,24 @@ export const update: UpdateFunction = async (
   const ref = isAtom(target) ? target.ref : addressOf(target.plugin, target.key, target.id);
   const extra = options?.lasts === undefined ? {} : { lasts: options.lasts };
   const address = JSON.stringify({ plugin: ref.plugin, key: ref.key, id: ref.id });
-  let next: unknown;
-  let written: StateSetResult;
 
-  do {
+  for (let writes = 1; writes <= MAX_WRITES; writes++) {
     const r = await stateOf($).get(ref);
 
-    next = change(isAtom(target) ? unwrap(target, r) : r.value);
+    const next = change(isAtom(target) ? unwrap(target, r) : r.value);
 
     const stored = isAtom(target) && target.shape !== undefined ? { shape: target.shape, value: next } : next;
+
     const answer = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
 
     if (!isSetResult(answer)) {
       throw new Error(`update: $.state.set of ${address} did not answer { isSet: boolean, version: number }`);
     }
 
-    written = answer;
-  } while (!written.isSet);
+    if (answer.isSet) {
+      return next;
+    }
+  }
 
-  return next;
+  throw new Error(`update: ${address} was not written after ${MAX_WRITES} attempts`);
 };
