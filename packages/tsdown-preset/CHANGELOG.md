@@ -1,5 +1,11 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.15.14
+
+### Patch Changes
+
+- f99440e: The README now says that the stray-file check also allows skills that Claude Code loads without a manifest entry.
+
 ## 0.15.13
 
 ### Patch Changes
