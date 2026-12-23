@@ -69,10 +69,10 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
     throw new Error(formatProblems([`error  outDir "${outDir}" must not contain the project root or its sources`]));
   }
 
-  // WARNING: keep before `rm`; sources behind an error are not in `project`, so the guard above cannot protect them.
-  report(errors, true, console);
-
-  await rm(out, { recursive: true, force: true });
+  // WARNING: no `rm` on errors; sources behind an error are not in `project`, so the guard above cannot protect them.
+  if (errors.length === 0) {
+    await rm(out, { recursive: true, force: true });
+  }
 
   const banners = await Promise.all(project.entries.map(async (entry) => {
     if (entry.kind !== "script") {

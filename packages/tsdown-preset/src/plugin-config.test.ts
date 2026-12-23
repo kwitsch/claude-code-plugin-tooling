@@ -244,7 +244,7 @@ describe("config generation", () => {
     loadSpy.mockRestore();
   });
 
-  it.each<{ name: string; files: Record<string, string>; options: PresetOptions; survivor: string; problem: RegExp }>([
+  it.each<{ name: string; files: Record<string, string>; options: PresetOptions; survivor: string }>([
     {
       name: "an unusable hookTypes path inside outDir",
       files: {
@@ -254,7 +254,6 @@ describe("config generation", () => {
       },
       options: TEMPLATE,
       survivor: "data/types.d.ts/keep.txt",
-      problem: /hook-types-stale +hooks\.template\.json: hook types file "data\/types\.d\.ts" not found/,
     },
     {
       name: "a source known only to an unusable template",
@@ -266,14 +265,36 @@ describe("config generation", () => {
       },
       options: { hooksTemplate: "templates", scripts: { bin: ["src/bin/doctor.ts"] } },
       survivor: "data/register.ts",
-      problem: /hooks template "templates" not found or not a file/,
     },
-  ])("keeps outDir when the project has an error: $name", async ({ files, options, survivor, problem }) => {
+  ])("keeps outDir when the project has an error: $name", async ({ files, options, survivor }) => {
     const root = await project(files);
 
-    await expect(pluginConfig({ root, ...options, outDir: "data" })).rejects.toThrow(problem);
+    await expect(pluginConfig({ root, ...options, outDir: "data" })).resolves.not.toHaveLength(0);
 
     await expect(access(join(root, survivor))).resolves.toBeUndefined();
+  });
+
+  it("fails the build and keeps outDir when the project has an error", async () => {
+    const root = await project({
+      "package.json": PKG,
+      "templates/x.txt": "x\n",
+      "src/bin/doctor.ts": "console.log(1);\n",
+      "data/keep.txt": "keep\n",
+    });
+
+    const [config] = await pluginConfig({
+      root,
+      hooksTemplate: "templates",
+      scripts: { bin: ["src/bin/doctor.ts"] },
+      outDir: "data",
+      validate: false,
+    });
+
+    await expect(build({ ...config, config: false, logLevel: "silent" })).rejects.toThrow(
+      /\[claude-code\] 1 problem[\s\S]*hooks template "templates" not found or not a file/,
+    );
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
   });
 
   it("an unusable template that is the only source of entries is named in the error", async () => {

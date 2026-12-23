@@ -2,4 +2,4 @@
 "@kwitsch/tsdown-preset-claude-code": patch
 ---
 
-`pluginConfig` now rejects with the list of problems when the project has an error, before it removes `outDir`, instead of failing only during the build.
+`pluginConfig` now keeps `outDir` when the project has an error, and the build reports the errors as before.
