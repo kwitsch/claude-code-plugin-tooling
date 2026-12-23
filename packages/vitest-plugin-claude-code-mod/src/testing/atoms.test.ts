@@ -23,14 +23,6 @@ const looseUpdate: ($: StateDollar, target: unknown, change: (value: unknown) =>
 
 const asState = ($: RuntimeHookApi): StateDollar => $ as never;
 
-const standing = (value: unknown, version: number): StateDollar =>
-  ({
-    state: {
-      get: () => Promise.resolve({ value, version }),
-      set: () => Promise.reject(new Error("unexpected $.state.set")),
-    },
-  }) as never;
-
 const answering = (
   get: (ref: StateAddress) => Promise<{ readonly value: unknown; readonly version: number }>,
 ): StateDollar =>
@@ -40,6 +32,8 @@ const answering = (
       set: () => Promise.reject(new Error("unexpected $.state.set")),
     },
   }) as never;
+
+const standing = (value: unknown, version: number): StateDollar => answering(() => Promise.resolve({ value, version }));
 
 const refusing: StateDollar = {
   state: {
