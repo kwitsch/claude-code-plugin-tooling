@@ -241,3 +241,65 @@ void test("update writes only the declaration for an equal version", () => {
   assert.equal(readFileSync(join(root, PACKAGE_README), "utf8"), "# Kit\n");
   assert.deepEqual(readdirSync(join(root, ".changeset")), []);
 });
+
+function workflow(): string {
+  return readFileSync(join(ROOT, ".github/workflows/claude-code-types.yml"), "utf8");
+}
+
+function job(name: string): string {
+  const text = workflow();
+  const start = text.indexOf(`\n  ${name}:\n`);
+
+  assert.notEqual(start, -1, `job ${name} is missing`);
+
+  const rest = text.slice(start + 1);
+  const end = rest.slice(1).search(/^ {2}\w+:$/m);
+
+  return end < 0 ? rest : rest.slice(0, end + 1);
+}
+
+void test("the workflow uses the App secret only in propose and is inert without the App", () => {
+  assert.ok(job("propose").includes("private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}"));
+  assert.equal(workflow().replace(job("propose"), "").includes("secrets."), false);
+  assert.ok(job("plan").includes("if: vars.RELEASE_APP_CLIENT_ID != '' && github.ref == 'refs/heads/main'"));
+  assert.match(job("extract"), /^ {4}needs: plan$/m);
+  assert.match(job("propose"), /^ {4}needs: \[plan, extract\]$/m);
+});
+
+void test("the workflow runs the claude binary without a token", () => {
+  const extract = job("extract");
+
+  assert.match(extract, /^ {4}permissions:\n {6}contents: read\n {4}\w/m);
+  assert.ok(extract.includes("persist-credentials: false"));
+  assert.doesNotMatch(extract, /GH_TOKEN|GITHUB_TOKEN|github\.token|cache:/);
+  assert.ok(extract.includes("node .claude/skills/update-claude-code-types/scripts/update-types.ts"));
+  assert.doesNotMatch(job("propose"), /^ *(?:run: )?(?:node|pnpm|npm|npx|claude) |pnpm\/setup/m);
+});
+
+void test("the workflow passes expressions through keys, never into a shell script", () => {
+  const lines = workflow().split("\n").filter((line) => line.includes("${{"));
+
+  assert.ok(lines.length > 0);
+
+  for (const line of lines) {
+    assert.match(line, /^ +(?!run:)[\w-]+: \$\{\{ [\w.-]+ \}\}(?:\/update)?$/);
+  }
+});
+
+void test("the workflow pushes only to its own branches and never merges", () => {
+  const pushes = workflow().split("\n").flatMap((line) => (line.includes("git push") ? [line.trim()] : []));
+
+  assert.deepEqual(pushes, [
+    "git push origin \"HEAD:refs/heads/$BRANCH\"",
+    "git push origin \"HEAD:refs/heads/$branch\"",
+  ]);
+  assert.ok(workflow().includes("branch=\"claude-code-types/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT\""));
+  assert.doesNotMatch(workflow(), /--force|gh pr merge|Version Packages/);
+});
+
+void test("the workflow hands over the changeset under the script's file name", () => {
+  const name = ".changeset/types-claude-code-${VERSION//./-}.md";
+
+  assert.ok(job("extract").includes(name));
+  assert.ok(job("propose").includes(name));
+});
