@@ -199,34 +199,23 @@ describe("config generation", () => {
     await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
   });
 
-  it("refuses an outDir that is the default assets folder", async () => {
-    const root = await project({ ...MOD_ONLY, "assets/keep.txt": "keep\n" });
+  it.each<{ name: string; file: string; options: PresetOptions; outDir: string }>([
+    { name: "that is the default assets folder", file: "assets/keep.txt", options: {}, outDir: "assets" },
+    { name: "inside the assets folder", file: "assets/skills/s/SKILL.md", options: {}, outDir: "assets/skills" },
+    {
+      name: "in the project when the root is the assets folder",
+      file: "docs/keep.txt",
+      options: { assets: "" },
+      outDir: "docs",
+    },
+  ])("refuses an outDir $name", async ({ file, options, outDir }) => {
+    const root = await project({ ...MOD_ONLY, [file]: "keep\n" });
 
-    await expect(pluginConfig({ root, ...TEMPLATE, outDir: "assets" })).rejects.toThrow(
-      /outDir "assets" must not contain the project root or its sources/,
+    await expect(pluginConfig({ root, ...TEMPLATE, ...options, outDir })).rejects.toThrow(
+      `outDir "${outDir}" must not contain the project root or its sources`,
     );
 
-    await expect(access(join(root, "assets/keep.txt"))).resolves.toBeUndefined();
-  });
-
-  it("refuses an outDir inside the assets folder", async () => {
-    const root = await project({ ...MOD_ONLY, "assets/skills/s/SKILL.md": "s\n" });
-
-    await expect(pluginConfig({ root, ...TEMPLATE, outDir: "assets/skills" })).rejects.toThrow(
-      /outDir "assets\/skills" must not contain the project root or its sources/,
-    );
-
-    await expect(access(join(root, "assets/skills/s/SKILL.md"))).resolves.toBeUndefined();
-  });
-
-  it("refuses any outDir in the project when the root is the assets folder", async () => {
-    const root = await project({ ...MOD_ONLY, "docs/keep.txt": "keep\n" });
-
-    await expect(pluginConfig({ root, ...TEMPLATE, assets: "", outDir: "docs" })).rejects.toThrow(
-      /outDir "docs" must not contain the project root or its sources/,
-    );
-
-    await expect(access(join(root, "docs/keep.txt"))).resolves.toBeUndefined();
+    await expect(access(join(root, file))).resolves.toBeUndefined();
   });
 
   it("protects the default assets folder when source options are not strings", async () => {
