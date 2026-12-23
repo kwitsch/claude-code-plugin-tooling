@@ -19,12 +19,11 @@ type RawState = {
   readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<StateSetResult>;
 };
 
-type Loaded = { readonly value: unknown; readonly versions: ReadonlyArray<number> };
+type Loaded = { readonly value: unknown; readonly token: number };
 
-type Entry = {
-  readonly versions: ReadonlyArray<number>;
+type Entry = Loaded & {
+  readonly tokens: ReadonlyArray<number>;
   readonly values: ReadonlyArray<unknown>;
-  readonly value: unknown;
 };
 
 const NOT_A_SOURCE = "read: the source is neither an atom, a derived value nor a state reference";
@@ -83,46 +82,54 @@ const unwrap = (a: Atom<unknown>, r: StateRead): unknown => {
     : a.initial;
 };
 
-const load = async ($: StateDollar, source: unknown): Promise<Loaded> => {
+const load = async ($: StateDollar, source: unknown, memo: Map<unknown, Loaded>): Promise<Loaded> => {
+  const known = memo.get(source);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  let loaded: Loaded;
+
   if (isAtom(source)) {
     const r = await stateOf($).get(source.ref);
 
-    return { value: unwrap(source, r), versions: [r.version] };
-  }
-
-  if (isDerived(source)) {
+    loaded = { value: unwrap(source, r), token: r.version };
+  } else if (isDerived(source)) {
     const values: Array<unknown> = [];
-    const versions: Array<number> = [];
+    const tokens: Array<number> = [];
 
     for (const s of source.sources) {
-      const loaded = await load($, s);
+      const child = await load($, s, memo);
 
-      values.push(loaded.value);
+      values.push(child.value);
 
-      versions.push(...loaded.versions);
+      tokens.push(child.token);
     }
 
     const hit = cache.get(source);
 
-    if (hit !== undefined && same(hit.versions, versions) && same(hit.values, values)) {
-      return { value: hit.value, versions };
+    if (hit !== undefined && same(hit.tokens, tokens) && same(hit.values, values)) {
+      loaded = hit;
+    } else {
+      const compute = source.compute as (...args: Array<unknown>) => unknown;
+      const entry: Entry = { tokens, values, value: compute(...values), token: (hit?.token ?? 0) + 1 };
+
+      cache.set(source, entry);
+
+      loaded = entry;
     }
-
-    const compute = source.compute as (...args: Array<unknown>) => unknown;
-    const value = compute(...values);
-
-    cache.set(source, { versions, values, value });
-
-    return { value, versions };
-  }
-
-  if (isAddress(source)) {
+  } else if (isAddress(source)) {
     const r = await stateOf($).get(addressOf(source.plugin, source.key, source.id));
 
-    return { value: r.value, versions: [r.version] };
+    loaded = { value: r.value, token: r.version };
+  } else {
+    throw new TypeError(NOT_A_SOURCE);
   }
 
-  throw new TypeError(NOT_A_SOURCE);
+  memo.set(source, loaded);
+
+  return loaded;
 };
 
 /** `atom(ref, initial, options?)`: a frozen named value with its initial; given `{ shape }`, kept under that tag. Pure. */
@@ -174,7 +181,7 @@ export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Der
 
 /** `read($, source)`: the value of an atom (its initial while absent), a derived value or a plain reference, one `$.state.get` per value. */
 export const read: ReadFunction = async ($: StateDollar, source: unknown): Promise<unknown> =>
-  (await load($, source)).value;
+  (await load($, source, new Map())).value;
 
 /** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss; resolves what it wrote. */
 export const update: UpdateFunction = async (

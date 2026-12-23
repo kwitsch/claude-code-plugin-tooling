@@ -31,6 +31,16 @@ const standing = (value: unknown, version: number): StateDollar =>
     },
   }) as never;
 
+const answering = (
+  get: (ref: StateAddress) => Promise<{ readonly value: unknown; readonly version: number }>,
+): StateDollar =>
+  ({
+    state: {
+      get,
+      set: () => Promise.reject(new Error("unexpected $.state.set")),
+    },
+  }) as never;
+
 const refusing: StateDollar = {
   state: {
     get: () => Promise.reject(new Error("unexpected $.state.get")),
@@ -226,6 +236,164 @@ describe("read and update", () => {
     expect(await read(standing(undefined, 0), derive([inner, RAW], (a, b) => `${a}/${String(b)}`))).toBe(
       "none/undefined",
     );
+  });
+
+  it("read each node of a 20-level diamond once", async () => {
+    let gets = 0;
+    let computes = 0;
+    const $ = answering(() => {
+      gets++;
+
+      return Promise.resolve({ value: 1, version: 1 });
+    });
+    const sum = (a: number, b: number): number => {
+      computes++;
+
+      return a + b;
+    };
+    const d0 = atom(COUNT, 0);
+    let top = looseDerive([d0, d0], sum);
+
+    for (let level = 2; level <= 20; level++) {
+      top = looseDerive([top, top], sum);
+    }
+
+    expect(await read($, top)).toBe(2 ** 20);
+
+    expect(gets).toBe(1);
+
+    expect(computes).toBe(20);
+
+    expect(await read($, top)).toBe(2 ** 20);
+
+    expect(gets).toBe(2);
+
+    expect(computes).toBe(20);
+  });
+
+  it("compute again when another read rebuilt a shared inner value in place", async () => {
+    let stored = { value: "1", version: 1 };
+    let computes = 0;
+    const box = { n: 0 };
+    const $ = answering(() => Promise.resolve(stored));
+    const inner = derive([RAW], (raw) => {
+      box.n = Number(raw);
+
+      return box;
+    });
+    const outer = derive([inner], (held) => {
+      computes++;
+
+      return held.n * 10;
+    });
+
+    expect(await read($, outer)).toBe(10);
+
+    stored = { value: "2", version: 2 };
+
+    expect(await read($, inner)).toBe(box);
+
+    expect(await read($, outer)).toBe(20);
+
+    expect(computes).toBe(2);
+  });
+
+  it("keep the revision that came with an inner value while a read waits on another source", async () => {
+    let version = 1;
+    let computes = 0;
+    const raw = Promise.withResolvers<{ value: string; version: number }>();
+    const requested = Promise.withResolvers<void>();
+    const $ = answering((ref) => {
+      if (ref.key === "raw") {
+        requested.resolve();
+
+        return raw.promise;
+      }
+
+      return Promise.resolve({ value: 0, version });
+    });
+    const inner = derive([COUNT], () => "same");
+    const outer = derive([inner, RAW], (a, b) => {
+      computes++;
+
+      return `${a}/${String(b)}`;
+    });
+    const first = read($, outer);
+
+    await requested.promise;
+
+    version = 2;
+
+    await read($, inner);
+
+    raw.resolve({ value: "x", version: 1 });
+
+    expect(await first).toBe("same/x");
+
+    expect(computes).toBe(1);
+
+    expect(await read($, outer)).toBe("same/x");
+
+    expect(computes).toBe(2);
+  });
+
+  it("give every path of one read the same value of a node", async () => {
+    let gets = 0;
+    const $ = answering(() => {
+      gets++;
+
+      return Promise.resolve({ value: gets, version: gets });
+    });
+    const a = atom(COUNT, 0);
+    const copy = derive([a], (x) => x);
+    const outer = derive([copy, a], (x, y) => [x, y]);
+
+    expect(await read($, outer)).toEqual([1, 1]);
+
+    expect(gets).toBe(1);
+
+    expect(await read($, outer)).toEqual([2, 2]);
+
+    expect(gets).toBe(2);
+  });
+
+  it("keep nothing loaded by a failed read for the next one", async () => {
+    let count = { value: 1, version: 1 };
+    let refused = false;
+    const $ = answering((ref) => {
+      if (ref.key !== "raw") {
+        return Promise.resolve(count);
+      }
+
+      if (!refused) {
+        refused = true;
+
+        return Promise.reject(new Error("raw broke"));
+      }
+
+      return Promise.resolve({ value: "x", version: 1 });
+    });
+    const outer = derive([atom(COUNT, 0), RAW], joinCountRaw);
+
+    await expect(read($, outer)).rejects.toThrow("raw broke");
+
+    count = { value: 2, version: 2 };
+
+    expect(await read($, outer)).toBe("2x");
+  });
+
+  it("load equal refs held by different objects separately", async () => {
+    let gets = 0;
+    const $ = answering(() => {
+      gets++;
+
+      return Promise.resolve({ value: undefined, version: 0 });
+    });
+    const all = derive([atom(COUNT, 7), atom(COUNT, 8), COUNT], (a, b, c) => [a, b, c]);
+
+    expect(await read($, all)).toEqual([7, 8, undefined]);
+
+    expect(gets).toBe(3);
   });
 });
 
