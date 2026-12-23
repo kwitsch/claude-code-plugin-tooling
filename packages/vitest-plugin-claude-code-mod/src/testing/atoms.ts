@@ -15,7 +15,7 @@ import type {
 } from "claude-code";
 
 type RawState = {
-  readonly get: (ref: StateAddress) => Promise<StateRead>;
+  readonly get: (ref: StateAddress) => Promise<unknown>;
   readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<unknown>;
 };
 
@@ -47,6 +47,9 @@ const isDerived = (v: unknown): v is Derived<unknown> =>
 const isAddress = (v: unknown): v is StateAddress =>
   typeof v === "object" && v !== null && "plugin" in v && typeof v.plugin === "string" && "key" in v
   && typeof v.key === "string";
+
+const isStateRead = (v: unknown): v is StateRead =>
+  typeof v === "object" && v !== null && "version" in v && typeof v.version === "number";
 
 const isSetResult = (v: unknown): v is StateSetResult =>
   typeof v === "object" && v !== null && "isSet" in v && typeof v.isSet === "boolean" && "version" in v
@@ -88,6 +91,18 @@ const unwrap = (a: Atom<unknown>, r: StateRead): unknown => {
     : a.initial;
 };
 
+const addressText = (ref: StateAddress): string => JSON.stringify({ plugin: ref.plugin, key: ref.key, id: ref.id });
+
+const readState = async ($: StateDollar, ref: StateAddress, caller: "read" | "update"): Promise<StateRead> => {
+  const answer = await stateOf($).get(ref);
+
+  if (!isStateRead(answer)) {
+    throw new Error(`${caller}: $.state.get of ${addressText(ref)} did not answer { value, version: number }`);
+  }
+
+  return answer;
+};
+
 const load = async ($: StateDollar, source: unknown, memo: Map<unknown, Loaded>): Promise<Loaded> => {
   const known = memo.get(source);
 
@@ -98,7 +113,7 @@ const load = async ($: StateDollar, source: unknown, memo: Map<unknown, Loaded>)
   let loaded: Loaded;
 
   if (isAtom(source)) {
-    const r = await stateOf($).get(source.ref);
+    const r = await readState($, source.ref, "read");
 
     loaded = { value: unwrap(source, r), token: r.version };
   } else if (isDerived(source)) {
@@ -126,7 +141,7 @@ const load = async ($: StateDollar, source: unknown, memo: Map<unknown, Loaded>)
       loaded = entry;
     }
   } else if (isAddress(source)) {
-    const r = await stateOf($).get(addressOf(source.plugin, source.key, source.id));
+    const r = await readState($, addressOf(source.plugin, source.key, source.id), "read");
 
     loaded = { value: r.value, token: r.version };
   } else {
@@ -202,10 +217,10 @@ export const update: UpdateFunction = async (
 
   const ref = isAtom(target) ? target.ref : addressOf(target.plugin, target.key, target.id);
   const extra = options?.lasts === undefined ? {} : { lasts: options.lasts };
-  const address = JSON.stringify({ plugin: ref.plugin, key: ref.key, id: ref.id });
+  const address = addressText(ref);
 
   for (let writes = 1; writes <= MAX_WRITES; writes++) {
-    const r = await stateOf($).get(ref);
+    const r = await readState($, ref, "update");
 
     const next = change(isAtom(target) ? unwrap(target, r) : r.value);
 
