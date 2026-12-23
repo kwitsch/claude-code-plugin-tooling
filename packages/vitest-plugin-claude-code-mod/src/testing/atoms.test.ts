@@ -25,11 +25,12 @@ const asState = ($: RuntimeHookApi): StateDollar => $ as never;
 
 const answering = (
   get: (ref: StateAddress) => Promise<{ readonly value: unknown; readonly version: number }>,
+  set: () => Promise<unknown> = () => Promise.reject(new Error("unexpected $.state.set")),
 ): StateDollar =>
   ({
     state: {
       get,
-      set: () => Promise.reject(new Error("unexpected $.state.set")),
+      set,
     },
   }) as never;
 
@@ -41,6 +42,18 @@ const refusing: StateDollar = {
     set: () => Promise.reject(new Error("unexpected $.state.set")),
   },
 };
+
+const atOne = (): Promise<{ readonly value: number; readonly version: number }> =>
+  Promise.resolve({ value: 1, version: 1 });
+
+const COUNT_ADDRESS = "{\"plugin\":\"atoms\",\"key\":\"count\"}";
+
+const RAW_ADDRESS = "{\"plugin\":\"atoms\",\"key\":\"raw\"}";
+
+const IS_OPEN_R1_ADDRESS = "{\"plugin\":\"atoms\",\"key\":\"isOpen\",\"id\":\"r1\"}";
+
+const malformed = (address: string): string =>
+  `update: $.state.set of ${address} did not answer { isSet: boolean, version: number }`;
 
 const text = async (p: Promise<unknown>): Promise<string> => {
   const answer = await p;
@@ -388,6 +401,49 @@ describe("read and update", () => {
     expect(await read($, all)).toEqual([7, 8, undefined]);
 
     expect(gets).toBe(3);
+  });
+
+  it.each([
+    undefined,
+    null,
+    {},
+    { isSet: "yes", version: 1 },
+    { isSet: true },
+    { isSet: false },
+    { isSet: true, version: "1" },
+  ])("reject a malformed set answer %j on the first call", async (answer: unknown) => {
+    let sets = 0;
+    const $ = answering(atOne, () => {
+      sets++;
+
+      return sets > 1 ? Promise.reject(new Error("a second $.state.set")) : Promise.resolve(answer);
+    });
+
+    await expect(looseUpdate($, atom(COUNT, 0), (v) => Number(v) + 1)).rejects.toThrow(
+      new Error(malformed(COUNT_ADDRESS)),
+    );
+
+    expect(sets).toBe(1);
+  });
+
+  it.each<[string, unknown]>([
+    [COUNT_ADDRESS, atom(COUNT, 0)],
+    [IS_OPEN_R1_ADDRESS, memberOf(atom(IS_OPEN, false), { requestId: "r1" })],
+    [RAW_ADDRESS, RAW],
+    [IS_OPEN_R1_ADDRESS, { ...IS_OPEN, id: "r1" }],
+  ])("name the address %s of a malformed set answer", async (address, target) => {
+    const $ = answering(atOne, () => Promise.resolve(undefined));
+
+    await expect(looseUpdate($, target, (v) => v)).rejects.toThrow(new Error(malformed(address)));
+  });
+
+  it("reject a malformed set answer without printing a stored value", async () => {
+    const $ = answering(
+      () => Promise.resolve({ value: "stored-marker", version: 1 }),
+      () => Promise.resolve({ isSet: "yes", version: 1, value: "answer-marker" }),
+    );
+
+    await expect(looseUpdate($, RAW, () => "next-marker")).rejects.toThrow(new Error(malformed(RAW_ADDRESS)));
   });
 });
 

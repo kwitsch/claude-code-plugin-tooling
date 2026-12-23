@@ -16,7 +16,7 @@ import type {
 
 type RawState = {
   readonly get: (ref: StateAddress) => Promise<StateRead>;
-  readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<StateSetResult>;
+  readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<unknown>;
 };
 
 type Loaded = { readonly value: unknown; readonly token: number };
@@ -45,6 +45,10 @@ const isDerived = (v: unknown): v is Derived<unknown> =>
 const isAddress = (v: unknown): v is StateAddress =>
   typeof v === "object" && v !== null && "plugin" in v && typeof v.plugin === "string" && "key" in v
   && typeof v.key === "string";
+
+const isSetResult = (v: unknown): v is StateSetResult =>
+  typeof v === "object" && v !== null && "isSet" in v && typeof v.isSet === "boolean" && "version" in v
+  && typeof v.version === "number";
 
 const isSource = (v: unknown): boolean => isAtom(v) || isDerived(v) || isAddress(v);
 
@@ -196,6 +200,7 @@ export const update: UpdateFunction = async (
 
   const ref = isAtom(target) ? target.ref : addressOf(target.plugin, target.key, target.id);
   const extra = options?.lasts === undefined ? {} : { lasts: options.lasts };
+  const address = JSON.stringify({ plugin: ref.plugin, key: ref.key, id: ref.id });
   let next: unknown;
   let written: StateSetResult;
 
@@ -205,8 +210,13 @@ export const update: UpdateFunction = async (
     next = change(isAtom(target) ? unwrap(target, r) : r.value);
 
     const stored = isAtom(target) && target.shape !== undefined ? { shape: target.shape, value: next } : next;
+    const answer = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
 
-    written = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
+    if (!isSetResult(answer)) {
+      throw new Error(`update: $.state.set of ${address} did not answer { isSet: boolean, version: number }`);
+    }
+
+    written = answer;
   } while (!written.isSet);
 
   return next;
