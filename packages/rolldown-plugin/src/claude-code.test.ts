@@ -420,12 +420,7 @@ describe("error output", () => {
 
     await symlink("loop", join(root, "loop"));
 
-    const error: unknown = await build(root, { hooksTemplate: "loop", assets: "a\u0000b" }).then(
-      () => undefined,
-      (error_: unknown) => error_,
-    );
-
-    expect(error instanceof Error ? error.message : "").toContain(
+    await expect(build(root, { hooksTemplate: "loop", assets: "a\u0000b" })).rejects.toThrow(
       "[claude-code] 2 problems\n"
         + "  error    path-missing  loop: hooks template \"loop\" not found or not a file\n"
         + "  error    path-missing  a\u0000b: assets folder \"a\u0000b\" not found or not a folder",
