@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // oxlint-disable landmines/no-scripts-directory -- this is the executable entrypoint for the type extraction skill
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 interface ReadmeForm {
   readonly count: number;
@@ -148,7 +148,6 @@ export function update(root: string, declaration: string): string {
   }
 
   if (from === to) {
-    mkdirSync(dirname(types), { recursive: true });
     writeFileSync(types, declaration);
 
     return to;
@@ -159,7 +158,6 @@ export function update(root: string, declaration: string): string {
   const pending = changesetPath(root, from);
   const changeset = formatted(changesetText(pending, from, to));
 
-  mkdirSync(dirname(types), { recursive: true });
   writeFileSync(types, declaration);
   writeFileSync(join(root, "claude-code.version"), `${to}\n`);
   writeFileSync(readmePath, readme);

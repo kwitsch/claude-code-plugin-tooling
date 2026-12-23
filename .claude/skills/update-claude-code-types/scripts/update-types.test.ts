@@ -271,7 +271,8 @@ void test("the workflow runs the claude binary without a token", () => {
 
   assert.match(extract, /^ {4}permissions:\n {6}contents: read\n {4}\w/m);
   assert.ok(extract.includes("persist-credentials: false"));
-  assert.doesNotMatch(extract, /GH_TOKEN|GITHUB_TOKEN|github\.token|cache:/);
+  assert.doesNotMatch(extract, /GH_TOKEN|GITHUB_TOKEN|github\.token/);
+  assert.doesNotMatch(extract, /^[^#\n]*cache:/m);
   assert.ok(extract.includes("node .claude/skills/update-claude-code-types/scripts/update-types.ts"));
   assert.doesNotMatch(job("propose"), /^ *(?:run: )?(?:node|pnpm|npm|npx|claude) |pnpm\/setup/m);
 });
