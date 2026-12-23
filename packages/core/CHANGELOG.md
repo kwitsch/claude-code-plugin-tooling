@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.19.10
+
+### Patch Changes
+
+- 1171aab: The `validateLayout` stray-file check no longer reports skills that Claude Code loads without a manifest entry (the default `skills/` folder and an un-named root `SKILL.md`), so a `pluginBuild.assets` entry that lists such a skill is now reported as `asset-redundant`: remove the entry, because the warning fails a tsdown preset build under its default `strict`.
+
 ## 0.19.9
 
 ### Patch Changes
