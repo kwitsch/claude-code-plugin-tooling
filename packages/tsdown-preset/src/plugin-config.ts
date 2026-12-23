@@ -23,6 +23,12 @@ export interface PresetOptions extends PluginConfig {
 
 const SHEBANG = "#!/usr/bin/env node";
 
+function contains(dir: string, path: string): boolean {
+  const rel = relative(dir, path);
+
+  return !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel));
+}
+
 export async function pluginConfig(options: PresetOptions = {}): Promise<Array<UserConfig>> {
   const { outDir = "plugin", strict = true, validate = "auto", overrides = {}, modSplit = false, ...projectOptions } =
     options;
@@ -39,22 +45,23 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
 
   const out = resolve(project.root, outDir);
 
-  // WARNING: do not use `project.files`, it omits missing or unreadable sources and `rm` would delete their folder.
-  const fileSources = Object.values(projectOptions.files ?? {}).filter((source) => typeof source === "string");
+  // WARNING: read the option values, `project` omits missing or unreadable sources and `rm` would delete their folder.
+  const assetsDir = resolve(project.root, typeof projectOptions.assets === "string" ? projectOptions.assets : "assets");
+
+  const optionSources = [
+    ...Object.values(projectOptions.files ?? {}),
+    projectOptions.hooksTemplate,
+    projectOptions.mcpTemplate,
+  ].filter((source): source is string => typeof source === "string");
 
   const protectedPaths = [
     project.root,
+    assetsDir,
     ...project.entries.map((entry) => entry.sourcePath),
-    ...fileSources.map((source) => resolve(project.root, source)),
+    ...optionSources.map((source) => resolve(project.root, source)),
   ];
 
-  const contains = (path: string) => {
-    const rel = relative(out, path);
-
-    return !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel));
-  };
-
-  if (protectedPaths.some(contains)) {
+  if (protectedPaths.some((path) => contains(out, path)) || contains(assetsDir, out)) {
     throw new Error(formatProblems([`error  outDir "${outDir}" must not contain the project root or its sources`]));
   }
 
