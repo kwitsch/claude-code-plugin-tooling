@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { OutExtensionContext, TsdownHooks, UserConfig } from "tsdown";
 import { build } from "tsdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PresetOptions } from "./plugin-config.js";
 import { pluginConfig } from "./plugin-config.js";
 import { project, tempDir, writeValidTree } from "./test-utils.js";
 
@@ -171,6 +172,76 @@ describe("config generation", () => {
     ).rejects.toThrow(/must not contain/);
 
     await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it.each<PresetOptions>([
+    { assets: "data/assets" },
+    { assets: "data" },
+    { assets: "data/nope" },
+    { hooksTemplate: "data/hooks.json" },
+    { hooksTemplate: "data/nope.json" },
+    { mcpTemplate: "data/mcp.json" },
+    { mcpTemplate: "data/nope.json" },
+  ])("refuses an outDir that holds the assets folder or a template: %j", async (options) => {
+    const root = await project({
+      "package.json": PKG,
+      "src/bin/doctor.ts": "console.log(1);\n",
+      "data/keep.txt": "keep\n",
+      "data/assets/a.txt": "a\n",
+      "data/hooks.json": JSON.stringify({ hooks: {} }),
+      "data/mcp.json": JSON.stringify({ mcpServers: {} }),
+    });
+
+    await expect(
+      pluginConfig({ root, scripts: { bin: ["src/bin/doctor.ts"] }, ...options, outDir: "data" }),
+    ).rejects.toThrow(/outDir "data" must not contain the project root or its sources/);
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it.each<{ name: string; file: string; options: PresetOptions; outDir: string }>([
+    { name: "that is the default assets folder", file: "assets/keep.txt", options: {}, outDir: "assets" },
+    { name: "inside the assets folder", file: "assets/skills/s/SKILL.md", options: {}, outDir: "assets/skills" },
+    {
+      name: "in the project when the root is the assets folder",
+      file: "docs/keep.txt",
+      options: { assets: "" },
+      outDir: "docs",
+    },
+  ])("refuses an outDir $name", async ({ file, options, outDir }) => {
+    const root = await project({ ...MOD_ONLY, [file]: "keep\n" });
+
+    await expect(pluginConfig({ root, ...TEMPLATE, ...options, outDir })).rejects.toThrow(
+      `outDir "${outDir}" must not contain the project root or its sources`,
+    );
+
+    await expect(access(join(root, file))).resolves.toBeUndefined();
+  });
+
+  it("protects the default assets folder when source options are not strings", async () => {
+    const root = await project({ ...MOD_ONLY, "assets/keep.txt": "keep\n" });
+
+    const loaded = await rolldownPlugin.loadProject({ root, ...TEMPLATE });
+
+    // oxlint-disable-next-line landmines/no-test-doubles -- the real loadProject throws on non-string options before the guard under test runs
+    const loadSpy = vi.spyOn(rolldownPlugin, "loadProject").mockResolvedValueOnce(loaded);
+
+    await expect(
+      pluginConfig({
+        root,
+        outDir: "assets",
+        // @ts-expect-error -- a non-string assets folder is the invalid input under test
+        assets: 5,
+        // @ts-expect-error -- a non-string hooks template is the invalid input under test
+        hooksTemplate: 5,
+        // @ts-expect-error -- a non-string mcp template is the invalid input under test
+        mcpTemplate: 5,
+      }),
+    ).rejects.toThrow(/outDir "assets" must not contain the project root or its sources/);
+
+    await expect(access(join(root, "assets/keep.txt"))).resolves.toBeUndefined();
+
+    loadSpy.mockRestore();
   });
 });
 
