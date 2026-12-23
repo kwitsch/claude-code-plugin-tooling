@@ -192,29 +192,45 @@ function derivedRules(manifest: PluginManifest, entries: ReadonlyArray<BuildEntr
 const holdsSkill = (dirents: ReadonlyArray<Dirent>) =>
   dirents.some((dirent) => dirent.isFile() && dirent.name === "SKILL.md");
 
-async function rootSkillRules(root: string, manifest: PluginManifest): Promise<ReadonlyArray<AllowRule>> {
-  const named = manifestPaths(new Map(Object.entries(manifest))).find(({ field, value }) =>
-    field === "skills" && !hasParentSegment(value) && relativeFile(value) === "."
-  );
-
-  if (named === undefined) {
-    return [];
-  }
-
-  const reason = label(named.path);
-  const dirents = await readdir(root, { withFileTypes: true });
+async function folderSkillRules(root: string, folder: string, reason: string): Promise<ReadonlyArray<AllowRule>> {
+  const dirents = await readdir(join(root, folder), { withFileTypes: true });
 
   if (holdsSkill(dirents)) {
-    return [exact("SKILL.md", reason)];
+    return [exact(posix.join(folder, "SKILL.md"), reason)];
   }
 
   const folders = await Promise.all(
     dirents.filter((dirent) => dirent.isDirectory()).map(async ({ name }) =>
-      holdsSkill(await readdir(join(root, name), { withFileTypes: true })) ? [subtree(name, reason)] : []
+      holdsSkill(await readdir(join(root, folder, name), { withFileTypes: true }))
+        ? [subtree(posix.join(folder, name), reason)]
+        : []
     ),
   );
 
   return folders.flat();
+}
+
+async function skillRules(root: string, manifest: PluginManifest): Promise<ReadonlyArray<AllowRule>> {
+  const named = manifestPaths(new Map(Object.entries(manifest))).find(({ field, value }) =>
+    field === "skills" && !hasParentSegment(value) && relativeFile(value) === "."
+  );
+  const dirents = await readdir(root, { withFileTypes: true });
+  const skills = dirents.find((dirent) => dirent.name === "skills");
+  const rules: Array<AllowRule> = [];
+
+  if (named !== undefined) {
+    rules.push(...await folderSkillRules(root, "", label(named.path)));
+  }
+
+  if (skills?.isDirectory()) {
+    rules.push(...await folderSkillRules(root, "skills", "the default skills folder"));
+  }
+
+  if (manifest.skills === undefined && skills === undefined && holdsSkill(dirents)) {
+    rules.push(exact("SKILL.md", "the default root skill"));
+  }
+
+  return rules;
 }
 
 const byFile = (a: Issue, b: Issue) => {
@@ -249,7 +265,7 @@ async function checkStray(
 
   const derived = [
     ...derivedRules(manifest, entries, stray.copies),
-    ...(linkedRoot ? [] : await rootSkillRules(root, manifest)),
+    ...(linkedRoot ? [] : await skillRules(root, manifest)),
   ];
 
   const redundant: Array<Issue> = [];

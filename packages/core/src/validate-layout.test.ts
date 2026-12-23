@@ -909,3 +909,138 @@ it("root skills: stray check does not scan a symlinked outDir", async () => {
     ),
   ]);
 });
+
+const DEFAULT_FOLDER_CASES: ReadonlyArray<ManifestFields> = [{}, { skills: "./" }, { skills: "./extra/" }];
+
+it.each(DEFAULT_FOLDER_CASES)("default skills: stray check allows a skill below skills/ with %j", async (manifest) => {
+  await build([PLUGIN_JSON, "extra/", "skills/a/SKILL.md", "skills/a/extra.md"]);
+
+  expect(await strayCheck(manifest)).toEqual([]);
+});
+
+it("default skills: stray check allows only skills/SKILL.md when there is one", async () => {
+  await build([PLUGIN_JSON, "skills/SKILL.md", "skills/d/SKILL.md", "skills/notes.md"]);
+
+  expect(await strayCheck({})).toEqual([notNamed("skills/d/SKILL.md"), notNamed("skills/notes.md")]);
+});
+
+it("default skills: stray check allows a root SKILL.md without a skills entry", async () => {
+  await build([PLUGIN_JSON, "SKILL.md"]);
+
+  expect(await strayCheck({})).toEqual([]);
+});
+
+const NO_ROOT_SKILL_CASES: ReadonlyArray<ManifestFields> = [{}, { skills: [] }];
+
+it.each(NO_ROOT_SKILL_CASES)("default skills: root SKILL.md is stray beside skills/ with %j", async (manifest) => {
+  await build([PLUGIN_JSON, "SKILL.md", "skills/a/SKILL.md"]);
+
+  expect(await strayCheck(manifest)).toEqual([notNamed("SKILL.md")]);
+});
+
+it("default skills: stray check reports a root SKILL.md beside a skills/ folder without a skill", async () => {
+  await build([PLUGIN_JSON, "SKILL.md", "skills/notes.txt"]);
+
+  expect(await strayCheck({})).toEqual([notNamed("SKILL.md"), notNamed("skills/notes.txt")]);
+});
+
+const SKILLS_FIELD_CASES: ReadonlyArray<ManifestFields> = [{ skills: [] }, { skills: "./extra/" }];
+
+it.each(SKILLS_FIELD_CASES)("default skills: stray check reports a root SKILL.md with %j", async (manifest) => {
+  await build([PLUGIN_JSON, "extra/", "SKILL.md"]);
+
+  expect(await strayCheck(manifest)).toEqual([notNamed("SKILL.md")]);
+});
+
+it("default skills: stray check reports a root SKILL.md with a malformed skills value", async () => {
+  await build([PLUGIN_JSON, "SKILL.md"]);
+
+  // @ts-expect-error -- a non-string skills value is the invalid input under test
+  expect(await strayCheck({ skills: 5 })).toEqual([notNamed("SKILL.md")]);
+});
+
+it("default skills: stray check still reports what Claude Code does not load from skills/", async () => {
+  await build([PLUGIN_JSON, "skills/a/notes.md", "skills/g/d/SKILL.md", "skills/low/skill.md"]);
+
+  expect(await strayCheck({})).toEqual([
+    notNamed("skills/a/notes.md"),
+    notNamed("skills/g/d/SKILL.md"),
+    notNamed("skills/low/skill.md"),
+  ]);
+});
+
+it("default skills: stray check forbids CLAUDE.md and TypeScript sources in a skill folder", async () => {
+  await build([PLUGIN_JSON, "skills/a/SKILL.md", "skills/a/CLAUDE.md", "skills/a/x.ts"]);
+
+  expect(await strayCheck({})).toEqual([
+    denied("skills/a/CLAUDE.md", "a CLAUDE.md file"),
+    denied("skills/a/x.ts", "a TypeScript source file"),
+  ]);
+});
+
+it("default skills: stray check warns about a pluginBuild.assets entry that repeats a skill folder", async () => {
+  await build([PLUGIN_JSON, "skills/a/SKILL.md"]);
+
+  expect(await strayCheck({}, { copies: [], allow: ["skills/a"] })).toEqual([
+    redundant(0, "skills/a", "the default skills folder"),
+  ]);
+});
+
+it("default skills: stray check warns about a pluginBuild.assets entry that repeats the root skill", async () => {
+  await build([PLUGIN_JSON, "SKILL.md"]);
+
+  expect(await strayCheck({}, { copies: [], allow: ["SKILL.md"] })).toEqual([
+    redundant(0, "SKILL.md", "the default root skill"),
+  ]);
+});
+
+it("default skills: stray check names the skills field when the manifest names the root", async () => {
+  await build([PLUGIN_JSON, "skills/SKILL.md"]);
+
+  expect(await strayCheck({ skills: "./" }, { copies: [], allow: ["skills/SKILL.md"] })).toEqual([
+    redundant(0, "skills/SKILL.md", "skills"),
+  ]);
+});
+
+it("default skills: stray check reports a root SKILL.md beside a file named skills", async () => {
+  await build([PLUGIN_JSON, "SKILL.md", "skills"]);
+
+  expect(await strayCheck({})).toEqual([notNamed("SKILL.md"), notNamed("skills")]);
+});
+
+it("default skills: stray check does not follow a symlinked skills folder", async () => {
+  await build([PLUGIN_JSON, "SKILL.md", "real/a/SKILL.md"]);
+
+  await symlink(join(dir, "real"), join(dir, "skills"));
+
+  expect(await strayCheck({}, { copies: [], allow: ["real", "skills/a"] })).toEqual([
+    notNamed("SKILL.md"),
+    linked("skills"),
+  ]);
+});
+
+it("default skills: stray check does not follow a symlinked skill folder", async () => {
+  await build([PLUGIN_JSON, "real/SKILL.md", "skills/"]);
+
+  await symlink(join(dir, "real"), join(dir, "skills", "a"));
+
+  expect(await strayCheck({}, { copies: [], allow: ["real", "skills/a"] })).toEqual([linked("skills/a")]);
+});
+
+it("default skills: stray check does not scan a symlinked outDir", async () => {
+  await build(["real/.claude-plugin/plugin.json", "real/skills/a/SKILL.md"]);
+
+  const outDir = join(dir, "link");
+
+  await symlink(join(dir, "real"), outDir);
+
+  const manifest = { name: "demo" };
+
+  expect(await validateLayout({ outDir, manifest, stray: { copies: [], allow: ["skills/a"] } })).toEqual([
+    issue(
+      "path-invalid",
+      `outDir ${JSON.stringify(outDir)} is a symlink; the plugin output must be a real directory`,
+      outDir,
+    ),
+  ]);
+});
