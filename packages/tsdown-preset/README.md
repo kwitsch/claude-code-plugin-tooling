@@ -319,7 +319,7 @@ Everything in the `assets` folder is copied into the plugin with its relative pa
 
 Every assets-folder file is allowed in the plugin. After the last build, the final layout check accepts only declared files:
 
-- The check fails with `file-stray` on any file that none of these names: the manifest, `files`, the assets folder, a build output, `README.md`, `LICENSE.md`, `LICENSE`, `LICENSE.txt`, or the `package.json` `pluginBuild.assets` list. Paths in `pluginBuild.assets` are relative to the plugin output, and a folder allows its subtree.
+- The check fails with `file-stray` on any file that none of these names: the manifest, `files`, the assets folder, a build output, `README.md`, `LICENSE.md`, `LICENSE`, `LICENSE.txt`, or the `package.json` `pluginBuild.assets` list. Skills that Claude Code loads without a manifest entry are allowed too; see the [`validateLayout` row of the core README](https://github.com/kwitsch/claude-code-plugin-tooling/tree/main/packages/core#api) for the exact rules. Paths in `pluginBuild.assets` are relative to the plugin output, and a folder allows its subtree.
 - Test files (`.test.` in the path, or a `tests/` folder), TypeScript sources (`.ts`, `.mts`, `.cts`, `.tsx`, but not `.d.ts`) and `CLAUDE.md` fail with `file-stray` even inside an allowed folder, unless `pluginBuild.assets` names the exact file. Symlinks always fail.
 - A `pluginBuild.assets` entry that is already covered is `asset-redundant`: a warning that fails the build under `strict`.
 - Names are matched case-sensitively, so `readme.md` needs a `pluginBuild.assets` entry.
