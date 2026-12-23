@@ -1,5 +1,13 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.54.1
+
+### Patch Changes
+
+- c0d66c2: Compatibility table names Claude Code 2.1.357, the version of the vendored `claude-code` declaration.
+- Updated dependencies [0b68126]
+  - @kwitsch/claude-code-plugin-core@0.20.1
+
 ## 0.54.0
 
 ### Minor Changes

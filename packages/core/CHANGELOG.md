@@ -1,5 +1,11 @@
 # @kwitsch/claude-code-plugin-core
 
+## 0.20.1
+
+### Patch Changes
+
+- 0b68126: Document the `./` prefix rule (with its `icon` and `skills: "."` exceptions) and the `.md` ending rule for `agents` paths in the `path-invalid` row of the core README.
+
 ## 0.20.0
 
 ### Minor Changes
