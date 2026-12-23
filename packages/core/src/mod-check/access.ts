@@ -98,8 +98,8 @@ export const accesses = (node: AstNode): ReadonlyArray<Access> => {
   }
 
   if (node.type === "ForOfStatement") {
-    const right = node["right"];
-    const sources = isNode(right) && right.type === "ArrayExpression" ? listOf(right["elements"]) : [];
+    const right = unwrapped(node["right"]);
+    const sources = right?.type === "ArrayExpression" ? listOf(right["elements"]) : [];
 
     return patternAccesses(forOfTarget(node["left"]), sources);
   }

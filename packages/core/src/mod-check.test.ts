@@ -680,9 +680,41 @@ describe("checkMod", () => {
       "const g = globalThis;\nfor (const { fetch } of [g]) {}\n" + REGISTER,
       2,
     ],
+    [
+      "parentheses",
+      "for (const { fetch } of ([globalThis])) {}\n" + REGISTER,
+      1,
+    ],
+    [
+      "parentheses, assignment head",
+      "let f; for ({ fetch: f } of ([globalThis])) {}\n" + REGISTER,
+      1,
+    ],
+    [
+      "an alias in parentheses",
+      "const g = globalThis;\nfor (const { fetch } of ([g])) {}\n" + REGISTER,
+      2,
+    ],
+    [
+      "a comma expression",
+      "for (const { fetch } of (0, [globalThis])) {}\n" + REGISTER,
+      1,
+    ],
   ])("reports fetch destructured in a for-of head (%s)", (_label, code, line) => {
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({
       issues: [issue("globals", globalMessage("fetch"), line)],
+    });
+  });
+
+  it.each([
+    ["as const", "for (const { fetch } of [globalThis] as const) {}\n"],
+    ["satisfies", "for (const { fetch } of [globalThis] satisfies unknown[]) {}\n"],
+    ["a non-null assertion", "for (const { fetch } of [globalThis]!) {}\n"],
+    ["a type assertion", "for (const { fetch } of <unknown[]>[globalThis]) {}\n"],
+    ["nested wrappers", "for (const { fetch } of (([globalThis] as const))) {}\n"],
+  ])("reports fetch destructured in a for-of head over a TypeScript wrapper (%s)", (_label, code) => {
+    expect(checkMod(code + REGISTER, TS_FILE, { rules: TS_RULES })).toEqual({
+      issues: [issue("globals", globalMessage("fetch"), 1, TS_FILE)],
     });
   });
 
@@ -694,11 +726,28 @@ describe("checkMod", () => {
     });
   });
 
+  it("reports setTimeout destructured in a for-of head over a wrapped array literal", () => {
+    const code = `for (const { setTimeout } of ([globalThis])) {}\n${REGISTER}`;
+
+    expect(checkMod(code, FILE, { rules: { timers: true } })).toEqual({
+      issues: [issue("timers", timerMessage("setTimeout"), 1)],
+    });
+  });
+
   it.each([
     ["a name that is not watched", "for (const { name } of [globalThis]) {}\n" + REGISTER],
     ["an array without globalThis", "for (const { fetch } of [{}]) { fetch; }\n" + REGISTER],
     ["a loop variable", "for (const g of [globalThis]) { g.fetch; }\n" + REGISTER],
+    ["a wrapped array of ordinary objects", "for (const { fetch } of ([{ fetch() {} }])) fetch()\n" + REGISTER],
+    ["a conditional", "for (const { fetch } of (true ? [globalThis] : [])) {}\n" + REGISTER],
+    ["a spread", "for (const { fetch } of ([...[globalThis]])) {}\n" + REGISTER],
   ])("reports nothing for a for-of head over %s", (_label, code) => {
+    expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
+  });
+
+  it("reports nothing for a for-in head over a wrapped array literal", () => {
+    const code = `for (const { fetch } in ([globalThis])) {}\n${REGISTER}`;
+
     expect(checkMod(code, FILE, { rules: SANDBOX })).toEqual({ issues: [] });
   });
 
