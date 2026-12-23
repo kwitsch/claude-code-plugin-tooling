@@ -42,6 +42,18 @@ export interface LoadedProject {
 
 const isErrno = (error: unknown, code: string) => error instanceof Error && "code" in error && error.code === code;
 
+const UNUSABLE_PATH_CODES: ReadonlySet<unknown> = new Set([
+  "ENOENT",
+  "ENOTDIR",
+  "EISDIR",
+  "ENAMETOOLONG",
+  "ELOOP",
+  "ERR_INVALID_ARG_VALUE",
+]);
+
+const isUnusablePath = (error: unknown) =>
+  error instanceof Error && "code" in error && UNUSABLE_PATH_CODES.has(error.code);
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const withFile = (issues: ReadonlyArray<Issue>, file: string) => issues.map((issue) => ({ ...issue, file }));
@@ -59,11 +71,13 @@ async function parseTemplate(
   try {
     text = await readFile(path, "utf8");
   } catch (error) {
-    if (!isErrno(error, "ENOENT")) {
+    if (!isUnusablePath(error)) {
       throw error;
     }
 
-    issues.push({ severity: "error", code: "path-missing", message: `${label} "${file}" not found`, file });
+    const reason = isErrno(error, "ENOENT") ? "not found" : "not found or not a file";
+
+    issues.push({ severity: "error", code: "path-missing", message: `${label} "${file}" ${reason}`, file });
 
     return undefined;
   }
@@ -160,7 +174,7 @@ async function checkHookTypes(
   try {
     text = await readFile(target, "utf8");
   } catch (error) {
-    if (!isErrno(error, "ENOENT")) {
+    if (!isUnusablePath(error)) {
       throw error;
     }
 
@@ -324,22 +338,27 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
   const assetsLabel = options.assets ?? "assets";
   const assetsDir = resolve(root, assetsLabel);
 
-  const dirents = await readdir(assetsDir, { recursive: true, withFileTypes: true }).catch((error: unknown) => {
-    if (!isErrno(error, "ENOENT")) {
-      throw error;
-    }
+  const assetsState = await stat(assetsDir).then(
+    (info) => (info.isDirectory() ? "folder" : "unusable"),
+    (error: unknown) => {
+      if (!isUnusablePath(error)) {
+        throw error;
+      }
 
-    if (options.assets !== undefined) {
-      issues.push({
-        severity: "error",
-        code: "path-missing",
-        message: `assets folder "${options.assets}" not found`,
-        file: options.assets,
-      });
-    }
+      return isErrno(error, "ENOENT") ? "missing" : "unusable";
+    },
+  );
 
-    return [];
-  });
+  if (assetsState === "unusable" || (assetsState === "missing" && options.assets !== undefined)) {
+    issues.push({
+      severity: "error",
+      code: "path-missing",
+      message: `assets folder "${assetsLabel}" not found${assetsState === "missing" ? "" : " or not a folder"}`,
+      file: assetsLabel,
+    });
+  }
+
+  const dirents = assetsState === "folder" ? await readdir(assetsDir, { recursive: true, withFileTypes: true }) : [];
 
   const assets: Array<string> = [];
 
@@ -404,7 +423,7 @@ export async function loadProject(options: ProjectOptions = {}): Promise<LoadedP
     const isFile = await stat(source).then(
       (info) => info.isFile(),
       (error: unknown) => {
-        if (isErrno(error, "ENOENT") || isErrno(error, "ENOTDIR")) {
+        if (isUnusablePath(error)) {
           return false;
         }
 

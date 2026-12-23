@@ -23,13 +23,18 @@ const looseUpdate: ($: StateDollar, target: unknown, change: (value: unknown) =>
 
 const asState = ($: RuntimeHookApi): StateDollar => $ as never;
 
-const standing = (value: unknown, version: number): StateDollar =>
+const answering = (
+  get: (ref: StateAddress) => Promise<unknown>,
+  set: () => Promise<unknown> = () => Promise.reject(new Error("unexpected $.state.set")),
+): StateDollar =>
   ({
     state: {
-      get: () => Promise.resolve({ value, version }),
-      set: () => Promise.reject(new Error("unexpected $.state.set")),
+      get,
+      set,
     },
   }) as never;
+
+const standing = (value: unknown, version: number): StateDollar => answering(() => Promise.resolve({ value, version }));
 
 const refusing: StateDollar = {
   state: {
@@ -37,6 +42,23 @@ const refusing: StateDollar = {
     set: () => Promise.reject(new Error("unexpected $.state.set")),
   },
 };
+
+const atOne = (): Promise<{ readonly value: number; readonly version: number }> =>
+  Promise.resolve({ value: 1, version: 1 });
+
+const COUNT_ADDRESS = "{\"plugin\":\"atoms\",\"key\":\"count\"}";
+
+const RAW_ADDRESS = "{\"plugin\":\"atoms\",\"key\":\"raw\"}";
+
+const IS_OPEN_R1_ADDRESS = "{\"plugin\":\"atoms\",\"key\":\"isOpen\",\"id\":\"r1\"}";
+
+const malformed = (address: string): string =>
+  `update: $.state.set of ${address} did not answer { isSet: boolean, version: number }`;
+
+const unanswered = (caller: "read" | "update", address: string): string =>
+  `${caller}: $.state.get of ${address} did not answer { value, version: number }`;
+
+const MISS = { isSet: false, version: 2 } as const;
 
 const text = async (p: Promise<unknown>): Promise<string> => {
   const answer = await p;
@@ -226,6 +248,392 @@ describe("read and update", () => {
     expect(await read(standing(undefined, 0), derive([inner, RAW], (a, b) => `${a}/${String(b)}`))).toBe(
       "none/undefined",
     );
+  });
+
+  it("read each node of a 20-level diamond once", async () => {
+    let gets = 0;
+    let computes = 0;
+    const $ = answering(() => {
+      gets++;
+
+      return Promise.resolve({ value: 1, version: 1 });
+    });
+    const sum = (a: number, b: number): number => {
+      computes++;
+
+      return a + b;
+    };
+    const d0 = atom(COUNT, 0);
+    let top = looseDerive([d0, d0], sum);
+
+    for (let level = 2; level <= 20; level++) {
+      top = looseDerive([top, top], sum);
+    }
+
+    expect(await read($, top)).toBe(2 ** 20);
+
+    expect(gets).toBe(1);
+
+    expect(computes).toBe(20);
+
+    expect(await read($, top)).toBe(2 ** 20);
+
+    expect(gets).toBe(2);
+
+    expect(computes).toBe(20);
+  });
+
+  it("compute again when another read rebuilt a shared inner value in place", async () => {
+    let stored = { value: "1", version: 1 };
+    let computes = 0;
+    const box = { n: 0 };
+    const $ = answering(() => Promise.resolve(stored));
+    const inner = derive([RAW], (raw) => {
+      box.n = Number(raw);
+
+      return box;
+    });
+    const outer = derive([inner], (held) => {
+      computes++;
+
+      return held.n * 10;
+    });
+
+    expect(await read($, outer)).toBe(10);
+
+    stored = { value: "2", version: 2 };
+
+    expect(await read($, inner)).toBe(box);
+
+    expect(await read($, outer)).toBe(20);
+
+    expect(computes).toBe(2);
+  });
+
+  it("keep the revision that came with an inner value while a read waits on another source", async () => {
+    let version = 1;
+    let computes = 0;
+    const raw = Promise.withResolvers<{ value: string; version: number }>();
+    const requested = Promise.withResolvers<void>();
+    const $ = answering((ref) => {
+      if (ref.key === "raw") {
+        requested.resolve();
+
+        return raw.promise;
+      }
+
+      return Promise.resolve({ value: 0, version });
+    });
+    const inner = derive([COUNT], () => "same");
+    const outer = derive([inner, RAW], (a, b) => {
+      computes++;
+
+      return `${a}/${String(b)}`;
+    });
+    const first = read($, outer);
+
+    await requested.promise;
+
+    version = 2;
+
+    await read($, inner);
+
+    raw.resolve({ value: "x", version: 1 });
+
+    expect(await first).toBe("same/x");
+
+    expect(computes).toBe(1);
+
+    expect(await read($, outer)).toBe("same/x");
+
+    expect(computes).toBe(2);
+  });
+
+  it("give every path of one read the same value of a node", async () => {
+    let gets = 0;
+    const $ = answering(() => {
+      gets++;
+
+      return Promise.resolve({ value: gets, version: gets });
+    });
+    const a = atom(COUNT, 0);
+    const copy = derive([a], (x) => x);
+    const outer = derive([copy, a], (x, y) => [x, y]);
+
+    expect(await read($, outer)).toEqual([1, 1]);
+
+    expect(gets).toBe(1);
+
+    expect(await read($, outer)).toEqual([2, 2]);
+
+    expect(gets).toBe(2);
+  });
+
+  it("keep nothing loaded by a failed read for the next one", async () => {
+    let count = { value: 1, version: 1 };
+    let refused = false;
+    const $ = answering((ref) => {
+      if (ref.key !== "raw") {
+        return Promise.resolve(count);
+      }
+
+      if (!refused) {
+        refused = true;
+
+        return Promise.reject(new Error("raw broke"));
+      }
+
+      return Promise.resolve({ value: "x", version: 1 });
+    });
+    const outer = derive([atom(COUNT, 0), RAW], joinCountRaw);
+
+    await expect(read($, outer)).rejects.toThrow("raw broke");
+
+    count = { value: 2, version: 2 };
+
+    expect(await read($, outer)).toBe("2x");
+  });
+
+  it("load equal refs held by different objects separately", async () => {
+    let gets = 0;
+    const $ = answering(() => {
+      gets++;
+
+      return Promise.resolve({ value: undefined, version: 0 });
+    });
+    const all = derive([atom(COUNT, 7), atom(COUNT, 8), COUNT], (a, b, c) => [a, b, c]);
+
+    expect(await read($, all)).toEqual([7, 8, undefined]);
+
+    expect(gets).toBe(3);
+  });
+
+  it.each([
+    undefined,
+    null,
+    {},
+    { isSet: "yes", version: 1 },
+    { isSet: true },
+    { isSet: false },
+    { isSet: true, version: "1" },
+  ])("reject a malformed set answer %j on the first call", async (answer: unknown) => {
+    let sets = 0;
+    const $ = answering(atOne, () => {
+      sets++;
+
+      return sets > 1 ? Promise.reject(new Error("a second $.state.set")) : Promise.resolve(answer);
+    });
+
+    await expect(looseUpdate($, atom(COUNT, 0), (v) => Number(v) + 1)).rejects.toThrow(
+      new Error(malformed(COUNT_ADDRESS)),
+    );
+
+    expect(sets).toBe(1);
+  });
+
+  it.each<[string, unknown]>([
+    [COUNT_ADDRESS, atom(COUNT, 0)],
+    [IS_OPEN_R1_ADDRESS, memberOf(atom(IS_OPEN, false), { requestId: "r1" })],
+    [RAW_ADDRESS, RAW],
+    [IS_OPEN_R1_ADDRESS, { ...IS_OPEN, id: "r1" }],
+  ])("name the address %s of a malformed set answer", async (address, target) => {
+    const $ = answering(atOne, () => Promise.resolve(undefined));
+
+    await expect(looseUpdate($, target, (v) => v)).rejects.toThrow(new Error(malformed(address)));
+  });
+
+  it("reject a malformed set answer without printing a stored value", async () => {
+    const $ = answering(
+      () => Promise.resolve({ value: "stored-marker", version: 1 }),
+      () => Promise.resolve({ isSet: "yes", version: 1, value: "answer-marker" }),
+    );
+
+    await expect(looseUpdate($, RAW, () => "next-marker")).rejects.toThrow(new Error(malformed(RAW_ADDRESS)));
+  });
+
+  it.each([1, 999])("resolve the write that lands after %i missed writes", async (misses) => {
+    let sets = 0;
+    const $ = answering(atOne, () => {
+      sets++;
+
+      return Promise.resolve(sets > misses ? { isSet: true, version: 3 } : MISS);
+    });
+
+    expect(await looseUpdate($, atom(COUNT, 0), (v) => Number(v) + 1)).toBe(2);
+
+    expect(sets).toBe(misses + 1);
+  });
+
+  it("reject an update after 1000 missed writes", async () => {
+    let gets = 0;
+    let changes = 0;
+    let sets = 0;
+    const $ = answering(
+      () => {
+        gets++;
+
+        return atOne();
+      },
+      () => {
+        sets++;
+
+        return sets > 1000 ? Promise.reject(new Error("a 1001st $.state.set")) : Promise.resolve(MISS);
+      },
+    );
+    const change = (v: unknown): number => {
+      changes++;
+
+      return Number(v) + 1;
+    };
+
+    await expect(looseUpdate($, atom(COUNT, 0), change)).rejects.toThrow(
+      new Error(`update: ${COUNT_ADDRESS} was not written after 1000 attempts`),
+    );
+
+    expect([gets, changes, sets]).toEqual([1000, 1000, 1000]);
+  });
+
+  it("reject a malformed set answer to the 1000th write with the answer error", async () => {
+    let sets = 0;
+    const $ = answering(atOne, () => {
+      sets++;
+
+      if (sets > 1000) {
+        return Promise.reject(new Error("a 1001st $.state.set"));
+      }
+
+      return Promise.resolve(sets === 1000 ? undefined : MISS);
+    });
+
+    await expect(looseUpdate($, atom(COUNT, 0), (v) => Number(v) + 1)).rejects.toThrow(
+      new Error(malformed(COUNT_ADDRESS)),
+    );
+
+    expect(sets).toBe(1000);
+  });
+
+  it.each([
+    undefined,
+    null,
+    1,
+    "x",
+    {},
+    { value: 1 },
+    { value: 1, version: "1" },
+  ])("reject the malformed get answer %j before change and the write", async (answer: unknown) => {
+    let changes = 0;
+    let sets = 0;
+    const $ = answering(
+      () => Promise.resolve(answer),
+      () => {
+        sets++;
+
+        return Promise.resolve({ isSet: true, version: 1 });
+      },
+    );
+    const change = (v: unknown): unknown => {
+      changes++;
+
+      return v;
+    };
+
+    await expect(looseRead($, atom(COUNT, 0))).rejects.toThrow(new Error(unanswered("read", COUNT_ADDRESS)));
+
+    await expect(looseUpdate($, atom(COUNT, 0), change)).rejects.toThrow(
+      new Error(unanswered("update", COUNT_ADDRESS)),
+    );
+
+    expect([changes, sets]).toEqual([0, 0]);
+  });
+
+  it.each<[string, unknown]>([
+    [COUNT_ADDRESS, atom(COUNT, 0)],
+    [IS_OPEN_R1_ADDRESS, memberOf(atom(IS_OPEN, false), { requestId: "r1" })],
+    [RAW_ADDRESS, RAW],
+    [IS_OPEN_R1_ADDRESS, { ...IS_OPEN, id: "r1" }],
+  ])("name the address %s of a malformed get answer", async (address, target) => {
+    const $ = answering(() => Promise.resolve(undefined));
+
+    await expect(looseRead($, target)).rejects.toThrow(new Error(unanswered("read", address)));
+
+    await expect(looseUpdate($, target, (v) => v)).rejects.toThrow(new Error(unanswered("update", address)));
+  });
+
+  it("reject a malformed get answer without printing a stored value", async () => {
+    const $ = answering(() => Promise.resolve({ value: "stored-marker" }));
+
+    await expect(looseRead($, RAW)).rejects.toThrow(new Error(unanswered("read", RAW_ADDRESS)));
+
+    await expect(looseUpdate($, RAW, () => "next-marker")).rejects.toThrow(
+      new Error(unanswered("update", RAW_ADDRESS)),
+    );
+  });
+
+  it("reject a malformed get answer after a missed write without writing again", async () => {
+    let gets = 0;
+    let changes = 0;
+    let sets = 0;
+    const $ = answering(
+      () => {
+        gets++;
+
+        return Promise.resolve(gets === 1 ? { value: 1, version: 1 } : { value: 1 });
+      },
+      () => {
+        sets++;
+
+        return Promise.resolve(MISS);
+      },
+    );
+    const change = (v: unknown): number => {
+      changes++;
+
+      return Number(v) + 1;
+    };
+
+    await expect(looseUpdate($, atom(COUNT, 0), change)).rejects.toThrow(
+      new Error(unanswered("update", COUNT_ADDRESS)),
+    );
+
+    expect([changes, sets]).toEqual([1, 1]);
+  });
+
+  it("keep nothing loaded by a read of a malformed get answer for the next one", async () => {
+    let count = { value: 1, version: 1 };
+    let answered = false;
+    const $ = answering((ref) => {
+      if (ref.key !== "raw") {
+        return Promise.resolve(count);
+      }
+
+      if (!answered) {
+        answered = true;
+
+        return Promise.resolve({ value: "x" });
+      }
+
+      return Promise.resolve({ value: "x", version: 1 });
+    });
+    const outer = derive([atom(COUNT, 0), RAW], joinCountRaw);
+
+    await expect(read($, outer)).rejects.toThrow(new Error(unanswered("read", RAW_ADDRESS)));
+
+    count = { value: 2, version: 2 };
+
+    expect(await read($, outer)).toBe("2x");
+  });
+
+  it("accept a get answer with a version and no value", async () => {
+    const $ = answering(
+      () => Promise.resolve({ version: 0 }),
+      () => Promise.resolve({ isSet: true, version: 1 }),
+    );
+
+    expect(await read($, atom(COUNT, 7))).toBe(7);
+
+    expect(await read($, RAW)).toBeUndefined();
+
+    expect(await update($, atom(COUNT, 7), plusOne)).toBe(8);
   });
 });
 

@@ -1,5 +1,49 @@
 # @kwitsch/rolldown-plugin-claude-code
 
+## 0.16.0
+
+### Minor Changes
+
+- de60c36: BREAKING: the `globals` and `timers` rules of `checkMod` now also report a `for ... of` head over a wrapped array literal holding `globalThis` (parentheses, a comma expression, `as`, `satisfies`, `!` or a type assertion), so mods using these forms are now rejected.
+
+### Patch Changes
+
+- Updated dependencies [de60c36]
+  - @kwitsch/claude-code-plugin-core@0.20.0
+
+## 0.15.13
+
+### Patch Changes
+
+- Updated dependencies [1171aab]
+  - @kwitsch/claude-code-plugin-core@0.19.10
+
+## 0.15.12
+
+### Patch Changes
+
+- 27c81b2: `loadProject` now reports a `hooksTemplate`, `mcpTemplate`, `assets`, `hookTypes` or `files` path that cannot be used as `path-missing` or `hook-types-stale` instead of rejecting.
+
+## 0.15.11
+
+### Patch Changes
+
+- 929790b: `loadProject` now reports a `files` source that runs into a symbolic link loop or has a too long file name as `path-missing` instead of rejecting.
+
+## 0.15.10
+
+### Patch Changes
+
+- Updated dependencies [bbfbf02]
+  - @kwitsch/claude-code-plugin-core@0.19.9
+
+## 0.15.9
+
+### Patch Changes
+
+- Updated dependencies [dea4ef3]
+  - @kwitsch/claude-code-plugin-core@0.19.8
+
 ## 0.15.8
 
 ### Patch Changes

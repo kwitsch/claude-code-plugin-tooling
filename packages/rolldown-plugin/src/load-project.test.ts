@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { ProjectOptions } from "./load-project.js";
 import { loadProject } from "./load-project.js";
 
 async function project(files: Record<string, string>) {
@@ -654,6 +655,37 @@ describe("loadProject bundles and files", () => {
     }]);
   });
 
+  it("reports a files source in a symbolic link loop as path-missing and drops it", async () => {
+    const root = await project({ "package.json": pkg() });
+
+    await symlink("loop.txt", join(root, "loop.txt"));
+
+    const result = await loadProject({ root, files: { "a.txt": "loop.txt" } });
+
+    expect(result.files).toEqual([]);
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: "file \"loop.txt\" for \"a.txt\" not found or not a file",
+    }]);
+  });
+
+  it("reports a files source with a too long name as path-missing and drops it", async () => {
+    const root = await project({ "package.json": pkg() });
+    const source = "x".repeat(5000);
+
+    const result = await loadProject({ root, files: { "a.txt": source } });
+
+    expect(result.files).toEqual([]);
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: `file "${source}" for "a.txt" not found or not a file`,
+    }]);
+  });
+
   it("reports a files target equal to a generated file as entry-conflict and drops it", async () => {
     const root = await project({ "package.json": pkg(), "data/plugin.json": "{}\n" });
 
@@ -837,5 +869,120 @@ describe("loadProject hook input types", () => {
     const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
 
     expect(result.issues).toEqual([]);
+  });
+});
+
+async function unusableProject(files: Record<string, string> = {}) {
+  const root = await project({
+    "package.json": pkg(),
+    "dir/x.txt": "x\n",
+    "dir.ts/x.txt": "x\n",
+    plain: "x\n",
+    ...files,
+  });
+
+  await symlink("loop", join(root, "loop"));
+
+  await symlink("loop.d.ts", join(root, "loop.d.ts"));
+
+  return root;
+}
+
+describe("loadProject unusable paths", () => {
+  const TOO_LONG = "x".repeat(5000);
+  const NULL_BYTE = "a\u0000b";
+  const HOOK = { type: "mcp_tool", server: "s", tool: "t", input: { a: 1 } };
+
+  interface TemplateCase {
+    readonly name: string;
+    readonly options: ProjectOptions;
+    readonly label: string;
+    readonly value: string;
+  }
+
+  const templatePaths = [
+    { kind: "a folder", value: "dir" },
+    { kind: "a path below a file", value: "plain/x" },
+    { kind: "a self-referencing link", value: "loop" },
+    { kind: "a too long name", value: TOO_LONG },
+    { kind: "a null byte", value: NULL_BYTE },
+  ];
+
+  const templateCases: Array<TemplateCase> = templatePaths.flatMap(({ kind, value }) => [
+    { name: `hooksTemplate naming ${kind}`, options: { hooksTemplate: value }, label: "hooks template", value },
+    { name: `mcpTemplate naming ${kind}`, options: { mcpTemplate: value }, label: "mcp template", value },
+  ]);
+
+  it.each<TemplateCase>(templateCases)("reports $name as path-missing", async ({ options, label, value }) => {
+    const root = await unusableProject();
+
+    const result = await loadProject({ root, ...options });
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: `${label} "${value}" not found or not a file`,
+      file: value,
+    }]);
+  });
+
+  it.each([
+    { name: "a file", value: "plain" },
+    { name: "a path below a file", value: "plain/x" },
+    { name: "a self-referencing link", value: "loop" },
+    { name: "a too long name", value: TOO_LONG },
+    { name: "a null byte", value: NULL_BYTE },
+  ])("reports assets naming $name as path-missing", async ({ value }) => {
+    const root = await unusableProject();
+
+    const result = await loadProject({ root, assets: value });
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: `assets folder "${value}" not found or not a folder`,
+      file: value,
+    }]);
+  });
+
+  it("reports a default assets folder that is a file as path-missing", async () => {
+    const root = await unusableProject({ assets: "x\n" });
+
+    const result = await loadProject({ root });
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: "assets folder \"assets\" not found or not a folder",
+      file: "assets",
+    }]);
+  });
+
+  it.each([
+    { name: "a folder", value: "dir.ts" },
+    { name: "a path below a file", value: "plain/x.d.ts" },
+    { name: "a self-referencing link", value: "loop.d.ts" },
+    { name: "a too long name", value: `${TOO_LONG}.d.ts` },
+    { name: "a null byte", value: `${NULL_BYTE}.d.ts` },
+  ])("reports hookTypes naming $name as hook-types-stale", async ({ value }) => {
+    const root = await unusableProject({ "hooks.template.json": template(value, HOOK) });
+
+    const result = await loadProject({ root, hooksTemplate: "hooks.template.json" });
+
+    expect(result.issues).toEqual([stale(`hook types file "${value}" not found; run claude-code-hook-types`)]);
+  });
+
+  it("reports a files source with a null byte as path-missing", async () => {
+    const root = await unusableProject();
+
+    const result = await loadProject({ root, files: { "o.txt": NULL_BYTE } });
+
+    expect(result.files).toEqual([]);
+
+    expect(result.issues).toEqual([{
+      severity: "error",
+      code: "path-missing",
+      message: `file "${NULL_BYTE}" for "o.txt" not found or not a file`,
+    }]);
   });
 });

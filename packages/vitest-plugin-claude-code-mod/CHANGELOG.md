@@ -1,5 +1,55 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.54.0
+
+### Minor Changes
+
+- de60c36: BREAKING: the `globals` and `timers` rules of `checkMod` now also report a `for ... of` head over a wrapped array literal holding `globalThis` (parentheses, a comma expression, `as`, `satisfies`, `!` or a type assertion), so mods using these forms are now rejected.
+
+### Patch Changes
+
+- Updated dependencies [de60c36]
+  - @kwitsch/claude-code-plugin-core@0.20.0
+
+## 0.53.15
+
+### Patch Changes
+
+- Updated dependencies [1171aab]
+  - @kwitsch/claude-code-plugin-core@0.19.10
+
+## 0.53.14
+
+### Patch Changes
+
+- dd0784a: `read` and `update` now reject with an error that names the address when `$.state.get` does not answer `{ value, version: number }`, and `update` then writes nothing.
+
+## 0.53.13
+
+### Patch Changes
+
+- 8ffeb29: `update` now throws after 1000 missed writes instead of looping forever, and throws on a `$.state.set` answer that is not `{ isSet: boolean, version: number }`.
+
+## 0.53.12
+
+### Patch Changes
+
+- 5cbd5bc: `read` now loads a source shared by several derived values once per call, so a diamond-shaped `derive` graph no longer makes exponentially many `$.state.get` calls.
+
+## 0.53.11
+
+### Patch Changes
+
+- Updated dependencies [bbfbf02]
+  - @kwitsch/claude-code-plugin-core@0.19.9
+
+## 0.53.10
+
+### Patch Changes
+
+- Updated dependencies [dea4ef3]
+  - @kwitsch/claude-code-plugin-core@0.19.8
+
 ## 0.53.9
 
 ### Patch Changes

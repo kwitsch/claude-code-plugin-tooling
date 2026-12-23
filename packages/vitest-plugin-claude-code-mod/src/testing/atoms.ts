@@ -15,21 +15,22 @@ import type {
 } from "claude-code";
 
 type RawState = {
-  readonly get: (ref: StateAddress) => Promise<StateRead>;
-  readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<StateSetResult>;
+  readonly get: (ref: StateAddress) => Promise<unknown>;
+  readonly set: (ref: StateAddress, value: unknown, options?: StateSetOptions) => Promise<unknown>;
 };
 
-type Loaded = { readonly value: unknown; readonly versions: ReadonlyArray<number> };
+type Loaded = { readonly value: unknown; readonly token: number };
 
-type Entry = {
-  readonly versions: ReadonlyArray<number>;
+type Entry = Loaded & {
+  readonly tokens: ReadonlyArray<number>;
   readonly values: ReadonlyArray<unknown>;
-  readonly value: unknown;
 };
 
 const NOT_A_SOURCE = "read: the source is neither an atom, a derived value nor a state reference";
 
 const NOT_A_TARGET = "update: the target is neither an atom nor a state reference";
+
+const MAX_WRITES = 1000;
 
 const cache = new WeakMap<Derived<unknown>, Entry>();
 
@@ -46,6 +47,13 @@ const isDerived = (v: unknown): v is Derived<unknown> =>
 const isAddress = (v: unknown): v is StateAddress =>
   typeof v === "object" && v !== null && "plugin" in v && typeof v.plugin === "string" && "key" in v
   && typeof v.key === "string";
+
+const isStateRead = (v: unknown): v is StateRead =>
+  typeof v === "object" && v !== null && "version" in v && typeof v.version === "number";
+
+const isSetResult = (v: unknown): v is StateSetResult =>
+  typeof v === "object" && v !== null && "isSet" in v && typeof v.isSet === "boolean" && "version" in v
+  && typeof v.version === "number";
 
 const isSource = (v: unknown): boolean => isAtom(v) || isDerived(v) || isAddress(v);
 
@@ -83,46 +91,66 @@ const unwrap = (a: Atom<unknown>, r: StateRead): unknown => {
     : a.initial;
 };
 
-const load = async ($: StateDollar, source: unknown): Promise<Loaded> => {
-  if (isAtom(source)) {
-    const r = await stateOf($).get(source.ref);
+const addressText = (ref: StateAddress): string => JSON.stringify({ plugin: ref.plugin, key: ref.key, id: ref.id });
 
-    return { value: unwrap(source, r), versions: [r.version] };
+const readState = async ($: StateDollar, ref: StateAddress, caller: "read" | "update"): Promise<StateRead> => {
+  const answer = await stateOf($).get(ref);
+
+  if (!isStateRead(answer)) {
+    throw new Error(`${caller}: $.state.get of ${addressText(ref)} did not answer { value, version: number }`);
   }
 
-  if (isDerived(source)) {
+  return answer;
+};
+
+const load = async ($: StateDollar, source: unknown, memo: Map<unknown, Loaded>): Promise<Loaded> => {
+  const known = memo.get(source);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  let loaded: Loaded;
+
+  if (isAtom(source)) {
+    const r = await readState($, source.ref, "read");
+
+    loaded = { value: unwrap(source, r), token: r.version };
+  } else if (isDerived(source)) {
     const values: Array<unknown> = [];
-    const versions: Array<number> = [];
+    const tokens: Array<number> = [];
 
     for (const s of source.sources) {
-      const loaded = await load($, s);
+      const child = await load($, s, memo);
 
-      values.push(loaded.value);
+      values.push(child.value);
 
-      versions.push(...loaded.versions);
+      tokens.push(child.token);
     }
 
     const hit = cache.get(source);
 
-    if (hit !== undefined && same(hit.versions, versions) && same(hit.values, values)) {
-      return { value: hit.value, versions };
+    if (hit !== undefined && same(hit.tokens, tokens) && same(hit.values, values)) {
+      loaded = hit;
+    } else {
+      const compute = source.compute as (...args: Array<unknown>) => unknown;
+      const entry: Entry = { tokens, values, value: compute(...values), token: (hit?.token ?? 0) + 1 };
+
+      cache.set(source, entry);
+
+      loaded = entry;
     }
+  } else if (isAddress(source)) {
+    const r = await readState($, addressOf(source.plugin, source.key, source.id), "read");
 
-    const compute = source.compute as (...args: Array<unknown>) => unknown;
-    const value = compute(...values);
-
-    cache.set(source, { versions, values, value });
-
-    return { value, versions };
+    loaded = { value: r.value, token: r.version };
+  } else {
+    throw new TypeError(NOT_A_SOURCE);
   }
 
-  if (isAddress(source)) {
-    const r = await stateOf($).get(addressOf(source.plugin, source.key, source.id));
+  memo.set(source, loaded);
 
-    return { value: r.value, versions: [r.version] };
-  }
-
-  throw new TypeError(NOT_A_SOURCE);
+  return loaded;
 };
 
 /** `atom(ref, initial, options?)`: a frozen named value with its initial; given `{ shape }`, kept under that tag. Pure. */
@@ -174,9 +202,9 @@ export const derive: DeriveFunction = ((sources: unknown, compute: unknown): Der
 
 /** `read($, source)`: the value of an atom (its initial while absent), a derived value or a plain reference, one `$.state.get` per value. */
 export const read: ReadFunction = async ($: StateDollar, source: unknown): Promise<unknown> =>
-  (await load($, source)).value;
+  (await load($, source, new Map())).value;
 
-/** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss; resolves what it wrote. */
+/** `update($, target, change, options?)`: reads, applies `change`, writes with `ifVersion` and tries again on a miss, at most 1000 writes; resolves what it wrote. */
 export const update: UpdateFunction = async (
   $: StateDollar,
   target: unknown,
@@ -189,18 +217,25 @@ export const update: UpdateFunction = async (
 
   const ref = isAtom(target) ? target.ref : addressOf(target.plugin, target.key, target.id);
   const extra = options?.lasts === undefined ? {} : { lasts: options.lasts };
-  let next: unknown;
-  let written: StateSetResult;
+  const address = addressText(ref);
 
-  do {
-    const r = await stateOf($).get(ref);
+  for (let writes = 1; writes <= MAX_WRITES; writes++) {
+    const r = await readState($, ref, "update");
 
-    next = change(isAtom(target) ? unwrap(target, r) : r.value);
+    const next = change(isAtom(target) ? unwrap(target, r) : r.value);
 
     const stored = isAtom(target) && target.shape !== undefined ? { shape: target.shape, value: next } : next;
 
-    written = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
-  } while (!written.isSet);
+    const answer = await stateOf($).set(ref, stored, { ifVersion: r.version, ...extra });
 
-  return next;
+    if (!isSetResult(answer)) {
+      throw new Error(`update: $.state.set of ${address} did not answer { isSet: boolean, version: number }`);
+    }
+
+    if (answer.isSet) {
+      return next;
+    }
+  }
+
+  throw new Error(`update: ${address} was not written after ${MAX_WRITES} attempts`);
 };

@@ -1,10 +1,11 @@
 // oxlint-disable-next-line import/no-namespace -- vi.spyOn needs the module namespace object to observe claudeCode calls
 import * as rolldownPlugin from "@kwitsch/rolldown-plugin-claude-code";
-import { access, chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { access, chmod, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { OutExtensionContext, TsdownHooks, UserConfig } from "tsdown";
 import { build } from "tsdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PresetOptions } from "./plugin-config.js";
 import { pluginConfig } from "./plugin-config.js";
 import { project, tempDir, writeValidTree } from "./test-utils.js";
 
@@ -149,6 +150,165 @@ describe("config generation", () => {
     ).rejects.toThrow(/must not contain/);
 
     await expect(access(join(root, "data/greeting.txt"))).resolves.toBeUndefined();
+  });
+
+  it("refuses an outDir that holds a missing files source", async () => {
+    const root = await project({ ...MOD_ONLY, "data/keep.txt": "keep\n" });
+
+    await expect(
+      pluginConfig({ root, ...TEMPLATE, files: { "greeting.txt": "data/nope.txt" }, outDir: "data" }),
+    ).rejects.toThrow(/must not contain/);
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it("refuses an outDir that holds a looped files source", async () => {
+    const root = await project({ ...MOD_ONLY, "data/keep.txt": "keep\n" });
+
+    await symlink("loop.txt", join(root, "data/loop.txt"));
+
+    await expect(
+      pluginConfig({ root, ...TEMPLATE, files: { "greeting.txt": "data/loop.txt" }, outDir: "data" }),
+    ).rejects.toThrow(/must not contain/);
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it.each<PresetOptions>([
+    { assets: "data/assets" },
+    { assets: "data" },
+    { assets: "data/nope" },
+    { hooksTemplate: "data/hooks.json" },
+    { hooksTemplate: "data/nope.json" },
+    { mcpTemplate: "data/mcp.json" },
+    { mcpTemplate: "data/nope.json" },
+  ])("refuses an outDir that holds the assets folder or a template: %j", async (options) => {
+    const root = await project({
+      "package.json": PKG,
+      "src/bin/doctor.ts": "console.log(1);\n",
+      "data/keep.txt": "keep\n",
+      "data/assets/a.txt": "a\n",
+      "data/hooks.json": JSON.stringify({ hooks: {} }),
+      "data/mcp.json": JSON.stringify({ mcpServers: {} }),
+    });
+
+    await expect(
+      pluginConfig({ root, scripts: { bin: ["src/bin/doctor.ts"] }, ...options, outDir: "data" }),
+    ).rejects.toThrow(/outDir "data" must not contain the project root or its sources/);
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it.each<{ name: string; file: string; options: PresetOptions; outDir: string }>([
+    { name: "that is the default assets folder", file: "assets/keep.txt", options: {}, outDir: "assets" },
+    { name: "inside the assets folder", file: "assets/skills/s/SKILL.md", options: {}, outDir: "assets/skills" },
+    {
+      name: "in the project when the root is the assets folder",
+      file: "docs/keep.txt",
+      options: { assets: "" },
+      outDir: "docs",
+    },
+  ])("refuses an outDir $name", async ({ file, options, outDir }) => {
+    const root = await project({ ...MOD_ONLY, [file]: "keep\n" });
+
+    await expect(pluginConfig({ root, ...TEMPLATE, ...options, outDir })).rejects.toThrow(
+      `outDir "${outDir}" must not contain the project root or its sources`,
+    );
+
+    await expect(access(join(root, file))).resolves.toBeUndefined();
+  });
+
+  it("protects the default assets folder when source options are not strings", async () => {
+    const root = await project({ ...MOD_ONLY, "assets/keep.txt": "keep\n" });
+
+    const loaded = await rolldownPlugin.loadProject({ root, ...TEMPLATE });
+
+    // oxlint-disable-next-line landmines/no-test-doubles -- the real loadProject throws on non-string options before the guard under test runs
+    const loadSpy = vi.spyOn(rolldownPlugin, "loadProject").mockResolvedValueOnce(loaded);
+
+    await expect(
+      pluginConfig({
+        root,
+        outDir: "assets",
+        // @ts-expect-error -- a non-string assets folder is the invalid input under test
+        assets: 5,
+        // @ts-expect-error -- a non-string hooks template is the invalid input under test
+        hooksTemplate: 5,
+        // @ts-expect-error -- a non-string mcp template is the invalid input under test
+        mcpTemplate: 5,
+      }),
+    ).rejects.toThrow(/outDir "assets" must not contain the project root or its sources/);
+
+    await expect(access(join(root, "assets/keep.txt"))).resolves.toBeUndefined();
+
+    loadSpy.mockRestore();
+  });
+
+  it.each<{ name: string; files: Record<string, string>; options: PresetOptions; survivor: string }>([
+    {
+      name: "an unusable hookTypes path inside outDir",
+      files: {
+        ...MOD_ONLY,
+        "hooks.template.json": JSON.stringify({ mod: "./src/register.ts", hookTypes: "data/types.d.ts", hooks: {} }),
+        "data/types.d.ts/keep.txt": "keep\n",
+      },
+      options: TEMPLATE,
+      survivor: "data/types.d.ts/keep.txt",
+    },
+    {
+      name: "a source known only to an unusable template",
+      files: {
+        "package.json": PKG,
+        "templates/x.txt": "x\n",
+        "src/bin/doctor.ts": "console.log(1);\n",
+        "data/register.ts": "export function register(): void {}\n",
+      },
+      options: { hooksTemplate: "templates", scripts: { bin: ["src/bin/doctor.ts"] } },
+      survivor: "data/register.ts",
+    },
+  ])("keeps outDir when the project has an error: $name", async ({ files, options, survivor }) => {
+    const root = await project(files);
+
+    await expect(pluginConfig({ root, ...options, outDir: "data" })).resolves.not.toHaveLength(0);
+
+    await expect(access(join(root, survivor))).resolves.toBeUndefined();
+  });
+
+  it("fails the build and keeps outDir when the project has an error", async () => {
+    const root = await project({
+      "package.json": PKG,
+      "templates/x.txt": "x\n",
+      "src/bin/doctor.ts": "console.log(1);\n",
+      "data/keep.txt": "keep\n",
+    });
+
+    const [config] = await pluginConfig({
+      root,
+      hooksTemplate: "templates",
+      scripts: { bin: ["src/bin/doctor.ts"] },
+      outDir: "data",
+      validate: false,
+    });
+
+    await expect(build({ ...config, config: false, logLevel: "silent" })).rejects.toThrow(
+      /\[claude-code\] 1 problem[\s\S]*hooks template "templates" not found or not a file/,
+    );
+
+    await expect(access(join(root, "data/keep.txt"))).resolves.toBeUndefined();
+  });
+
+  it("an unusable template that is the only source of entries is named in the error", async () => {
+    const root = await project({ "package.json": PKG, "templates/x.txt": "x\n" });
+
+    const error: unknown = await pluginConfig({ root, hooksTemplate: "templates" }).then(
+      () => undefined,
+      (error_: unknown) => error_,
+    );
+
+    const message = error instanceof Error ? error.message : "";
+
+    expect(message).toContain("hooks template \"templates\" not found or not a file");
+    expect(message).not.toContain("nothing to build");
   });
 });
 

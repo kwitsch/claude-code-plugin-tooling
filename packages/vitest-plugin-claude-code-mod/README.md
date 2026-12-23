@@ -198,7 +198,7 @@ The import provides the five values Claude Code's `claude-code` module declares:
 
 - `read` of an atom answers its initial while nothing is written; `read` of a plain reference answers `undefined` then.
 - An atom given `{ shape }` stores the `Shaped<T>` wrapper `{ shape, value }` and reads a value stored under another shape as absent.
-- `update` writes with `ifVersion` and applies its function again after a missed write; it hands `lasts` on to `$.state.set`.
+- `update` writes with `ifVersion` and applies its function again after a missed write, and throws after 1000 missed writes or on a `$.state.set` answer without a boolean `isSet` and a number `version`; like `read`, it also throws on a `$.state.get` answer without a number `version`; it hands `lasts` on to `$.state.set`.
 - A `ui.render` hook that `read`s a value is drawn again when it is written.
 - `derive` reuses its last result while every source stands at the same version with the same value, and computes again otherwise.
 

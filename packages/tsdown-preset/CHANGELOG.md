@@ -1,5 +1,69 @@
 # @kwitsch/tsdown-preset-claude-code
 
+## 0.16.0
+
+### Minor Changes
+
+- de60c36: BREAKING: the `globals` and `timers` rules of `checkMod` now also report a `for ... of` head over a wrapped array literal holding `globalThis` (parentheses, a comma expression, `as`, `satisfies`, `!` or a type assertion), so mods using these forms are now rejected.
+
+### Patch Changes
+
+- Updated dependencies [de60c36]
+  - @kwitsch/claude-code-plugin-core@0.20.0
+  - @kwitsch/rolldown-plugin-claude-code@0.16.0
+
+## 0.15.14
+
+### Patch Changes
+
+- f99440e: The README now says that the stray-file check also allows skills that Claude Code loads without a manifest entry.
+
+## 0.15.13
+
+### Patch Changes
+
+- Updated dependencies [1171aab]
+  - @kwitsch/claude-code-plugin-core@0.19.10
+  - @kwitsch/rolldown-plugin-claude-code@0.15.13
+
+## 0.15.12
+
+### Patch Changes
+
+- 47706e5: `pluginConfig` now keeps `outDir` when the project has an error, and the build reports the errors as before.
+- Updated dependencies [27c81b2]
+  - @kwitsch/rolldown-plugin-claude-code@0.15.12
+
+## 0.15.11
+
+### Patch Changes
+
+- 82f23f7: `pluginConfig` now refuses an `outDir` that contains the assets folder, the hooks template or the MCP template, or lies inside the assets folder, instead of deleting it.
+
+## 0.15.10
+
+### Patch Changes
+
+- 7af56fd: `pluginConfig` now refuses an `outDir` that holds a configured `files` source even when that source is missing or cannot be read, instead of deleting the folder.
+- Updated dependencies [929790b]
+  - @kwitsch/rolldown-plugin-claude-code@0.15.11
+
+## 0.15.9
+
+### Patch Changes
+
+- Updated dependencies [bbfbf02]
+  - @kwitsch/claude-code-plugin-core@0.19.9
+  - @kwitsch/rolldown-plugin-claude-code@0.15.10
+
+## 0.15.8
+
+### Patch Changes
+
+- Updated dependencies [dea4ef3]
+  - @kwitsch/claude-code-plugin-core@0.19.8
+  - @kwitsch/rolldown-plugin-claude-code@0.15.9
+
 ## 0.15.7
 
 ### Patch Changes

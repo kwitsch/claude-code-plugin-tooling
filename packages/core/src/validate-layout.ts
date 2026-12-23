@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs";
 import { lstat, readdir, stat } from "node:fs/promises";
 import { join, posix, relative, resolve, sep } from "node:path";
 import type { BuildEntry } from "./build-entry.js";
@@ -188,6 +189,50 @@ function derivedRules(manifest: PluginManifest, entries: ReadonlyArray<BuildEntr
   return rules;
 }
 
+const holdsSkill = (dirents: ReadonlyArray<Dirent>) =>
+  dirents.some((dirent) => dirent.isFile() && dirent.name === "SKILL.md");
+
+async function folderSkillRules(root: string, folder: string, reason: string): Promise<ReadonlyArray<AllowRule>> {
+  const dirents = await readdir(join(root, folder), { withFileTypes: true });
+
+  if (holdsSkill(dirents)) {
+    return [exact(posix.join(folder, "SKILL.md"), reason)];
+  }
+
+  const folders = await Promise.all(
+    dirents.filter((dirent) => dirent.isDirectory()).map(async ({ name }) =>
+      holdsSkill(await readdir(join(root, folder, name), { withFileTypes: true }))
+        ? [subtree(posix.join(folder, name), reason)]
+        : []
+    ),
+  );
+
+  return folders.flat();
+}
+
+async function skillRules(root: string, manifest: PluginManifest): Promise<ReadonlyArray<AllowRule>> {
+  const named = manifestPaths(new Map(Object.entries(manifest))).find(({ field, value }) =>
+    field === "skills" && !hasParentSegment(value) && relativeFile(value) === "."
+  );
+  const dirents = await readdir(root, { withFileTypes: true });
+  const skills = dirents.find((dirent) => dirent.name === "skills");
+  const rules: Array<AllowRule> = [];
+
+  if (named !== undefined) {
+    rules.push(...await folderSkillRules(root, "", label(named.path)));
+  }
+
+  if (skills?.isDirectory()) {
+    rules.push(...await folderSkillRules(root, "skills", "the default skills folder"));
+  }
+
+  if (manifest.skills === undefined && skills === undefined && holdsSkill(dirents)) {
+    rules.push(exact("SKILL.md", "the default root skill"));
+  }
+
+  return rules;
+}
+
 const byFile = (a: Issue, b: Issue) => {
   const left = a.file ?? "";
   const right = b.file ?? "";
@@ -214,7 +259,14 @@ async function checkStray(
 ) {
   const { issues: listIssues, listed } = readAllowList(stray.allow);
 
-  const derived = derivedRules(manifest, entries, stray.copies);
+  const root = resolve(outDir);
+
+  const linkedRoot = (await lstat(root)).isSymbolicLink();
+
+  const derived = [
+    ...derivedRules(manifest, entries, stray.copies),
+    ...(linkedRoot ? [] : await skillRules(root, manifest)),
+  ];
 
   const redundant: Array<Issue> = [];
 
@@ -235,9 +287,7 @@ async function checkStray(
 
   const head: Array<Issue> = [...listIssues, ...redundant];
 
-  const root = resolve(outDir);
-
-  if ((await lstat(root)).isSymbolicLink()) {
+  if (linkedRoot) {
     return [
       ...head,
       err("path-invalid", `outDir ${show(outDir)} is a symlink; the plugin output must be a real directory`, outDir),

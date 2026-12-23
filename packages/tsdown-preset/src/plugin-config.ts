@@ -4,7 +4,7 @@ import { claudeCode, formatProblems, loadProject } from "@kwitsch/rolldown-plugi
 import { readFile, rm } from "node:fs/promises";
 import { extname, isAbsolute, posix, relative, resolve, sep } from "node:path";
 import type { TsdownHooks, UserConfig } from "tsdown";
-import { finalCheck } from "./final-check.js";
+import { finalCheck, report } from "./final-check.js";
 
 export interface PresetOptions extends PluginConfig {
   /** Project root containing package.json (default process.cwd()). */
@@ -23,13 +23,23 @@ export interface PresetOptions extends PluginConfig {
 
 const SHEBANG = "#!/usr/bin/env node";
 
+function contains(dir: string, path: string): boolean {
+  const rel = relative(dir, path);
+
+  return !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel));
+}
+
 export async function pluginConfig(options: PresetOptions = {}): Promise<Array<UserConfig>> {
   const { outDir = "plugin", strict = true, validate = "auto", overrides = {}, modSplit = false, ...projectOptions } =
     options;
 
   const project = await loadProject(projectOptions);
 
+  const errors = project.issues.filter((issue) => issue.severity === "error");
+
   if (project.entries.length === 0) {
+    report(errors, true, console);
+
     throw new Error(
       formatProblems([
         "error  the project defines no mod, command scripts, MCP servers, bin scripts, skill scripts or bundles; nothing to build",
@@ -39,23 +49,30 @@ export async function pluginConfig(options: PresetOptions = {}): Promise<Array<U
 
   const out = resolve(project.root, outDir);
 
+  // WARNING: read the option values, `project` omits missing or unreadable sources and `rm` would delete their folder.
+  const assetsDir = resolve(project.root, typeof projectOptions.assets === "string" ? projectOptions.assets : "assets");
+
+  const optionSources = [
+    ...Object.values(projectOptions.files ?? {}),
+    projectOptions.hooksTemplate,
+    projectOptions.mcpTemplate,
+  ].filter((source): source is string => typeof source === "string");
+
   const protectedPaths = [
     project.root,
+    assetsDir,
     ...project.entries.map((entry) => entry.sourcePath),
-    ...project.files.map((file) => file.source),
+    ...optionSources.map((source) => resolve(project.root, source)),
   ];
 
-  const contains = (path: string) => {
-    const rel = relative(out, path);
-
-    return !(rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel));
-  };
-
-  if (protectedPaths.some(contains)) {
+  if (protectedPaths.some((path) => contains(out, path)) || contains(assetsDir, out)) {
     throw new Error(formatProblems([`error  outDir "${outDir}" must not contain the project root or its sources`]));
   }
 
-  await rm(out, { recursive: true, force: true });
+  // WARNING: no `rm` on errors; sources behind an error are not in `project`, so the guard above cannot protect them.
+  if (errors.length === 0) {
+    await rm(out, { recursive: true, force: true });
+  }
 
   const banners = await Promise.all(project.entries.map(async (entry) => {
     if (entry.kind !== "script") {
