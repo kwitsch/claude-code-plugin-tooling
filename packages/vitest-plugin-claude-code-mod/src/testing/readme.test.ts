@@ -1,5 +1,13 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+
+const DTS = readFileSync(new URL("../../../../types/claude-code.d.ts", import.meta.url), "utf8");
+const VERSION = /^\/\/ Written by Claude Code (\d+\.\d+\.\d+)\.$/m.exec(DTS)?.[1];
+
+if (VERSION === undefined) {
+  throw new Error("types/claude-code.d.ts names no Claude Code version");
+}
 
 const readme = async (): Promise<string> => readFile(new URL("../../README.md", import.meta.url), "utf8");
 
@@ -263,7 +271,7 @@ describe("README checked results", () => {
 
     expect(text).not.toContain("with `model` set to `\"inherit\"`");
 
-    expect(text).toContain("claude plugin test` 2.1.346");
+    expect(text).toContain(`claude plugin test\` ${VERSION}`);
   });
 
   it("words a malformed ui.render answer without an Error prefix and drops the old catch-all sentence", async () => {
@@ -366,7 +374,7 @@ describe("README checked inputs", () => {
       "`<plugin>'s <event> hook was skipped: <plugin>: next() passed an argument with <reason>`",
     );
 
-    expect(section).toContain("`claude plugin test` 2.1.346");
+    expect(section).toContain(`\`claude plugin test\` ${VERSION}`);
 
     expect(section).toContain("`props: {}`");
   });
@@ -505,7 +513,7 @@ describe("README checked mod-side arguments", () => {
       expect(section).toContain(message);
     }
 
-    expect(section).toContain("`claude plugin test` 2.1.346");
+    expect(section).toContain(`\`claude plugin test\` ${VERSION}`);
 
     expect(section).toContain("throw synchronously");
 
@@ -542,7 +550,7 @@ describe("README declared shapes", () => {
 
     expect(section).toContain("`claude-code.d.ts`");
 
-    expect(section).toContain("Claude Code 2.1.346");
+    expect(section).toContain(`Claude Code ${VERSION}`);
 
     expect(section).toContain("`update-claude-code-types`");
 
