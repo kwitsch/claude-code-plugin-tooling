@@ -1,5 +1,11 @@
 # @kwitsch/vitest-plugin-claude-code-mod
 
+## 0.53.14
+
+### Patch Changes
+
+- dd0784a: `read` and `update` now reject with an error that names the address when `$.state.get` does not answer `{ value, version: number }`, and `update` then writes nothing.
+
 ## 0.53.13
 
 ### Patch Changes
