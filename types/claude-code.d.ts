@@ -1,4 +1,4 @@
-// Written by Claude Code 2.1.357.
+// Written by Claude Code 2.1.358.
 // Claude Code function hooks: the plugin API's TypeScript declarations.
 //
 // The engine writes this file each time it loads a mod from a folder the
