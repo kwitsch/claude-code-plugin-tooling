@@ -219,8 +219,8 @@ importers:
         specifier: 3.2.0
         version: 3.2.0
       '@cloudflare/oxlint-config':
-        specifier: 0.2.0
-        version: 0.2.0(oxlint@1.99.0)(tsrs@7.1.0-rc.2)
+        specifier: 0.4.0
+        version: 0.4.0(oxlint@1.99.0)(tsrs@7.1.0-rc.2)
       '@interfere/landmines':
         specifier: ^0.4.0
         version: 0.4.0(oxlint@1.99.0)
@@ -570,12 +570,12 @@ packages:
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
     engines: {node: '>= 20.12.0'}
 
-  '@cloudflare/oxlint-config@0.2.0':
-    resolution: {integrity: sha512-HENc8yIzCuIPvUyQbX47UKv2kgA26iZt1XRsrlQXayJG6cWmBNlnHXfPy7oNCghqWpTBcbFRdGwsHd1Ahe3zhw==}
+  '@cloudflare/oxlint-config@0.4.0':
+    resolution: {integrity: sha512-rwL8PcJF0pXlkCiy0j0LTKP08yYzy7npX4wELgRUPLoLjHIOMwCbQVdGfuxZR/5Pz7uXzTxLpmQCbeI5wK1s7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
     peerDependencies:
       oxlint: ^1.94.0
-      tsrs: '>=7.1.0-beta.tsrs2'
+      tsrs: ^7.1.0
       vite-plus: '>=1.7.0'
     peerDependenciesMeta:
       oxlint:
@@ -759,8 +759,8 @@ packages:
       eslint:
         optional: true
 
-  '@nkzw/oxlint-config@4.1.0':
-    resolution: {integrity: sha512-uFJxSqD8LPGe+uYVh+EC9BwndUGr3h7+aHQhKcdUANNSV4c1vvRoOqqHUTlML5RnHtvABtapW1ZyY4gkz6sKOA==}
+  '@nkzw/oxlint-config@4.2.1':
+    resolution: {integrity: sha512-I3AV7Bq8Ix4VoOj/u4BdBQOVcpEaKQe/jl/8djZXG5KYLG6/P9/eSQADKinj5NyAL6Eo9DRvU7frJi8jx47t6w==}
     peerDependencies:
       eslint-plugin-perfectionist: ^5.14.0
       oxlint: '>=1.94.0'
@@ -2575,9 +2575,9 @@ snapshots:
       fast-wrap-ansi: 0.2.2
       sisteransi: 2.0.0
 
-  '@cloudflare/oxlint-config@0.2.0(oxlint@1.99.0)(tsrs@7.1.0-rc.2)':
+  '@cloudflare/oxlint-config@0.4.0(oxlint@1.99.0)(tsrs@7.1.0-rc.2)':
     dependencies:
-      '@nkzw/oxlint-config': 4.1.0(oxlint@1.99.0)(tsrs@7.1.0-rc.2)
+      '@nkzw/oxlint-config': 4.2.1(oxlint@1.99.0)(tsrs@7.1.0-rc.2)
     optionalDependencies:
       oxlint: 1.99.0
       tsrs: 7.1.0-rc.2
@@ -2727,7 +2727,7 @@ snapshots:
 
   '@nkzw/eslint-plugin@3.0.0': {}
 
-  '@nkzw/oxlint-config@4.1.0(oxlint@1.99.0)(tsrs@7.1.0-rc.2)':
+  '@nkzw/oxlint-config@4.2.1(oxlint@1.99.0)(tsrs@7.1.0-rc.2)':
     dependencies:
       '@nkzw/eslint-plugin': 3.0.0
       eslint-plugin-no-only-tests: 3.4.0
