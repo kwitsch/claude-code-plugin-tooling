@@ -36,6 +36,7 @@ vitest-plugin-claude-code-mod ──> core
 ├─ .changeset/           # pending changesets for the next release
 ├─ .github/              # CI, e2e, release and Dependabot workflows
 ├─ .claude/              # Claude Code rules and skills for working on this repository
+├─ AGENTS.md             # instructions for coding agents; CLAUDE.md imports it
 ├─ CONTRIBUTING.md       # development, releases and maintainer setup
 └─ LICENSE               # MIT
 ```
